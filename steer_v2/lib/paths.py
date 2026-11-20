@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[2]
 ICML = REPO / "icml_outputs"
 
 PHASES = {
+    "exp01": ICML / "exp01_random_frozen",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",
     "phase2": ICML / "phase2_fixed_preference",
