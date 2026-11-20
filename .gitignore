@@ -71,5 +71,5 @@ geometric testing/
 pareto_ssl copy/
 .claude/
 
-# STEER V2 outputs
-Output_local/steer_v2/
+# ICML phase outputs (checkpoints, logs, configs, analysis)
+icml_outputs/

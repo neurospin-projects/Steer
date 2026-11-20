@@ -75,7 +75,7 @@ trained seed 42. A local idle **H100 96 GB** is available, and a fixed-λ run ru
 
 ## 1. Phase 0 — protocol audit (no training, local, read-only)
 
-Output: `Output_local/steer_v2/phase0_<date>_audit/`
+Output: `icml_outputs/phase0_audit/<date>_<what>/`
 
 ### 0-A. Matched-protocol matrix
 
