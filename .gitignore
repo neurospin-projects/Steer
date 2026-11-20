@@ -70,3 +70,6 @@ Output_train_ALMA_V0/
 geometric testing/
 pareto_ssl copy/
 .claude/
+
+# STEER V2 outputs
+Output_local/steer_v2/
