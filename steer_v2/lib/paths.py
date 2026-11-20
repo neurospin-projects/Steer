@@ -11,9 +11,14 @@ from __future__ import annotations
 import datetime as _dt
 from pathlib import Path
 
-# repo root = .../Program, two levels above this file
+import os
+
+# V2 root = the directory holding steer_v2/ (locally .../Program; on Jean-Zay
+# $SCRATCH/icml_v2). V1 root = where pareto_ssl/ and CoMM/data live, read-only
+# (locally the same tree; on Jean-Zay $SCRATCH/pareto_ssl_multibench).
 REPO = Path(__file__).resolve().parents[2]
-ICML = REPO / "icml_outputs"
+V1_ROOT = Path(os.environ.get("STEER_V1_ROOT", REPO)).resolve()
+ICML = Path(os.environ.get("STEER_V2_OUT", REPO / "icml_outputs")).resolve()
 
 PHASES = {
     "exp01": ICML / "exp01_random_frozen",
@@ -49,21 +54,47 @@ ICLR_ROOTS = (
 )
 
 
+def _check_out_root():
+    """The output root itself must never sit in an ICLR tree. When V1 lives in a
+    separate tree (Jean-Zay), the output root must be entirely outside it."""
+    if V1_ROOT != REPO:
+        try:
+            ICML.relative_to(V1_ROOT)
+            raise RuntimeError(f"STEER_V2_OUT={ICML} is inside the V1/ICLR tree {V1_ROOT}")
+        except ValueError:
+            pass
+    for base in (REPO, V1_ROOT):
+        try:
+            s = ICML.relative_to(base).as_posix()
+        except ValueError:
+            continue
+        if any(s == r or s.startswith(r) for r in ICLR_ROOTS):
+            raise RuntimeError(f"output root {ICML} is inside an ICLR artifact root")
+
+
+_check_out_root()
+
+
 def assert_writable(path) -> Path:
     """Return ``path`` resolved, or raise if it is not under ``icml_outputs/``."""
-    p = Path(path).resolve()
+    p = Path(path)
+    p = (p if p.is_absolute() else REPO / p).resolve()
     try:
-        rel = p.relative_to(REPO)
+        p.relative_to(ICML)
+        inside = True
     except ValueError:
-        raise RuntimeError(
-            f"refusing to write outside the repository: {p}"
-        ) from None
-    s = rel.as_posix()
-    if not s.startswith("icml_outputs/") and s != "icml_outputs":
+        inside = False
+    if not inside:
+        s = p.as_posix()
+        for base in (REPO, V1_ROOT):
+            try:
+                s = p.relative_to(base).as_posix(); break
+            except ValueError:
+                pass
         hit = next((r for r in ICLR_ROOTS if s == r or s.startswith(r)), None)
         detail = f" ({hit!r} is an ICLR artifact root)" if hit else ""
         raise RuntimeError(
-            f"refusing to write outside icml_outputs/: {s}{detail}\n"
+            f"refusing to write outside {ICML}: {s}{detail}\n"
             "All STEER V2 output must go under icml_outputs/ -- see "
             "icml_outputs/ICLR_ARTIFACTS_DO_NOT_TOUCH.md"
         )

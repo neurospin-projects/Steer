@@ -16,7 +16,8 @@ import json
 import os
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.environ.get(
+    "STEER_V1_ROOT", os.path.join(os.path.dirname(__file__), "..", "..")))
 
 # file -> names (functions, classes, or module-level assignments)
 NEEDED = {

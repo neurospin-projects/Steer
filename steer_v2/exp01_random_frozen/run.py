@@ -29,7 +29,10 @@ import torch
 from torch.utils.data import DataLoader
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "pareto_ssl"))
+# V1 code and data are read (never written) from STEER_V1_ROOT; locally that is
+# this same tree, on Jean-Zay $SCRATCH/pareto_ssl_multibench.
+V1_ROOT = os.path.abspath(os.environ.get("STEER_V1_ROOT", ROOT))
+sys.path.insert(0, os.path.join(V1_ROOT, "pareto_ssl"))
 sys.path.insert(0, os.path.join(ROOT, "steer_v2"))
 
 from networks import AlexNetEncoder                      # noqa: E402
@@ -75,7 +78,7 @@ def main():
     ap.add_argument("--tag", default="tri15_corr00_1shot")
     a = ap.parse_args()
 
-    os.chdir(ROOT)
+    os.chdir(V1_ROOT)   # data dir is relative to the V1 tree
     datasets.set_pair(a.pair)
     seeds = [int(s) for s in a.seeds.split(",")]
     draws = [int(d) for d in a.draws.split(",")]
@@ -84,7 +87,7 @@ def main():
 
     out = out_dir("exp01", a.tag)
     json.dump(vars(a), open(out / "config.json", "w"), indent=2)
-    print(f"out: {out}")
+    print(f"out: {out}\nV1 code/data (read-only): {V1_ROOT}")
 
     rows = []
     for seed in seeds:
