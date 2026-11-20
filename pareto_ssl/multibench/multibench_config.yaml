@@ -1,0 +1,85 @@
+# ============================================================
+#  Pareto SSL — MultiBench Hyperparameter Config
+# ============================================================
+# All tunable parameters for benchmark_multibench.py.
+# CLI arguments override these values when specified.
+# Pass this file with: --config pareto_ssl/multibench/multibench_config.yaml
+
+# ── Encoder ──────────────────────────────────────────────────
+encoder:
+  enc_dim: 128          # Approach 1 (MeanPool) output dim.
+                        # Approach 2/3 (Transformer) is FIXED at 40 by CoMM architecture.
+                        # Try: 64, 128, 256
+  film_mode: none       # λ-conditioning of the encoder:
+                        #   none  — λ only in loss weights, encoder is λ-blind (baseline)
+                        #   token — λ encoded as an extra token; all attention layers attend to it
+                        #           (approach 2: appended as last token = the output token)
+                        #           (approach 1: injected at input feature level before Linear)
+                        #   full  — λ modulates every layer via FiLM scale+shift
+                        #           (approach 2: applied after each of the 5 TransformerEncoderLayers)
+                        #           (approach 1: input injection + output FiLM)
+                        # Try: none → token → full (ablation order)
+
+# ── Projection heads ─────────────────────────────────────────
+# 4 heads total: proj_v_r, proj_t_r (shared), proj_v_u, proj_t_u (unique)
+# Architecture: Linear(enc_dim → proj_dim) → ReLU → Linear(proj_dim → proj_dim) → L2-norm
+projection:
+  proj_dim: 64          # CRITICAL: keep close to enc_dim (40 for Transformer, enc_dim for MeanPool)
+                        # Default was 256 (too large → heads don't differentiate shared vs unique)
+                        # Try: 40, 64, 128
+
+# ── Training ─────────────────────────────────────────────────
+training:
+  epochs: 200           # 100 was not enough for Transformer to converge
+                        # Try: 100, 200, 300
+  lr: 3.0e-4            # Adam learning rate
+                        # Try: 1e-4, 3e-4, 1e-3
+  batch_size: 128       # MOSI has ~10 batches/epoch at 128 — consider 64 for more updates
+                        # Try: 64, 128, 256
+  weight_decay: 1.0e-4  # AdamW weight decay
+                        # Try: 0, 1e-5, 1e-4, 1e-3
+  seed: 42
+
+# ── Loss ─────────────────────────────────────────────────────
+loss:
+  temperature: 0.1      # Contrastive loss temperature (nt_xent and infonce_cross)
+                        # Lower = sharper distribution, harder negatives
+                        # Try: 0.05, 0.07, 0.1, 0.2
+  lam_club: 0.5         # CLUB regularization weight (factorcl_warmup only)
+                        # Controls how strongly unique info is disentangled from shared
+                        # Try: 0.1, 0.5, 1.0, 2.0
+
+# ── CLUB critic (factorcl_warmup only) ───────────────────────
+club:
+  hidden_dim: 512       # MLP hidden dim inside the CLUB critic
+                        # Try: 128, 256, 512
+  layers: 1             # Number of hidden layers in CLUB MLP
+                        # Try: 1, 2
+
+# ── Lambda sampling ──────────────────────────────────────────
+# Controls how λ ∈ [0,1] is sampled each batch during training.
+# λ=1 → pure shared loss (InfoNCE cross-modal)
+# λ=0 → pure unique loss (SimCLR within-modal)
+lambda_sampling:
+  dist: uniform         # For simclr_single_per_batch: use 'uniform'
+                        # For factorcl_warmup: use 'warmup' (phased curriculum below)
+                        # Options: uniform | warmup | beta | dirichlet
+  dirichlet_alpha: 1.0  # Only used if dist=dirichlet
+
+# ── Lambda warmup phases (factorcl_warmup only) ──────────────
+# Three-phase curriculum — fracs must sum to 1.0
+# Phase 1: shared-heavy warm-up (λ concentrated near 1)
+# Phase 2: full exploration (λ uniform over [0,1])
+# Phase 3: bimodal push (λ at extremes 0 or 1)
+lambda_warmup:
+  phases:
+    - frac: 0.20        # 20% of epochs
+      dist: beta
+      alpha: 5.0        # Beta(5,1) → λ concentrated near 1 (shared-heavy)
+      beta:  1.0        # Try alpha=2,beta=1 for softer warm-up
+    - frac: 0.60        # 60% of epochs
+      dist: uniform     # Full [0,1] exploration
+    - frac: 0.20        # 20% of epochs
+      dist: beta
+      alpha: 0.5        # Beta(0.5,0.5) → λ at extremes (bimodal)
+      beta:  0.5        # Try alpha=0.1,beta=0.1 for harder push to extremes

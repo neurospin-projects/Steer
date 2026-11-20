@@ -1,0 +1,365 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+\definecolor{goodgreen}{RGB}{34,139,34}
+\definecolor{badred}{RGB}{200,30,30}
+\definecolor{warnorange}{RGB}{220,130,0}
+
+\title{Pareto-SSL: Approaches 4 \& 5}
+\subtitle{LoRA Projection Head and LoRA Encoder — Architecture, Issues, Results}
+\author{Baroud Abdelghani}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Context — Why LoRA?}
+\textbf{Goal}: Learn a continuous Pareto curve $z(\lambda)$ that smoothly interpolates
+between \emph{shared} ($\lambda=1$, cross-modal) and \emph{unique} ($\lambda=0$, within-modal) representations.
+
+\vspace{0.6em}
+\textbf{Previous approaches failed:}
+\begin{itemize}
+  \item \textbf{Approach 1/2} (4 disjoint heads): works but only two discrete endpoints — no continuity
+  \item \textbf{Approach 3a} (FiLM + gradient routing): CKA$(z_0, z_1) \approx 0.9999$ — full collapse
+  \item \textbf{Approach 3b} (DualFiLM, structural separation): still collapsed — shared $W$ dominates
+\end{itemize}
+
+\vspace{0.6em}
+\textbf{Key insight from Approach 3}: FiLM ($\gamma \odot Wh + \beta$) cannot change the linear subspace
+spanned by $W$'s rows. After L2-norm, angular differences are negligible.
+
+\vspace{0.6em}
+\textbf{Solution}: Change $W$ itself via low-rank adaptation (LoRA).
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Architecture: LoRADualLayer}
+
+\textbf{Core module}: Each linear layer gets two low-rank delta matrices:
+\[
+  W_R(\lambda) = W + \underbrace{A_R B_R}_{\Delta W_R}, \quad
+  W_U(\lambda) = W + \underbrace{A_U B_U}_{\Delta W_U}
+\]
+
+\textbf{Three forward paths:}
+\begin{align*}
+  \texttt{forward\_r}(h) &= (W + \Delta W_R)\,h & &\text{— trained by } \mathcal{L}_R \text{ only}\\
+  \texttt{forward\_u}(h) &= (W + \Delta W_U)\,h & &\text{— trained by } \mathcal{L}_U \text{ only}\\
+  \texttt{forward}(h,\lambda) &= \bigl(W + \lambda\Delta W_R + (1-\lambda)\Delta W_U\bigr)h & &\text{— inference blend}
+\end{align*}
+
+\textbf{Gradient isolation}: $A_R, B_R$ receive no gradient from $\mathcal{L}_U$; $A_U, B_U$ receive none from $\mathcal{L}_R$.
+$W$ is updated by both — shared backbone.
+
+\vspace{0.4em}
+\textbf{LoRADualProjectionHead}: 3 stacked LoRADualLayers (in $\to$ 256 $\to$ 128 $\to d$),
+ReLU activations, L2-norm at output. Rank $r=4$ by default ($\approx$13\% parameter overhead vs.\ disjoint heads).
+
+\vspace{0.4em}
+\textbf{Init}: $A=0$, $B \sim \mathcal{N}(0, 0.01)$ $\Rightarrow$ $\Delta W \approx 0$ at start.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Issue 1: Inference Blending Bug}
+
+\textbf{Original (naive) blend}: interpolate $A$ and $B$ matrices directly:
+\[
+  (\lambda A_R + (1-\lambda)A_U)(\lambda B_R + (1-\lambda)B_U)
+  = \lambda^2\Delta W_R + \lambda(1-\lambda)(A_R B_U + A_U B_R) + (1-\lambda)^2 \Delta W_U
+\]
+
+\textbf{Two bugs}:
+\begin{enumerate}
+  \item \textcolor{badred}{Cross-terms} $A_R B_U$ and $A_U B_R$ are \textbf{never trained} $\to$ arbitrary noise at intermediate $\lambda$
+  \item \textcolor{badred}{Endpoint squash}: at $\lambda=1$, get $\lambda^2 \Delta W_R \neq \Delta W_R$ (scaled down)
+\end{enumerate}
+
+\vspace{0.6em}
+\textbf{Fix — linear blend of effective weights:}
+\[
+  \boxed{W(\lambda) = W + \lambda\Delta W_R + (1-\lambda)\Delta W_U}
+\]
+
+\begin{itemize}
+  \item[\textcolor{goodgreen}{\checkmark}] $\texttt{forward}(h,1) \equiv \texttt{forward\_r}(h)$ — exact endpoint recovery
+  \item[\textcolor{goodgreen}{\checkmark}] $\texttt{forward}(h,0) \equiv \texttt{forward\_u}(h)$ — exact endpoint recovery
+  \item[\textcolor{goodgreen}{\checkmark}] No cross-terms — smooth interpolation of learned subspaces
+\end{itemize}
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Issue 2: Untrained Intermediate Points}
+
+\textbf{Problem}: Training calls only \texttt{forward\_r} and \texttt{forward\_u} (endpoints).
+The blended path $\texttt{forward}(h,\lambda)$ is \textbf{never executed during training}.
+
+\vspace{0.4em}
+$\Rightarrow$ The Pareto curve is an \emph{interpolation artifact}, not a \emph{learned curve}.
+
+\vspace{0.6em}
+\textbf{Fix 3 (fix3) — Endpoint Warmup + Full Curve Training:}
+\begin{enumerate}
+  \item \textbf{Epochs 1–30}: train endpoints only (forward\_r / forward\_u)
+  \item \textbf{Epochs 31–100}: train full blended path $\texttt{forward}(h,\lambda)$ with sampled $\lambda$
+\end{enumerate}
+
+The loss is always $\mathcal{L} = 2\lambda \mathcal{L}_R + 2(1-\lambda)\mathcal{L}_U$.
+After warmup, $\Delta W_R$ and $\Delta W_U$ are well-separated before joint training begins.
+
+\vspace{0.6em}
+\textbf{LoRA curve (3 branches)}: adds a third delta $\Delta W_M$ (middle branch):
+\[
+  W(\lambda) = W + \lambda\Delta W_R + (1-\lambda)\Delta W_U + \lambda(1-\lambda)\Delta W_M
+\]
+$\Delta W_M$ trained only during the blended phase — dedicated curvature capacity.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Infrastructure Issues}
+
+\textbf{Multiple path-association bugs} between training launch scripts and probe launch scripts:
+
+\vspace{0.4em}
+\begin{enumerate}
+  \item \textbf{BRANCHES\_NUM hardcoded}: For approaches other than 4, \texttt{BRANCHES\_NUM=3} was hardcoded
+  regardless of whether linear (2-branch) or curve (3-branch) was requested.
+  \textcolor{badred}{Effect}: linear runs trained with 3 branches; mismatched checkpoints.
+
+  \item \textbf{Missing \_lora tag in output dir}: \texttt{OUT\_NAME} in training script did not include
+  \texttt{\_lora\{BRANCHES\}} for approach 5, but probe expected it.
+  \textcolor{badred}{Effect}: probe \texttt{FileNotFoundError} on \texttt{proj\_v.pth}.
+
+  \item \textbf{filmlora not recognized}: \texttt{summarize\_results.py} parsed \texttt{filmproj}, \texttt{filmfull}, etc.,
+  but not \texttt{filmlora} $\to$ silently skipped all approach 5 results.
+\end{enumerate}
+
+\vspace{0.4em}
+\textbf{Root fix}: Extracted \texttt{\_run\_suffix(BRANCHES, FIX\_SUFFIX)} as a \textbf{single function}
+defined identically in both \texttt{launch\_film\_fixed.sh} and \texttt{launch\_probe\_film\_fixed.sh}.
+Both scripts now build paths from the same logic — one change, both stay in sync.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Results: Validation Accuracy}
+
+\begin{table}
+\centering
+\small
+\begin{tabular}{llllrr}
+\toprule
+Dataset & Variant & Config & Best $\lambda$ & Test Acc (\%) \\
+\midrule
+\multirow{3}{*}{MOSI}
+  & LoRA-curve & base & 0.1 & 65.89 \\
+  & LoRA-curve & fix3 & 0.3 & 65.89 \\
+  & LoRA-linear & base & 0.3 & 65.01 \\
+\midrule
+\multirow{3}{*}{HUMOR}
+  & LoRA-curve & \textbf{fix2} & 0.4 & \textbf{61.91} \\
+  & LoRA-curve & base & 0.9 & 61.06 \\
+  & LoRA-linear & base & 0.9 & 58.13 \\
+\midrule
+\multirow{2}{*}{MUSTARD}
+  & LoRA-curve & fix3 & 0.8 & \textbf{60.14} \\
+  & LoRA-linear & base & 0.4 & 55.07 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\textbf{Observations}:
+\begin{itemize}
+  \item Curve consistently beats linear across all datasets (up to $+$5pp MUSTARD)
+  \item fix3 warmup important for MUSTARD; fix2 (separate text LR) best for HUMOR
+  \item Best $\lambda$ varies: MOSI prefers near-shared ($\lambda \approx 0.1$), HUMOR near-unique ($\lambda \approx 0.4$)
+\end{itemize}
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Results: CKA Matrix (MOSI, fix3)}
+
+CKA$\bigl(z(\lambda_i), z(\lambda_j)\bigr)$ — smooth decay $=$ learned curve. CKA$(z_0, z_1)$ low $=$ good separation.
+
+\vspace{0.3em}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{MOSI — LoRA-curve fix3}\\[0.3em]
+\small
+\begin{tabular}{c|ccccc}
+$\lambda$ & 0.00 & 0.25 & 0.50 & 0.75 & 1.00 \\\hline
+0.00 & 1.000 & 0.936 & 0.863 & 0.766 & \textcolor{goodgreen}{0.565} \\
+0.25 & & 1.000 & 0.970 & 0.865 & 0.628 \\
+0.50 & & & 1.000 & 0.943 & 0.722 \\
+0.75 & & & & 1.000 & 0.878 \\
+1.00 & & & & & 1.000 \\
+\end{tabular}
+\column{0.5\textwidth}
+\textbf{Curvature indicator}:
+\[
+  \delta = \text{CKA}(z_0,z_{0.5}) - \frac{1+\text{CKA}(z_0,z_1)}{2}
+\]
+\[
+  \delta > 0 \Rightarrow z(0.5) \text{ pulled toward } z(0)
+\]
+\[
+  \delta < 0 \Rightarrow \text{genuine interior curvature}
+\]
+
+\vspace{0.4em}
+\textbf{MOSI fix3}: $\delta = +0.044$ (no genuine curvature — interpolation is near-linear)
+\end{columns}
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 4 — Curve Proof (E1–E4)}
+
+Four diagnostics to test whether the curve is genuinely non-linear vs.\ endpoint interpolation:
+
+\vspace{0.3em}
+\begin{description}
+  \item[\textbf{E1}] Accuracy gap: $\texttt{forward}(h,0.5)$ vs.\ $\text{normalize}(0.5 z_R + 0.5 z_U)$
+    \hfill\textcolor{warnorange}{gap $\approx$ 0 $\to$ curve adds nothing}
+  \item[\textbf{E2}] $\|\Delta W_M\|_F$ as \% of $\|\Delta W_R - \Delta W_U\|_F$ per layer
+    \hfill\textcolor{warnorange}{$<10\%$ $\to$ middle branch inactive}
+  \item[\textbf{E3}] CKA curvature deviation $\delta = \text{CKA}(z_0,z_{0.5}) - (1+\text{CKA}(z_0,z_1))/2$
+    \hfill\textcolor{warnorange}{$\delta > 0$ $\to$ no genuine interior curvature}
+  \item[\textbf{E4}] Accuracy at intermediate $\lambda \notin \{0, 0.1, \ldots, 1.0\}$
+    \hfill\textcolor{warnorange}{smooth $\to$ pure interpolation}
+\end{description}
+
+\vspace{0.5em}
+\textbf{Result}: All four diagnostics pointed to a \textcolor{badred}{\textbf{negative result}}.
+
+The curve is not genuinely learned — it behaves as endpoint interpolation.
+$\Delta W_M$ (middle branch) remains small and adds no information beyond blending $z_R$ and $z_U$.
+
+\vspace{0.4em}
+\textbf{Conclusion from Approach 4}: LoRA in the projection head separates branches (CKA$\downarrow$) and outperforms FiLM, but the intermediate curve is not learned — it is manufactured by linear weight interpolation.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 5 — Motivation \& Architecture}
+
+\textbf{Hypothesis}: Approach 4 limits LoRA to the projection head — the encoder is fully shared.
+What if we extend LoRA to the entire CoMM Transformer encoder?
+
+\vspace{0.4em}
+\textbf{Architecture — LoRATransformerEncoder}:
+\begin{itemize}
+  \item \textbf{Input projection}: \texttt{Conv1d} replaced by a \texttt{LoRADualLayer} (or \texttt{LoRATriLayer})
+  \item \textbf{5 Transformer layers}: each gets a \texttt{\_LoRATransformerLayer}
+    \begin{itemize}
+      \item Self-attention: \textbf{shared} (no LoRA — attention sees all positions)
+      \item FFN (linear1, linear2): LoRA on both, same dual/tri structure as projection head
+    \end{itemize}
+  \item Same three forward paths: \texttt{forward\_r(x)}, \texttt{forward\_u(x)}, \texttt{forward(x, $\lambda$)}
+  \item Output: L2-norm of last-token hidden state
+\end{itemize}
+
+\vspace{0.4em}
+Signal: \texttt{film\_mode="lora"} propagates through all infrastructure
+(training script, probe, summarizer) to select \texttt{LoRATransformerEncoder}.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 5 — Results vs Approach 4}
+
+\begin{table}
+\centering
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Dataset & & Ap4 curve & Ap5 curve & Ap4 linear & Ap5 linear \\
+\midrule
+MOSI    & Acc (\%) & \textbf{65.89} & 55.25 & 65.01 & 48.10 \\
+        & CKA$(z_0,z_1)$ & 0.792 & \textcolor{goodgreen}{0.565} & 0.841 & 0.841 \\
+\midrule
+HUMOR   & Acc (\%) & \textbf{61.91} & 58.88 & 58.13 & 59.55 \\
+        & CKA$(z_0,z_1)$ & 0.835 & \textcolor{goodgreen}{0.753} & 0.684 & 0.684 \\
+\midrule
+MUSTARD & Acc (\%) & \textbf{60.14} & 55.07 & 55.07 & 51.45 \\
+        & CKA$(z_0,z_1)$ & 0.841 & \textcolor{goodgreen}{0.510} & 0.729 & 0.729 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\textbf{Paradox}: Approach 5 achieves \textcolor{goodgreen}{better R/U separation} (lower CKA) but \textcolor{badred}{worse accuracy} on every dataset.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Approach 5 — Interpretation \& Conclusion}
+
+\textbf{Why better separation but worse accuracy?}
+
+\begin{itemize}
+  \item The CoMM Transformer encoder was pretrained to learn rich temporal multimodal features.
+  \item Forcing it to specialize via LoRA during Pareto-SSL training \textbf{disrupts those pretrained representations}.
+  \item The encoder over-specializes: R-branch and U-branch diverge strongly (low CKA), but each loses the shared structure needed to classify the downstream task.
+  \item The projection head (approach 4) is the right place for R/U decomposition — it is a lightweight adapter on top of a frozen encoder.
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Verdict}: Approach 5 is a \textcolor{badred}{\textbf{negative result}}.
+
+\begin{table}
+\small
+\centering
+\begin{tabular}{lll}
+\toprule
+& Approach 4 & Approach 5 \\
+\midrule
+Encoder & Frozen (shared) & LoRA-adapted (branched) \\
+Proj head & LoRA (branched) & LoRA (branched) \\
+Head separation & Moderate (CKA 0.57–0.84) & Strong (CKA 0.51–0.75) \\
+Accuracy & \textcolor{goodgreen}{Best} & \textcolor{badred}{$-3\%$ to $-11\%$ vs Ap4} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Conclusion}: Encoder should remain frozen. Only the projection head should carry the shared/unique decomposition.
+\end{frame}
+
+% ─────────────────────────────────────────────────────────────
+\begin{frame}{Summary}
+
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{Approach 4 — LoRA Proj Head}\\[0.4em]
+\begin{itemize}
+  \item[\textcolor{goodgreen}{\checkmark}] Genuine R/U separation (CKA $\downarrow$)
+  \item[\textcolor{goodgreen}{\checkmark}] Outperforms FiLM (Ap3) on all datasets
+  \item[\textcolor{goodgreen}{\checkmark}] Smooth Pareto curve at inference
+  \item[\textcolor{warnorange}{$\sim$}] Curve is interpolated, not fully learned (curve proof negative)
+  \item[\textcolor{warnorange}{$\sim$}] Best fix varies per dataset (fix2 vs fix3)
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{Approach 5 — LoRA Full Encoder}\\[0.4em]
+\begin{itemize}
+  \item[\textcolor{goodgreen}{\checkmark}] Strongest R/U separation of all approaches
+  \item[\textcolor{badred}{\texttimes}] Accuracy $-3\%$ to $-11\%$ vs Ap4
+  \item[\textcolor{badred}{\texttimes}] Over-specializes encoder — loses shared structure
+  \item[\textcolor{badred}{\texttimes}] \textbf{Dead end}: encoder must stay frozen
+\end{itemize}
+\end{columns}
+
+\vspace{0.8em}
+\textbf{Best overall results (Approach 4):}
+\begin{center}
+MOSI: 65.89\% \quad HUMOR: 61.91\% \quad MUSTARD: 60.14\%
+\end{center}
+
+\vspace{0.4em}
+\textbf{Open question}: Can training at intermediate $\lambda$ (not just endpoints) produce a genuinely learned curve that outperforms interpolation?
+\end{frame}
+
+\end{document}

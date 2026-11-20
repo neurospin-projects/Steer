@@ -60,14 +60,25 @@ _PROG = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_PROG))
 sys.path.insert(0, str(_PROG / "CoMM"))
 
-from dataset.multibench import MultiBench
+from pareto_ssl.multibench.affect_data import (
+    AffectDataset, collate_affect, data_path as _affect_path)
 from pareto_ssl.networks import (ProjectionHead, DualFiLMProjectionHead,
                                  DualFiLMProjectionHeadPreNorm,
                                  LoRADualProjectionHead, LoRATriProjectionHead,
                                  LoRATransformerEncoder)
 from pareto_ssl.benchmark import DEFAULT_PROJ_DIM
 
-from models.mmfusion import FusionTransformer as _CommFusionTransformer
+try:
+    from models.mmfusion import FusionTransformer as _CommFusionTransformer
+except ImportError as _e:  # pragma: no cover
+    raise ImportError(
+        "The MultiBench pipeline builds on CoMM's Transformer, which is a separate "
+        "project and is not redistributed here.\n"
+        "Clone it next to this repository:\n"
+        "    git clone https://github.com/Duplums/CoMM\n"
+        "so that <repo root>/CoMM/models/ exists, then re-run.\n"
+        "The Trifeature pipeline (pareto_ssl/benchmark.py) does not need it."
+    ) from _e
 
 from pareto_ssl.multibench.benchmark_multibench import (
     simplex_grid,
@@ -114,7 +125,7 @@ _SIMPLEX_SIDE = [5]      # overwritten from train_meta.json in _load_models
 # removes information that no reweighting can recover, so lambda becomes a real
 # continuous axis. Total width stays ~proj_dim, so the budget is fixed and only its
 # split changes.
-_READOUT = ["amp"]   # amp | dim | dim_rand | dim_pca | none
+_READOUT = ["amp"]   # amp | dim | dim_uniform | dim_rand | dim_pca | none
 # Cosmetic descriptions for the banner. Looked up with .get(), never indexed:
 # a read-out missing a blurb must not crash the probe (it did -- KeyError on
 # 'dim_rand', after the value was added to argparse but not here).
@@ -123,8 +134,15 @@ _READOUT_BLURB = {
     "dim":      "  (dimension allocation — lambda removes DIMS, not amplitude)",
     "dim_rand": "  (dimension allocation, RANDOM coordinates — control for 'dim')",
     "dim_pca":  "  (dimension allocation, top principal components per block)",
+    "dim_uniform": "  (FIXED equal allocation D/3 per block — lambda-INDEPENDENT read-out "
+                   "at the SAME total width as 'dim')",
     "dim_split":"  (dimension allocation; R budget SPLIT across per-modality shared vectors, not averaged)",
     "none":     "  (no readout weighting — lambda acts ONLY via W(lambda))",
+    # The lambda-FREE fixed compressions of the whole [R;U1;U2]. Same output width
+    # as 'dim', so the read-out factor of the 2x2 is capacity-matched, and neither
+    # consults lambda -- which is what makes "read-out OFF" honest.
+    "fixed_pca":  "  (FIXED joint PCA 3D->D of [R;U1;U2] — lambda-INDEPENDENT)",
+    "fixed_rand": "  (FIXED seeded random projection 3D->D — controls for the PCA basis)",
 }
 
 # Optional FIXED preference: when set, run_validation reports test accuracy at THIS
@@ -184,6 +202,30 @@ def _apply_enc_width(meta, approach):
 
 def _load_models(enc_dir, approach, dataset, enc_dim, proj_dim, device,
                  enc_ckpt_v=None, enc_ckpt_t=None, film_mode="none"):
+    # PRE-FLIGHT. Every load below is guarded by `if os.path.exists(...)` with no
+    # else, so a missing weight file leaves that module at its RANDOM init, calls
+    # .eval() and reports a number as if nothing were wrong. That is how the
+    # November 2026 re-probes came back ~5 points low on checkpoints whose
+    # top-level *.pth had been purged from $SCRATCH while checkpoints/ep*/ survived:
+    # the probe scored an untrained network in silence. Fail loudly instead.
+    # Strictly a no-op whenever the weights are present.
+    if enc_ckpt_v is None and enc_ckpt_t is None:
+        _missing = [f for f in ("enc_v.pth", "enc_t.pth")
+                    if not os.path.exists(os.path.join(enc_dir, f))]
+        if _missing:
+            _snap = os.path.join(enc_dir, "checkpoints")
+            _hint = ""
+            if os.path.isdir(_snap):
+                _eps = sorted(d for d in os.listdir(_snap) if d.startswith("ep"))
+                if _eps:
+                    _hint = (f"\n  Periodic snapshots DO survive in {_snap} "
+                             f"({_eps[0]}..{_eps[-1]}). Pass --enc_ckpt_v/--enc_ckpt_t "
+                             f"to probe one of those explicitly, but note it is a "
+                             f"mid-training model, not the reported one.")
+            raise FileNotFoundError(
+                f"missing final weights in {enc_dir}: {', '.join(_missing)}.\n"
+                f"  Refusing to probe: the loaders skip missing files silently, so "
+                f"this would score a randomly initialised model.{_hint}")
     # Always read proj_dim and film_mode from train_meta.json if it exists
     meta_path = os.path.join(enc_dir, "train_meta.json")
     meta = {}
@@ -223,11 +265,32 @@ def _load_models(enc_dir, approach, dataset, enc_dim, proj_dim, device,
         # without this flag _extract_backbone calls enc(x) instead of enc.forward_mix,
         # i.e. probes a lambda-blind encoder for a model trained with a conditioned one.
         _SIMPLEX_ENC[0] = True
+    # MECHANISM ABLATION. The lambda-blind arms (--ablation neither | loss_only) are
+    # trained with the SAME film_mode and the SAME architecture as full STEER -- the
+    # LoRA encoder is still built and saved, its mix is simply never called -- so
+    # film_mode cannot distinguish them and the branch above would call forward_mix
+    # on branches that never received a gradient. The trainer records the
+    # POST-ablation sites; they win. Absent on every pre-ablation checkpoint, so a
+    # missing key means "trust film_mode" and nothing already reported changes.
+    _abl_sites = meta.get("decomp_R_sites")
+    # Tri-state, and the three states matter:
+    #   None  = pre-ablation checkpoint -> infer everything from film_mode (unchanged)
+    #   True  = conditioned encoder     -> LoRA encoder, forward_mix at probe time
+    #   False = lambda-blind arm        -> plain encoder, enc(x) at probe time
+    _enc_blind_abl = None if _abl_sites is None else ("enc" in _abl_sites)
+    if _enc_blind_abl is not None:
+        _SIMPLEX_ENC[0] = _enc_blind_abl
     if _fm in ("simplex4h", "simplex4h_norm", "simplex6h", "duo_txt",
                "simplex_proj_decomp_R", "simplex_both_decomp_R"):
         enc_v, enc_t = _make_encoders(approach, dataset, enc_dim, device,
                                       enc_film_mode_for(_fm, approach),
-                                      plain_encoder=(_fm == "simplex_proj_decomp_R"))
+                                      # Same rule as the trainer: a lambda-blind arm
+                                      # SAVED a plain encoder, so rebuild a plain one or
+                                      # the state dict will not load. None means a
+                                      # pre-ablation checkpoint, where film_mode alone
+                                      # was correct.
+                                      plain_encoder=(_fm == "simplex_proj_decomp_R"
+                                                     or _enc_blind_abl is False))
         for enc, nm in ((enc_v, enc_ckpt_v or os.path.join(enc_dir, "enc_v.pth")),
                         (enc_t, enc_ckpt_t or os.path.join(enc_dir, "enc_t.pth"))):
             if os.path.exists(nm):
@@ -281,9 +344,23 @@ def _load_models(enc_dir, approach, dataset, enc_dim, proj_dim, device,
             # around, would build a Transformer for a CNN checkpoint.
             enc_v, enc_t = _make_encoders(
                 approach, dataset, enc_dim, device,
-                enc_film_mode_for(meta.get("film_mode", film_mode), approach),
+                enc_film_mode_for(meta.get("film_mode", film_mode), approach,
+                                  enc_cond=_enc_blind_abl),
                 lora_branches=branches, lora_rank=rank, lora_rank_m=rank_m,
-                enc_alpha=_enc_alpha)
+                enc_alpha=_enc_alpha, plain_encoder=(_enc_blind_abl is False))
+        elif _enc_blind_abl is False:
+            # MECHANISM ABLATION, lambda-blind arm (--ablation neither | loss_only).
+            # It trained and SAVED a plain TransformerEncoder, so rebuilding the LoRA
+            # one below would fail to load it -- and the "simplex" film_mode that
+            # enc_film_mode_for would otherwise return builds a TransformerEncoder
+            # whose forward has no branch for that value and returns None silently.
+            # Route through _make_encoders with both overrides, as the trainer does.
+            enc_v, enc_t = _make_encoders(
+                approach, dataset, enc_dim, device,
+                enc_film_mode_for(meta.get("film_mode", film_mode), approach,
+                                  enc_cond=False),
+                lora_branches=branches, lora_rank=rank, lora_rank_m=rank_m,
+                enc_alpha=_enc_alpha, plain_encoder=True)
         else:
             fv = FEAT_DIM[dataset]["vision"]; ft = FEAT_DIM[dataset]["text"]
             enc_v = LoRATransformerEncoder(fv, branches=branches, rank=rank, rank_m=rank_m,
@@ -517,9 +594,10 @@ def _build_probe_loader(dataset, split, batch_size):
                                modalities=MODALITIES)
     if is_image_dataset(dataset):
         return image_probe_loader(dataset, _image_root(dataset), split, batch_size, _NW)
-    ds = MultiBench(dataset=dataset, split=split, modalities=MODALITIES, task="classification")
+    ds = AffectDataset(_affect_path(dataset), dataset, split=split,
+                       modalities=MODALITIES, task="classification")
     return DataLoader(ds, batch_size=batch_size, shuffle=False,
-                      num_workers=_NW, pin_memory=True, collate_fn=ds.collate_fn_affect)
+                      num_workers=_NW, pin_memory=True, collate_fn=collate_affect)
 
 
 def _raw_batches(dataset, split, batch_size):
@@ -590,8 +668,9 @@ def _neutral_mask(dataset, split):
     """
     if dataset not in ("mosi", "mosei"):
         return None
-    mb = MultiBench(dataset=dataset, split=split, modalities=MODALITIES, task="classification")
-    raw = np.asarray(mb.dataset.dataset["labels"]).reshape(-1)
+    mb = AffectDataset(_affect_path(dataset), dataset, split=split,
+                       modalities=MODALITIES, task="classification")
+    raw = np.asarray(mb.data["labels"]).reshape(-1)
     return raw != 0.0
 
 
@@ -683,6 +762,29 @@ def _get_all_z(enc_v, enc_t, proj_v_r, proj_v_u, proj_t_r, proj_t_u,
 # this raises instead of silently refitting.
 _PCA_BASIS = {}
 _PCA_CAN_FIT = [False]
+# ---------------------------------------------------------------------------
+# lambda-INDEPENDENT fixed read-outs: `fixed_pca` and `fixed_rand`.
+#
+# WHY THESE EXIST. The capacity-matched fixed read-out used so far,
+# `dim_uniform`, keeps each block's LEADING coordinates -- and nothing in
+# training orders coordinates by importance, which is why `dim` scores the same
+# as `dim_rand` (63.67 vs 63.46 test AUC on the MOSEI budget study). So the old
+# fixed control was handicapped by an arbitrary truncation, and a reviewer can
+# fairly ask whether the null encoder result was an artefact of that.
+#
+# These two compress the FULL 192-d [R;U1;U2] to exactly 64 with a map that is
+# the SAME for every preference and never sees lambda:
+#   fixed_pca   joint PCA over all 192 dims, ONE basis, fitted on the probe-fit
+#               split only (_PCA_CAN_FIT refuses test) and reused unchanged
+#   fixed_rand  one seeded Gaussian 192x64 projection, no fitting at all
+#
+# BOTH ARE LABEL-FREE ON PURPOSE. A 192->64 map fitted on LABELS, followed by a
+# linear probe, is just a rank-64-constrained linear probe on 192 dims -- and for
+# a scalar label rank-64 is no constraint, so that cell would secretly be the
+# 192-d cell while being reported as 64-d. Keeping g label-blind makes the
+# bottleneck real.
+_FIXED_BASIS = {}
+_FIXED_RAND_SEED = 20261110
 # Fixed comparison width for the paper: every method is reported at 64 dims, so a
 # method whose native embedding is wider also gets a PCA-reduced number at 64.
 MATCH_DIM    = 64
@@ -786,8 +888,9 @@ def _lr_grid():
 
 
 def reset_readout_state():
-    """Clear the fitted PCA bases. Call between checkpoints."""
+    """Clear the fitted PCA / fixed-projection bases. Call between checkpoints."""
     _PCA_BASIS.clear()
+    _FIXED_BASIS.clear()
 
 
 def _cka_uses_dim_slice(fn):
@@ -807,7 +910,12 @@ def _cka_uses_dim_slice(fn):
     @functools.wraps(fn)
     def _wrapped(*a, **kw):
         saved = _READOUT[0]
-        if saved.startswith("dim"):
+        # Matched on the PREFIX originally, which is how `fixed_pca`/`fixed_rand`
+        # slipped past this on 2026-11-10 and made run_cka raise on test. Match the
+        # complement instead: `amp` and `none` need no basis and are meaningful for
+        # CKA as they stand, while EVERY other read-out slices or projects and must
+        # fall back to the unfitted slice. New read-outs are then covered by default.
+        if saved not in ("amp", "none"):
             _READOUT[0] = "dim"
         try:
             return fn(*a, **kw)
@@ -1011,6 +1119,29 @@ def _apply_heads(h_v, h_t, proj_v_r, proj_v_u, proj_t_r, proj_t_u,
             # Every preference yields the same 3*proj_dim width, so the support-
             # masking artefact that dominates "amp" cannot occur.
             return F.normalize(torch.cat([R, U1, U2], dim=-1), dim=-1).numpy()
+        if ro in ("fixed_pca", "fixed_rand"):
+            # lambda is NOT consulted anywhere below: for a blind encoder this
+            # read-out is therefore exactly lambda-degenerate (asserted by the
+            # 2x2 analyzer), and for a conditioned encoder every preference is
+            # compressed by the identical map.
+            Z = torch.cat([R, U1, U2], dim=-1)
+            k = R.shape[-1]                      # 64: one block's width
+            if ro not in _FIXED_BASIS:
+                if ro == "fixed_rand":
+                    g = torch.Generator().manual_seed(_FIXED_RAND_SEED)
+                    W = torch.randn(Z.shape[-1], k, generator=g) / math.sqrt(k)
+                    _FIXED_BASIS[ro] = (torch.zeros(1, Z.shape[-1]), W)
+                else:
+                    if not _PCA_CAN_FIT[0]:
+                        raise RuntimeError(
+                            "fixed_pca: no basis cached and fitting is disabled on "
+                            "this split -- refusing to fit the projection on test.")
+                    mu = Z.mean(0, keepdim=True)
+                    X = Z - mu
+                    _ev, V = torch.linalg.eigh((X.T @ X) / max(len(X) - 1, 1))
+                    _FIXED_BASIS[ro] = (mu, V.flip(-1)[:, :k].float())
+            mu, W = _FIXED_BASIS[ro]
+            return F.normalize((Z - mu) @ W, dim=-1).numpy()
         if ro == "amp":
             _w = lam if isinstance(lam, (tuple, list)) else (float(lam), 0.0, 0.0)
             s_r, s_u1, s_u2 = (math.sqrt(max(c, 0.0)) for c in _w)
@@ -1018,7 +1149,15 @@ def _apply_heads(h_v, h_t, proj_v_r, proj_v_u, proj_t_r, proj_t_u,
                                dim=-1).numpy()
         # dim / dim_rand / dim_pca all allocate the SAME per-block budget; they
         # differ only in WHICH coordinates of each block are kept.
-        w_r, w_u1, w_u2 = lam
+        #
+        # dim_uniform is the READ-OUT-OFF arm of the 2x2 mechanism ablation: the
+        # budget is split EQUALLY instead of by lambda, so the read-out carries no
+        # preference information while the total width, the largest-remainder
+        # rounding and the coordinate choice stay bit-for-bit those of "dim". That
+        # matters: comparing a lambda-allocated D-vector against the full
+        # 3*D concat ("none") would confound the mechanism with capacity, which is
+        # the one thing this ablation must not do.
+        w_r, w_u1, w_u2 = (1.0 / 3, 1.0 / 3, 1.0 / 3) if ro == "dim_uniform" else lam
         D = R.shape[-1]
         raw  = [w_r * D, w_u1 * D, w_u2 * D]
         base = [int(x) for x in raw]
@@ -1041,7 +1180,10 @@ def _apply_heads(h_v, h_t, proj_v_r, proj_v_u, proj_t_r, proj_t_u,
         for bi, (B, nb) in enumerate(zip((R, U1, U2), base)):
             if nb <= 0:
                 continue
-            parts.append(_select_dims(B, nb, ro, key=(tuple(lam), bi)))
+            # dim_uniform keeps "dim"'s leading-coordinate choice: the only
+            # factor it changes is the SPLIT of the budget.
+            parts.append(_select_dims(B, nb, "dim" if ro == "dim_uniform" else ro,
+                                      key=(tuple(lam), bi)))
         return F.normalize(torch.cat(parts, dim=-1), dim=-1).numpy()
     return np.concatenate(zs)
 
@@ -1261,9 +1403,10 @@ def run_fixed(enc_dir, dataset, approach, enc_dim, proj_dim, batch_size, device,
                                    task=_MT_TASK[0], modalities=MODALITIES)
         if is_image_dataset(dataset):
             return image_probe_loader(dataset, _image_root(dataset), split, batch_size, _NW)
-        ds = MultiBench(dataset=dataset, split=split, modalities=MODALITIES, task="classification")
+        ds = AffectDataset(_affect_path(dataset), dataset, split=split,
+                           modalities=MODALITIES, task="classification")
         return DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=_NW,
-                          pin_memory=True, collate_fn=ds.collate_fn_affect)
+                          pin_memory=True, collate_fn=collate_affect)
 
     # comm_based
     if arch == "comm_based":
@@ -2778,14 +2921,19 @@ def main():
                         "as published). Required when changing --scaler, or C becomes "
                         "a confound favouring whichever arm matches the old strength.")
     p.add_argument("--readout",
-                   choices=["amp", "dim", "dim_rand", "dim_pca", "dim_split", "none"],
+                   choices=["amp", "dim", "dim_uniform", "dim_rand", "dim_pca",
+                            "dim_split", "none", "fixed_pca", "fixed_rand"],
                    default="amp",
                    help="decomp_R readout: amp = sqrt(lambda) amplitude scaling "
                         "(original; a linear probe can undo it, so only the SUPPORT "
                         "matters). dim = allocate round(lambda*proj_dim) DIMENSIONS "
                         "per block, which no reweighting can recover. none = no "
                         "readout weighting at all, so lambda acts ONLY through "
-                        "W(lambda) in the LoRA encoder/heads.")
+                        "W(lambda) in the LoRA encoder/heads. dim_uniform = the "
+                        "SAME allocation rule as dim but with the budget split "
+                        "EQUALLY (D/3 each) for every lambda: a lambda-independent "
+                        "read-out at the identical total width, which is what makes "
+                        "the 2x2 encoder-vs-read-out ablation capacity-matched.")
     p.add_argument("--modality",
                    choices=["both", "vision", "text", "shared",
                             "shared_vision", "shared_text", "unique_vision", "unique_text"],

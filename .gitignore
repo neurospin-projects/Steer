@@ -15,6 +15,7 @@ venv/
 *.tar.gz*
 results/
 Output/
+Output_local/
 runs/
 tb_logs/
 *.log
@@ -34,3 +35,38 @@ tb_logs/
 .DS_Store
 .idea/
 .vscode/
+
+# ---- icml2027 working branch ----------------------------------------------
+# Experiment trees, checkpoints and probe outputs stay local; only code and
+# write-ups are tracked here.
+Output_local/
+reprobe_*/
+runs_*/
+results_*/
+pareto_ssl/results*/
+pareto_ssl/multibench/results/
+pareto_ssl/tri_ablation/
+_jeanzay_code_mirror/
+jeanzay_backup/
+_snapshots/
+_partial_run*/
+# Virtualenvs and interpreters living inside the working dir
+general_env/
+general_env_carafon/
+carafon_general_env/
+venv_kraken/
+env_pixi/
+# Vendored third-party baselines, kept local (upstream repos)
+CoMM/
+MultiBench/
+gmc/
+# Unrelated projects sharing this working directory
+2023_jlaval_STSbabies/
+2025_Babdelghani_morphometric_y-aware/
+DeepLearning_Tracto/
+brainvisa_recipes/
+genetic/
+Output_train_ALMA_V0/
+geometric testing/
+pareto_ssl copy/
+.claude/

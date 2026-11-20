@@ -96,7 +96,7 @@ lambda_grid:
 # retired). These defaults match the config that produced
 # pareto_ssl/results_15shapes/results.json.
 paths:
-  data_dir: CoMM/data/trifeatures_15shapes_corr00
+  data_dir: data/trifeatures_15shapes_corr00
   out_dir:  pareto_ssl/results_15shapes
 
 # Default training hyperparameters

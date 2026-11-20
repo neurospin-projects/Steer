@@ -1,0 +1,263 @@
+% ============================================================
+\section{Method}
+\label{sec:method}
+% ============================================================
+
+PRISM trains a single encoder that emits a \emph{family} of representations
+$z(\lambda)$ indexed by a preference $\lambda$ over the redundancy--uniqueness
+decomposition, with the operating point selectable at inference. This section
+gives the preference space, the objectives, how $\lambda$ enters the weights, the
+annealing schedule, and the two distinct read-outs used at training and at
+probing time.
+
+% ------------------------------------------------------------
+\subsection{Preference simplex}
+\label{sec:simplex}
+% ------------------------------------------------------------
+
+Prior curve-based methods place the preference on the interval $[0,1]$, which can
+only trade \emph{shared} against \emph{unique} as a single lump. Partial
+information decomposition distinguishes three non-redundant quantities --
+redundancy $R$ and the two modality-specific uniquenesses $U_1, U_2$ -- so the
+preference must be a point on the 2-simplex:
+\begin{equation}
+  \lambda = (\lambda_R,\ \lambda_{U_1},\ \lambda_{U_2}) \in \Delta^2,
+  \qquad \lambda_\bullet \ge 0, \quad
+  \lambda_R + \lambda_{U_1} + \lambda_{U_2} = 1 .
+  \label{eq:simplex}
+\end{equation}
+This matters because the interval collapses $U_1$ and $U_2$ into one coordinate
+and therefore cannot express ``keep text-unique, discard vision-unique'' -- which
+is, empirically, the preference most MOSEI labels select.
+
+We discretise $\Delta^2$ on a triangular lattice of spacing $1/4$, giving
+\begin{equation}
+  \mathcal{G} = \Big\{ \lambda \in \Delta^2 : 4\lambda_\bullet \in \mathbb{Z} \Big\},
+  \qquad |\mathcal{G}| = \tbinom{4+2}{2} = 15 .
+\end{equation}
+The three vertices are the pure objectives, the three edge midpoints are pairwise
+trade-offs, and the remaining points fill the interior. Crucially, \textbf{every
+minibatch evaluates all $15$ preferences}, not a random draw: the per-batch loss
+is the mean over $\mathcal{G}$. A stochastic single-$\lambda$ draw would make the
+gradient at any one preference arrive once every $15$ steps on average and would
+add sampling noise on top of the batch noise; the full grid costs $15$ encoder
+forwards per batch but makes the objective deterministic in $\lambda$.
+
+% ------------------------------------------------------------
+\subsection{Objectives}
+\label{sec:objectives}
+% ------------------------------------------------------------
+
+Each modality $m$ carries two projection heads on top of its encoder output
+$h_m$: a shared-oriented head $r_m$ and a unique-oriented head $u_m$. Writing
+$a,b$ for two augmented views, the three losses at a preference $\lambda$ are
+\begin{align}
+  L_R(\lambda)     &= \mathrm{InfoNCE}\big(r_1(h_1^a),\, r_2(h_2^a)\big),
+    \label{eq:lr}\\
+  L_{U_1}(\lambda) &= \mathrm{NT\text{-}Xent}\big(u_1(h_1^a),\, u_1(h_1^b)\big)
+    + \beta \, \big[\,\widehat{I}_1\,\big]_+ ,
+    \label{eq:lu1}\\
+  L_{U_2}(\lambda) &= \mathrm{NT\text{-}Xent}\big(u_2(h_2^a),\, u_2(h_2^b)\big)
+    + \beta \, \big[\,\widehat{I}_2\,\big]_+ .
+    \label{eq:lu2}
+\end{align}
+$L_R$ is cross-modal InfoNCE between the two shared heads: aligning the modalities
+preserves what they hold in common, a proxy for $R$. Each $L_{U_m}$ is a
+within-modal SimCLR objective on two augmentations of the \emph{same} modality,
+a proxy for $U_m$.
+
+\paragraph{Disentangling $U$ from $R$.}
+Nothing in \eqref{eq:lr}--\eqref{eq:lu2} prevents $u_m$ from simply relearning
+the shared content: the within-modal objective is perfectly happy to encode
+redundant information. We therefore add a CLUB variational upper bound on the
+mutual information between the unique and shared streams \emph{within} each
+modality,
+\begin{equation}
+  \widehat{I}_m = \mathrm{CLUB}\big(u_m(h_m),\ \mathrm{sg}[\,r_m(h_m)\,]\big),
+  \label{eq:club}
+\end{equation}
+where $\mathrm{sg}[\cdot]$ is the stop-gradient: detaching $r_m$ means the penalty
+moves the unique head away from the shared content rather than degrading the
+shared head. The bound is a \emph{variational} estimate and can go negative when
+the critic is mis-fit, which is not a meaningful signal, so it is clamped at zero
+via $[\cdot]_+$. The critic is fit by an alternating step on the detached head
+outputs before each encoder update. We use $\beta = 0.5$ throughout; Section~\ref{sec:ablation}
+reports the $\beta \in \{0, 0.5, 1\}$ ablation.
+
+\paragraph{Preference-weighted loss.}
+The three losses are combined at each grid point and averaged over the grid:
+\begin{equation}
+  \mathcal{L} \;=\; \frac{1}{|\mathcal{G}|}\sum_{\lambda \in \mathcal{G}}
+    \Big[\, \lambda_R\, L_R(\lambda)
+          + \lambda_{U_1} L_{U_1}(\lambda)
+          + \lambda_{U_2} L_{U_2}(\lambda) \Big].
+  \label{eq:loss}
+\end{equation}
+Note that $L_\bullet$ depends on $\lambda$ \emph{through the weights}
+(Section~\ref{sec:weights}), not only through the scalar in front of it. This is
+what makes \eqref{eq:loss} more than a reweighting: if the encoder were
+$\lambda$-blind, the grid being symmetric would give
+$\mathbb{E}_\lambda[\lambda_\bullet] = 1/3$ for every term and \eqref{eq:loss}
+would reduce \emph{exactly} to training one model at the centroid --- the
+degeneracy that motivates weight-space conditioning. A consequence worth stating:
+each individual objective receives $1/3$ of the gradient weight that a
+single-objective baseline gives it, which we compensate with a larger learning
+rate on the adapter parameters ($10\times$ the backbone rate).
+
+% ------------------------------------------------------------
+\subsection{Weight-space conditioning}
+\label{sec:weights}
+% ------------------------------------------------------------
+
+The preference enters through the encoder weights, PaLoRA-style. Every adapted
+linear layer carries two low-rank branches, one per objective family:
+\begin{equation}
+  W(w_R, w_U) \;=\; W_0 \;+\; \frac{\alpha}{\rho}
+    \big( w_R\, A_R B_R \;+\; w_U\, A_U B_U \big),
+  \qquad A_\bullet \in \mathbb{R}^{d_{\text{out}} \times \rho},\;
+         B_\bullet \in \mathbb{R}^{\rho \times d_{\text{in}}} .
+  \label{eq:lora}
+\end{equation}
+Two design points distinguish \eqref{eq:lora} from the interval-based curve:
+
+\emph{(i) Independent coefficients.} The two coefficients are supplied
+separately and need \textbf{not} sum to one. Modality $m$ is run at
+$(w_R, w_U) = (\lambda_R, \lambda_{U_m})$, so its coefficients sum to
+$1 - \lambda_{U_{m'}}$ -- the other modality's uniqueness weight is simply
+absent from this modality's forward pass. Each modality therefore sees only the
+part of the preference that concerns it, which is exactly the routing the loss
+\eqref{eq:loss} assumes.
+
+\emph{(ii) No curvature branch.} $\Delta W$ is \emph{linear} in the coefficients,
+with no $\lambda(1-\lambda)\,\Delta W_M$ interior term. On a 2-simplex the
+interior is two-dimensional and a single scalar bump term is the wrong shape for
+it; the three-way mixing in \eqref{eq:lora} already gives interior preferences
+their own weight matrices rather than an interpolation of endpoints. Vertices
+remain exact: at $\lambda = (1,0,0)$ the $U$ branch contributes nothing and the
+map is the pure-$R$ map.
+
+Branches are initialised $A = 0$, $B \sim \mathcal{N}(0, 0.01^2)$ so that
+$\Delta W \approx 0$ at the start of training and the model begins as the
+unconditioned backbone.
+
+\paragraph{Where the adapters go.}
+In the encoder-conditioned variant (\textbf{PRISM-enc}, our main model) the
+adapters sit in the encoder and the four projection heads are plain MLPs. Each
+modality encoder is a $5$-block transformer of width $40$; we adapt the input
+projection and both feed-forward matrices of every block ($11$ adapted linears
+per encoder, rank $\rho = 4$), leaving self-attention untouched. This adds
+$19.1\%$ parameters per encoder over the unconditioned backbone.
+
+The head-conditioned variant (\textbf{PRISM-proj}) moves the adapters into the
+projection heads and leaves the encoder $\lambda$-blind, so one encoder pass
+serves all $15$ preferences. It is far cheaper, and we report it as an ablation:
+Section~\ref{sec:results} shows it has no reproducible $\lambda$ axis, which
+localises the effect to the encoder.
+
+% ------------------------------------------------------------
+\subsection{Preference annealing}
+\label{sec:anneal}
+% ------------------------------------------------------------
+
+Training the extreme preferences from step zero is unstable: the branches have not
+yet separated, and a vertex preference asks one branch to carry the whole
+representation alone. We therefore anneal the grid from the centroid outward.
+With $\tau \in [0,1]$ the fraction of total training steps completed and
+$\gamma = \tau / Q$,
+\begin{equation}
+  \lambda_\bullet \;\longmapsto\;
+    \frac{\lambda_\bullet^{\,\gamma}}
+         {\sum_{\bullet'} \lambda_{\bullet'}^{\,\gamma}} ,
+  \qquad
+  \gamma \to 0^+ \Rightarrow \text{centroid},
+  \qquad
+  \gamma = 1 \Rightarrow \mathcal{G} .
+  \label{eq:anneal}
+\end{equation}
+At $\tau = 0$ every preference is mapped to $(\tfrac13,\tfrac13,\tfrac13)$ and the
+model trains one unconditioned representation; as $\tau \to 1$ the grid relaxes to
+its nominal positions and the branches specialise. We use $Q = 1$, so the schedule
+spans the whole run.
+
+Two properties of \eqref{eq:anneal} are worth making explicit, because they are
+often misread. Exact zeros are fixed points ($0^\gamma = 0$ for $\gamma > 0$), so
+the \emph{vertices never move}; and any preference whose non-zero coordinates are
+equal is also fixed, so the edge midpoints such as $(0,\tfrac12,\tfrac12)$ never
+move either. The schedule acts only on preferences with unequal non-zero
+coordinates, pulling them toward the uniform distribution over their own support.
+Annealing therefore shapes the \emph{interior} of the simplex, not its boundary.
+
+% ------------------------------------------------------------
+\subsection{Read-out}
+\label{sec:readout}
+% ------------------------------------------------------------
+
+The preference plays two different roles, and conflating them is a mistake we made
+and had to correct.
+
+\paragraph{At training time there is no read-out.}
+The losses \eqref{eq:lr}--\eqref{eq:lu2} are computed on the raw head outputs. The
+preference acts only (a) through the weights $W(\lambda)$ and (b) as the scalar
+coefficients in \eqref{eq:loss}. No block is masked or rescaled.
+
+\paragraph{At probe time the representation must be assembled.}
+Evaluation needs a single vector per preference. The two shared heads are averaged
+and renormalised -- they are driven together by $L_R$, so their mean is
+well-defined --
+\begin{equation}
+  \hat{R} = \mathrm{normalize}\!\left(\tfrac12\big(r_1(h_1) + r_2(h_2)\big)\right),
+  \qquad
+  \hat{U}_1 = u_1(h_1), \qquad \hat{U}_2 = u_2(h_2),
+\end{equation}
+and the three blocks are combined into $z(\lambda)$. We consider three rules:
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Amplitude} ($\mathrm{amp}$):
+    $z = \mathrm{normalize}\big[\sqrt{\lambda_R}\hat{R} \,\|\,
+    \sqrt{\lambda_{U_1}}\hat{U}_1 \,\|\, \sqrt{\lambda_{U_2}}\hat{U}_2\big]$.
+    The square root makes each block's \emph{energy} share equal $\lambda$
+    exactly. \textbf{This read-out is invisible to a linear probe}: a probe with
+    weights $w_b$ on block $b$ can absorb the scaling by using
+    $w_b/\sqrt{\lambda_b}$, so only which blocks are exactly zero can matter and
+    the $15$ preferences collapse to at most $7$ distinct supports. Any conclusion
+    about $\lambda$-inertness drawn under $\mathrm{amp}$ measures the read-out,
+    not the model.
+  \item \textbf{Dimension} ($\mathrm{dim}$, used throughout): allocate the
+    $D$ available dimensions across the three blocks in proportion to $\lambda$
+    by largest remainder, $d_b = \mathrm{lr}(\lambda_b D)$ with $\sum_b d_b = D$,
+    keep the first $d_b$ coordinates of block $b$, concatenate and renormalise.
+    A block with $\lambda_b = 0$ contributes nothing; a block with
+    $\lambda_b = 1$ contributes all $D$. The width is $D$ at \emph{every}
+    preference, so no preference is advantaged by dimensionality, and the
+    allocation is not undoable by reweighting.
+  \item \textbf{None}: concatenate all three blocks at full width, letting
+    $\lambda$ act through $W(\lambda)$ alone. This is the capacity control -- it
+    isolates the weight-space effect from any read-out effect.
+\end{itemize}
+Blocks are $L_2$-normalised MLP outputs whose coordinates carry no privileged
+order, so taking the first $d_b$ of each is arbitrary but deterministic.
+
+% ------------------------------------------------------------
+\subsection{Choosing an operating point}
+\label{sec:selection}
+% ------------------------------------------------------------
+
+A model that emits a family is only useful if one can pick a member. Selecting
+$\lambda$ per seed by validation argmax is a $1$-of-$15$ choice scored on the data
+that made it, and we show in Section~\ref{sec:results} that it both inflates the
+reported number and \emph{generalises worse} than a fixed choice. We therefore fix
+a single $\lambda^\star$ per task by consensus across training seeds.
+
+Let $a_s(\lambda)$ be the validation score of seed $s$, and let
+$\varepsilon = \mathrm{mean}_\lambda \, \mathrm{sd}_s\, a_s(\lambda)$ be the mean
+seed-to-seed dispersion, an estimate of what counts as a real difference. Seed $s$
+\emph{accepts} $\lambda$ when its regret is within noise,
+$\max_{\lambda'} a_s(\lambda') - a_s(\lambda) \le \varepsilon$. We choose the
+$\lambda$ accepted by the most seeds, breaking ties by worst rank across seeds and
+then by mean rank. The chosen $\lambda^\star$ is then held fixed, the probe is fit
+on validation and scored on the held-out test split.
+
+We report the acceptance count and the worst rank alongside every selected
+preference, because they diagnose whether a consensus exists at all: a
+$\lambda^\star$ that some seed ranks near-last is not a reproducible operating
+point, however many other seeds accept it.

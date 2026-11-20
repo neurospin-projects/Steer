@@ -79,9 +79,31 @@ sys.path.insert(0, str(_PROG))
 sys.path.insert(0, str(_PROG / "CoMM"))
 
 from einops import rearrange as _rearrange
-from models.transformer import Transformer as _CoMMTransformer
-from models.mmfusion import FusionTransformer as _CommFusionTransformer
-from dataset.multibench import MultiBench, MultiBenchSSL
+
+from pareto_ssl.multibench.mb_transformer import Transformer as _CoMMTransformer
+from pareto_ssl.multibench.affect_data import (
+    AffectDataset, AffectSSLDataset, collate_affect, collate_affect_ssl,
+    data_path as _affect_path, data_root as _data_root,
+)
+
+
+def _comm_fusion_transformer():
+    """FusionTransformer, needed only by the comm_based architecture.
+
+    That one is CoMM's own fusion block and is not reimplemented here, so the
+    import stays lazy: the STEER / factorcl_based path never reaches it.
+    """
+    try:
+        from models.mmfusion import FusionTransformer
+    except ImportError as e:  # pragma: no cover
+        raise ImportError(
+            "arch='comm_based' needs CoMM's FusionTransformer, a separate project "
+            "that is not redistributed here.\n"
+            "    git clone https://github.com/Duplums/CoMM\n"
+            "so that <repo root>/CoMM/models/ exists, then re-run.\n"
+            "arch='factorcl_based' (the reported STEER configuration) does not need it."
+        ) from e
+    return FusionTransformer
 
 from pareto_ssl.losses import infonce_cross, nt_xent, gmc_loss, comm_loss, comm_loss_dual, cross_self_loss, clip_loss, factorcl as factorcl_loss
 from pareto_ssl.factorcl import CLUBInfoNCECritic, InfoNCECritic
@@ -232,6 +254,10 @@ SIMPLEX6H = "simplex6h"
 #
 #
 DECOMP_R = "simplex_enc_decomp_R"
+# Mechanism-ablation arm names, kept identical to pareto_ssl/benchmark.py's _ABLATIONS
+# minus unconditioned_lora (which needs the frozen-W0 capacity control and is not
+# ported). See the `ablation` argument of train().
+_ABLATIONS = ("full", "loss_only", "lora_only", "neither")
 
 # simplex_proj_decomp_R — the same decomposition (4 heads, CLUB pushing U off R,
 # sqrt-lambda concat readout) with the PaLoRA adapters moved OUT of the encoder
@@ -486,22 +512,26 @@ class LoRACommMLPHead(nn.Module):
 
 def _make_fusion_xfmr(device: str) -> nn.Module:
     """Shared FusionTransformer for comm_based: CLS-pooled, 1-layer, 8-head."""
-    return _CommFusionTransformer(
+    return _comm_fusion_transformer()(
         width=ENC_DIM_XFMR, n_heads=8, n_layers=1,
         fusion="concat", pool="cls", batch_first=True,
     ).to(device)
 
 
 def _image_root(dataset: str) -> str:
-    """Read the data root for an image dataset (avmnist/enrico) from CoMM catalog.json."""
-    catalog_path = os.environ.get("MB_CATALOG") or os.path.join(
-        str(_PROG / "CoMM" / "dataset"), "catalog.json")
-    with open(catalog_path) as f:
-        return json.load(f)[dataset]["path"]
+    """Data root for an image dataset (avmnist/enrico), from our own catalog."""
+    return _data_root(dataset)
 
 
-def enc_film_mode_for(film_mode: str, approach: int) -> str:
+def enc_film_mode_for(film_mode: str, approach: int, enc_cond: bool = None) -> str:
     """Which film_mode the ENCODER is built with, given the run's film_mode.
+
+    enc_cond overrides the film_mode inference and must be passed by both sides
+    whenever the mechanism ablation is in play: --ablation neither|loss_only makes a
+    DECOMP_R run lambda-blind WITHOUT changing film_mode, so the DECOMP_R rule below
+    would return "simplex" and build a TransformerEncoder that has no branch for that
+    value -- whose forward returns None silently, exactly the bug described below.
+    Default None = infer from film_mode, i.e. every pre-ablation caller is unaffected.
 
     Several modes put all λ-conditioning in the projection head, leaving the
     encoder λ-blind. Approach-4 simplex is one of them: the 3-vector preference
@@ -515,6 +545,8 @@ def enc_film_mode_for(film_mode: str, approach: int) -> str:
     and the failure only surfaced as a None deref during feature extraction.
     Both sides now call this function.
     """
+    if enc_cond is False:
+        return "none"
     if film_mode in ("proj", "lora", "palora_proj"):
         return "none"
     if film_mode == "simplex" and approach == 4:
@@ -589,10 +621,11 @@ def _ssl_loader(dataset: str, batch_size: int, num_workers: int = 4) -> DataLoad
                              modalities=MODALITIES)
     if is_image_dataset(dataset):
         return image_ssl_loader(dataset, _image_root(dataset), batch_size, num_workers)
-    ds = MultiBenchSSL(dataset=dataset, split="train", modalities=MODALITIES,
-                       task="classification", augmentations="drop+noise")
+    ds = AffectSSLDataset(_affect_path(dataset), dataset, split="train",
+                          modalities=MODALITIES, task="classification",
+                          augmentations="drop+noise")
     return DataLoader(ds, batch_size=batch_size, shuffle=True, num_workers=num_workers,
-                      pin_memory=True, drop_last=True, collate_fn=ds.collate_fn_affect)
+                      pin_memory=True, drop_last=True, collate_fn=collate_affect_ssl)
 
 
 def _probe_loader(dataset: str, split: str, batch_size: int, num_workers: int = 4,
@@ -602,9 +635,10 @@ def _probe_loader(dataset: str, split: str, batch_size: int, num_workers: int = 
                                num_workers=num_workers, modalities=MODALITIES)
     if is_image_dataset(dataset):
         return image_probe_loader(dataset, _image_root(dataset), split, batch_size, num_workers)
-    ds = MultiBench(dataset=dataset, split=split, modalities=MODALITIES, task="classification")
+    ds = AffectDataset(_affect_path(dataset), dataset, split=split,
+                       modalities=MODALITIES, task="classification")
     return DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=num_workers,
-                      pin_memory=True, collate_fn=ds.collate_fn_affect)
+                      pin_memory=True, collate_fn=collate_affect)
 
 
 # Training
@@ -887,6 +921,21 @@ def train(
     arch: str = "factorcl_based",
     # Ablation 2: separate LR — projection heads trained at lr * head_lr_mult
     head_lr_mult: float = 1.0,
+    # MECHANISM ABLATION (decomp_R only). lambda enters STEER at exactly two sites,
+    # and this varies them independently -- the MOSEI port of --ablation in
+    # pareto_ssl/benchmark.py, with identical semantics so the two datasets are
+    # directly comparable:
+    #   full       LoRA encoder ON,  loss lambda-weighted   (reported STEER)
+    #   lora_only  LoRA encoder ON,  loss uniform
+    #   loss_only  LoRA encoder OFF, loss lambda-weighted
+    #   neither    LoRA encoder OFF, loss uniform           (the null)
+    # The ARCHITECTURE is identical in all four arms: the LoRA encoder is still
+    # built and still saved, the mix is simply never called when the site is off, so
+    # data, heads, CLUB, optimiser, epochs, grid and probe protocol are bit-identical
+    # across arms and only the mechanism changes. The post-ablation sites are written
+    # to train_meta.json, which is what the probe reads -- film_mode alone would make
+    # it call forward_mix on LoRA branches that never received a gradient.
+    ablation: str = "full",
     # Approach 4 LoRA ablation keys
     lora_branches: int = 3,        # 3 = 3-branch (R+U+M curvature), 2 = linear ablation (R+U only)
     lora_rank: int = 4,            # rank for R and U branches
@@ -975,6 +1024,18 @@ def train(
     #   DECOMP_R_BOTH  enc + proj -- LoRA at both, lambda multiplicative
     _enc_cond  = _decomp_r and film_mode != DECOMP_R_PROJ
     _head_cond = _decomp_r and film_mode in (DECOMP_R_PROJ, DECOMP_R_BOTH)
+    # Mechanism ablation. The lambda-blind arms strip conditioning from BOTH sites;
+    # the loss weighting is handled separately by _uniform_loss. Same gate order and
+    # same arm names as pareto_ssl/benchmark.py so the Trifeature and MOSEI ablations
+    # mean the same thing.
+    if ablation not in _ABLATIONS:
+        raise ValueError(f"unknown ablation {ablation!r}; expected one of {_ABLATIONS}")
+    if ablation != "full" and not _decomp_r:
+        raise ValueError(f"--ablation {ablation} applies to the decomp_R family only; "
+                         f"film_mode={film_mode} has no encoder LoRA site to gate")
+    if ablation in ("neither", "loss_only"):
+        _enc_cond = _head_cond = False
+    _uniform_loss = ablation in ("neither", "lora_only")
     _simplex6h = (film_mode == SIMPLEX6H)
     # duo_txt mixes raw like simplex4h_norm, so simplex4h_norm is the matched
     # 3-coordinate control and mixing style is not a confound.
@@ -1020,12 +1081,24 @@ def train(
         enc_v = TransformerSeqEncoder(fv).to(device)
         enc_t = TransformerSeqEncoder(ft).to(device)
     else:
-        enc_film_mode = enc_film_mode_for(film_mode, approach)
+        # enc_cond carries the mechanism ablation: without it a lambda-blind arm
+        # would be built as film_mode="simplex" and its forward would return None.
+        enc_film_mode = enc_film_mode_for(film_mode, approach,
+                                          enc_cond=(_enc_cond if _decomp_r else None))
         enc_v, enc_t = _make_encoders(approach, dataset, enc_dim, device, enc_film_mode,
                                       lora_branches=lora_branches, lora_rank=lora_rank,
                                       lora_rank_m=lora_rank_m, freeze_vgg=not enrico_unfreeze,
                                       enc_alpha=(lora_alpha if film_mode in ("palora_enc", "simplex") else None),
-                                      plain_encoder=(film_mode == DECOMP_R_PROJ))
+                                      # A lambda-blind encoder must be a PLAIN one, not a
+                                      # LoRA encoder called without lambda:
+                                      # LoRATransformerEncoder.forward(x, lam) has no
+                                      # default for lam, so enc_v(v) on the blind path
+                                      # (used by DECOMP_R_PROJ and by --ablation
+                                      # neither|loss_only) would raise TypeError. Gate on
+                                      # the resolved _enc_cond rather than on film_mode,
+                                      # which cannot see the ablation.
+                                      plain_encoder=(film_mode == DECOMP_R_PROJ
+                                                     or (_decomp_r and not _enc_cond)))
         print(f"  film_mode={film_mode}")
 
     # comm_based: GMC / CoMM with FusionTransformer + MLP head
@@ -2281,7 +2354,12 @@ def train(
                             #    "why two R heads?" empirically instead of by argument
                             _cos_r_sum += float(F.cosine_similarity(zvr, ztr, dim=-1).mean())
 
-                        _l_pref = w_r * L_R_m + w_u1 * L_U1_m + w_u2 * L_U2_m
+                        # The uniform arms replace lambda by the centroid, so the
+                        # objective no longer depends on which preference this is.
+                        # Note this also un-weights the CLUB penalty folded into
+                        # L_U1_m / L_U2_m, exactly as the Trifeature port does.
+                        _l_pref = (((L_R_m + L_U1_m + L_U2_m) / 3.0) if _uniform_loss
+                                   else (w_r * L_R_m + w_u1 * L_U1_m + w_u2 * L_U2_m))
                         loss = loss + _l_pref
                         _pref_loss_sum[_idx[_pi]] += float(_l_pref.item())
                         LR_sum += L_R_m.item(); LU_sum += (L_U1_m.item() + L_U2_m.item()) / 2
@@ -2935,7 +3013,17 @@ def train(
                        preference_schedule=preference_schedule,
                        annealing_temperature=annealing_temperature,
                        simplex_side=(simplex_side if film_mode in ("simplex", DUO_TXT) else None),
-                       duo_axis=("text" if film_mode == DUO_TXT else None)), f, indent=2)
+                       duo_axis=("text" if film_mode == DUO_TXT else None),
+                       # Mechanism ablation. decomp_R_sites records the POST-ablation
+                       # conditioning sites and is authoritative for the probe: the
+                       # lambda-blind arms share film_mode and architecture with full
+                       # STEER, so film_mode alone cannot tell them apart. Absent on
+                       # every checkpoint trained before this existed, which is why
+                       # the probe treats a missing key as "trust film_mode".
+                       ablation=ablation, uniform_loss=_uniform_loss,
+                       decomp_R_sites=([s for s, on in (("enc", _enc_cond),
+                                                        ("proj", _head_cond)) if on]
+                                       if _decomp_r else None)), f, indent=2)
     print(f"  Saved → {out_dir}")
 
 
@@ -3038,6 +3126,12 @@ def main():
     p.add_argument("--enc_ckpt_t", default=None)
     p.add_argument("--film_mode",    choices=list(FILM_MODES), default=None,
                    help="λ-conditioning: none | token | full | proj (FiLM projection heads)")
+    p.add_argument("--ablation", choices=list(_ABLATIONS), default="full",
+                   help="decomp_R mechanism ablation: which of lambda's two entry "
+                        "points is live. full=both (reported STEER), lora_only=encoder "
+                        "LoRA with a uniform loss, loss_only=lambda-weighted loss with a "
+                        "lambda-blind encoder, neither=the null. Everything else is held "
+                        "fixed, so only the mechanism differs.")
     p.add_argument("--head_lr_mult", type=float, default=None,
                    help="Ablation 2: projection heads use lr * head_lr_mult")
     p.add_argument("--proj_prenorm", action="store_true", default=False,
@@ -3117,6 +3211,7 @@ def main():
         method      = _get(args.method,          default="factorcl_warmup"),
         dataset     = _get(args.dataset,         default="humor"),
         out_dir     = args.out_dir,
+        ablation    = args.ablation,
         enc_dim     = _get(args.enc_dim,         "encoder",   "enc_dim",       default=128),
         proj_dim    = _get(args.proj_dim,        "projection","proj_dim",       default=64),
         # Did the CLI actually name a width? _get() resolves an unset --proj_dim to the

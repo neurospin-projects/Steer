@@ -1,0 +1,65 @@
+# Pareto-SSL MM-IMDb benchmark configuration
+# Matches CoMM's MM-IMDb protocol (train_mmimdb.yaml + MMIMDBDataModule defaults)
+
+paths:
+  dataset_dir:       "pareto_ssl/mmimdb/dataset"
+  split_file:        "pareto_ssl/mmimdb/split.json"
+  out_dir:           "pareto_ssl/mmimdb/results"
+  blip2_stage1_ckpt: "pareto_ssl/mmimdb/blip2_pretrained.pth"  # LAVIS stage-1 Q-Former weights
+
+methods:
+  - "simclr_single_per_batch"
+  - "factorcl_warmup"
+
+# ── Stage control ──────────────────────────────────────────────────────────────
+# run_stage: 1 → train projection heads on pre-extracted features (fast)
+#            2 → fine-tune BLIP2 encoders online (slow, warm-started from stage 1)
+run_stage: 1
+
+# ── Stage 1: frozen BLIP2 + online augmentation + heads only (CoMM protocol) ──
+stage1:
+  epochs:      100
+  lr:          1.0e-4
+  batch_size:  64
+  proj_dim:    256
+  seed:        42
+
+# ── Stage 2: encoder fine-tuning, warm-started from stage 1 ──────────────────
+stage2:
+  epochs:              30
+  lr:                  5.0e-5   # smaller LR for fine-tuning
+  batch_size:          32       # smaller — BLIP2 runs online
+  proj_dim:            256
+  seed:                42
+  unfreeze_qformer:    true     # fine-tune Q-Former + BERT text encoder
+  unfreeze_vision:     false    # ViT-g is 1.3B params, keep frozen
+  warmstart_from_stage1: true   # load stage-1 projection heads as init
+
+augmentation:
+  # Image: CoMM default SimCLR scale (0.08, 1.0) from ImageCaptionDataModule base class
+  img_crop_scale_min: 0.08
+  img_crop_scale_max: 1.0
+  # Text: CoMM default = no masking (identity text_augment).
+  # Set mask_prob > 0 to enable BLIP2 token masking as a stronger text augmentation.
+  mask_prob: 0.15
+
+loss_weights:
+  lam_club: 0.5          # CLUB penalty weight (factorcl_warmup only)
+
+lambda_sampling:
+  dist:            "uniform"
+  dirichlet_alpha: 1.0
+
+lambda_warmup:
+  phases:
+    - {frac: 0.20, dist: "beta",    alpha: 5.0, beta: 1.0}
+    - {frac: 0.60, dist: "uniform"}
+    - {frac: 0.20, dist: "beta",    alpha: 0.5, beta: 0.5}
+
+probe:
+  lambda_grid: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  metrics: ["f1_mean", "f1_weighted"]
+
+run:
+  device:      "auto"
+  num_workers: 4

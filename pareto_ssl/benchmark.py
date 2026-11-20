@@ -22,7 +22,7 @@ Usage
 -----
 cd <repo root>
 python pareto_ssl/benchmark.py \\
-    --data_dir CoMM/data/trifeatures_corr00 \\
+    --data_dir data/trifeatures_corr00 \\
     --out_dir  pareto_ssl/results_alexnet \\
     --epochs   100 --probe_shots 10 --device cuda
 
@@ -55,10 +55,28 @@ from sklearn.exceptions import ConvergenceWarning
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
-# CoMM architecture — used by gmc and comm
-from models.alexnet import AlexNetEncoder as CoMMEncoder
-from models.input_adapters import PatchedInputAdapter
-from models.mmfusion import MMFusion
+# CoMM architecture -- needed ONLY by the gmc / comm baselines and the
+# mmfusion_joint probe. It is imported lazily (see _import_comm below) so that
+# STEER, CLIP and FactorCL run without a CoMM checkout present.
+_COMM_HINT = (
+    "The '{what}' path needs the CoMM reference implementation, which is a separate "
+    "project and is not redistributed here.\n"
+    "Clone it next to this repository:\n"
+    "    git clone https://github.com/Duplums/CoMM\n"
+    "so that <repo root>/CoMM/models/ exists, then re-run.\n"
+    "STEER itself, CLIP and FactorCL do not need it."
+)
+
+
+def _import_comm(what="gmc / comm"):
+    """Import CoMM's encoder/fusion modules on demand, with an actionable error."""
+    try:
+        from models.alexnet import AlexNetEncoder as CoMMEncoder
+        from models.input_adapters import PatchedInputAdapter
+        from models.mmfusion import MMFusion
+    except ImportError as e:
+        raise ImportError(_COMM_HINT.format(what=what)) from e
+    return CoMMEncoder, PatchedInputAdapter, MMFusion
 
 from pareto_ssl.datasets import (set_pair as set_modality_pair, pair_unique_keys,
                                  get_pair as _ds_pair, set_augment as _set_aug,
@@ -84,7 +102,7 @@ COMM_METHODS   = set(_CFG["comm_methods"])
 LAMBDA_GRID    = _CFG["lambda_grid"]
 
 _P = _CFG.get("paths", {})
-DEFAULT_DATA_DIR = _P.get("data_dir", "CoMM/data/trifeatures_corr00")
+DEFAULT_DATA_DIR = _P.get("data_dir", "data/trifeatures_corr00")
 DEFAULT_OUT_DIR  = _P.get("out_dir",  "pareto_ssl/results_alexnet")
 
 _T = _CFG["training"]
@@ -237,13 +255,14 @@ def set_seed(seed: int):
 
 # CoMM MMFusion factory
 
-def _make_mmfusion(device: str) -> MMFusion:
+def _make_mmfusion(device: str):
     """
     Exact architecture from CoMM trifeatures notebook:
       AlexNetEncoder(global_pool='') → (B, 256, 6, 6) spatial maps
       PatchedInputAdapter            → 36 tokens of 512-d
       FusionTransformer + CLS token  → 512-d joint representation
     """
+    CoMMEncoder, PatchedInputAdapter, MMFusion = _import_comm()
     return MMFusion(
         encoders=[
             CoMMEncoder(latent_dim=512, global_pool='').to(device),
@@ -370,6 +389,85 @@ class PrefCycle:
         return out
 
 
+# ── preference-mechanism ablation ────────────────────────────────────────────
+# lambda enters this model at exactly two places: it weights the three losses,
+# and it mixes the LoRA branches that build W(lambda). This selects which of the
+# two is live, to answer "does the gain come from the objective or the weights?".
+#
+#   full               conditioned encoder + lambda-weighted loss  (reported STEER)
+#   loss_only          lambda-blind encoder + lambda-weighted loss
+#   lora_only          conditioned encoder + uniform loss
+#   neither            lambda-blind encoder + uniform loss
+#   unconditioned_lora LoRA present, mix coefficients FROZEN at the centroid, and
+#                      a uniform loss -- extra capacity with no lambda dependence,
+#                      which separates "conditioning helps" from "more params help".
+#
+# NOTE neither == loss_only in expectation, and that is the point, not an
+# oversight: with a lambda-blind encoder and plain heads every head output is
+# identical at every preference, so the three losses are constant in lambda and
+#   sum_{l in G} [ l_R*L_R + l_U1*L_U1 + l_U2*L_U2 ] = |G| * L(lbar)
+# with lbar the grid centroid. Both variants therefore train one model at the
+# mean preference. Running both is the empirical demonstration of that collapse.
+# See PROOF_loss_weighting_collapses.md.
+#
+# "full" is the default everywhere and leaves every code path bit-identical to
+# the pre-ablation version.
+_ABLATIONS = ("full", "loss_only", "lora_only", "neither", "unconditioned_lora")
+_ABLATION = ["full"]
+_CENTROID_W = 1.0 / 3.0
+
+
+def set_ablation(name):
+    if name not in _ABLATIONS:
+        raise ValueError(f"unknown ablation {name!r}; expected one of {_ABLATIONS}")
+    _ABLATION[0] = name
+    return name
+
+
+def get_ablation():
+    return _ABLATION[0]
+
+
+_ENC_LAM = [None]
+
+
+def set_enc_lambda(lam):
+    """PROBE-TIME ONLY: pin the ENCODER's LoRA mix to a fixed preference.
+
+    Normally one lambda drives two things at once in the decomp_R probe: the
+    encoder mix W(lambda), and how many DIMENSIONS the `dim` read-out takes from
+    each block. That makes the two inseparable -- which is exactly the confound
+    the 2026-10-26 mechanism ablation ran into, where a lambda-blind encoder
+    reproduced the whole curve because the read-out alone generates it.
+
+    Pinning the encoder here while the read-out keeps sweeping decouples them:
+    any accuracy change along the encoder axis MUST come from conditioning,
+    since the probe input dimensionality is held fixed.
+
+    None (the default) restores the matched behaviour exactly, so every existing
+    code path is unchanged.
+    """
+    _ENC_LAM[0] = None if lam is None else tuple(float(x) for x in lam)
+    return _ENC_LAM[0]
+
+
+def get_enc_lambda():
+    return _ENC_LAM[0]
+
+
+def _abl_mix(w_r, w_u):
+    """The mix coefficients the LoRA branches actually see.
+
+    Identity for every variant except unconditioned_lora, which pins them to the
+    centroid so the adapters add parameters without adding lambda dependence.
+    Used at BOTH training and probe time, or the probe would sweep a lambda the
+    encoder was never fit on.
+    """
+    if _ABLATION[0] == "unconditioned_lora":
+        return _CENTROID_W, _CENTROID_W
+    return w_r, w_u
+
+
 def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
                    epochs: int, lr: float, batch_size: int,
                    latent_dim: int, proj_dim: int,
@@ -386,10 +484,12 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
                    simplex_side: int = 5,
                    prefs_per_batch: int = 0,   # M preferences per step (0 = all, the reported config)
                    anneal_mode: str = "power",
-                   lam_club: float = 1.0):   # simplex_enc_decomp_R: CLUB weight (0 = readout-only ablation)
+                   lam_club: float = 1.0,   # simplex_enc_decomp_R: CLUB weight (0 = readout-only ablation)
+                   ablation: str = "full"):  # which lambda mechanism is live; see _ABLATIONS
     # modality: None = bimodal (default), 'm1' = train only M1 unique head,
     #           'm2' = train only M2 unique head.
     # Cross-modal L_R always uses both modalities during training regardless.
+    set_ablation(ablation)
     _m1_only = (modality == 'm1')
     _m2_only = (modality == 'm2')
     set_seed(seed)
@@ -1172,7 +1272,7 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
             # (four PLAIN heads, one objective each). Readout is a component-wise
             # CONCAT with sqrt(lambda) block scaling -- see probe_lambda_cond.
             #
-            lora_rank = 4
+            lora_rank = LORA_RANK[0]
             # Per-site adapter scale. The both-sites arm applies alpha at the encoder AND
             # the heads, so at a shared alpha its total conditioning is roughly doubled --
             # measured head dW/W 1.47 against the enc arm's 0.20. Separate knobs make
@@ -1195,6 +1295,12 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
             # the readout, which assumes each block carries its lambda share.
             _enc_cond  = not _projvar            # encoder carries LoRA (enc, both)
             _head_cond = _projvar or _bothvar    # heads carry LoRA   (proj, both)
+            # Ablation override. The lambda-blind variants strip conditioning from
+            # BOTH sites, which is the degenerate setting the proof is about; the
+            # loss weighting is handled separately by _uniform_loss below.
+            if ablation in ("neither", "loss_only"):
+                _enc_cond = _head_cond = False
+            _uniform_loss = ablation in ("neither", "lora_only", "unconditioned_lora")
             # Where the preference acts. ENC: LoRA in the encoder, plain heads.
             # PROJ: lambda-blind encoder, LoRA in the four heads instead.
             #
@@ -1299,20 +1405,23 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
                     loss = 0.0
                     _braw = _bclamp = _bcka = _berank = _bcos = 0.0
                     for _pi, (w_r, w_u1, w_u2) in enumerate(prefs):
+                        # _abl_mix is the identity unless ablation=unconditioned_lora
+                        _m1r, _m1u = _abl_mix(w_r, w_u1)
+                        _m2r, _m2u = _abl_mix(w_r, w_u2)
                         if _enc_cond:
-                            h1a = enc_m1.head_mix_from_feat(f1a, w_r, w_u1)
-                            h1b = enc_m1.head_mix_from_feat(f1b, w_r, w_u1)
-                            h2a = enc_m2.head_mix_from_feat(f2a, w_r, w_u2)
-                            h2b = enc_m2.head_mix_from_feat(f2b, w_r, w_u2)
+                            h1a = enc_m1.head_mix_from_feat(f1a, _m1r, _m1u)
+                            h1b = enc_m1.head_mix_from_feat(f1b, _m1r, _m1u)
+                            h2a = enc_m2.head_mix_from_feat(f2a, _m2r, _m2u)
+                            h2b = enc_m2.head_mix_from_feat(f2b, _m2r, _m2u)
                         else:
                             h1a, h1b, h2a, h2b = f1a, f1b, f2a, f2b
                         if _head_cond:
-                            zr1 = proj_r1.forward_mix(h1a, w_r, w_u1)
-                            zu1 = proj_u1.forward_mix(h1a, w_r, w_u1)
-                            zr2 = proj_r2.forward_mix(h2a, w_r, w_u2)
-                            zu2 = proj_u2.forward_mix(h2a, w_r, w_u2)
-                            zu1b = proj_u1.forward_mix(h1b, w_r, w_u1)
-                            zu2b = proj_u2.forward_mix(h2b, w_r, w_u2)
+                            zr1 = proj_r1.forward_mix(h1a, _m1r, _m1u)
+                            zu1 = proj_u1.forward_mix(h1a, _m1r, _m1u)
+                            zr2 = proj_r2.forward_mix(h2a, _m2r, _m2u)
+                            zu2 = proj_u2.forward_mix(h2a, _m2r, _m2u)
+                            zu1b = proj_u1.forward_mix(h1b, _m1r, _m1u)
+                            zu2b = proj_u2.forward_mix(h2b, _m2r, _m2u)
                         else:
                             zr1, zu1 = proj_r1(h1a), proj_u1(h1a)
                             zr2, zu2 = proj_r2(h2a), proj_u2(h2a)
@@ -1324,7 +1433,10 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
                         use1 = torch.clamp(raw1, min=0.0); use2 = torch.clamp(raw2, min=0.0)
                         L_U1 = L_U1 + lam_club * use1
                         L_U2 = L_U2 + lam_club * use2
-                        _pl = (w_r * L_R + w_u1 * L_U1 + w_u2 * L_U2)
+                        # The uniform variants replace lambda by the centroid, so the
+                        # objective no longer depends on which preference this is.
+                        _pl = ((L_R + L_U1 + L_U2) / 3.0) if _uniform_loss else \
+                              (w_r * L_R + w_u1 * L_U1 + w_u2 * L_U2)
                         loss = loss + _pl
                         # attribute the step's loss to the TARGET preference, not the
                         # annealed one -- prefs[_pi] is the annealed image of _idx[_pi].
@@ -1391,6 +1503,7 @@ def train_encoders(method: str, data_dir: str, out_dir: str, device: str,
                                                 (("enc", _enc_cond), ("proj", _head_cond)) if on]),
                                lora_rank=lora_rank, lora_alpha=lora_alpha,
                                lam_club=lam_club,
+                               ablation=ablation, uniform_loss=_uniform_loss,
                                prefs_per_batch=_M, anneal_mode=anneal_mode,
                                pref_visits=[int(c) for c in _pref_cycle.counts],
                                pref_loss_mean=[float(t / max(1, c)) for t, c in
@@ -1748,9 +1861,17 @@ def _kshot_subsample(feats, labels, k: int, seed: int = 42):
 
 
 def _probe(tr_f, tr_l, te_f, te_l, k_shot: int = 0,
-           Cs=(1e-2, 0.1, 1.0, 10.0)):
+           Cs=(1e-2, 0.1, 1.0, 10.0), subsample_seed: int = 42):
+    """subsample_seed picks WHICH k exemplars per class are kept.
+
+    It defaulted to a hardcoded 42 inside _kshot_subsample and was never passed,
+    so every run in the project drew the SAME exemplars. At k_shot=1 that is 1
+    sample per class -- 10 points for U1/U2 -- and the resulting accuracy depends
+    heavily on which 10 images those happen to be. Averaging over several
+    subsample seeds is what makes a k-shot comparison between arms meaningful.
+    """
     if k_shot > 0:
-        tr_f, tr_l = _kshot_subsample(tr_f, tr_l, k_shot)
+        tr_f, tr_l = _kshot_subsample(tr_f, tr_l, k_shot, seed=subsample_seed)
 
     sc  = StandardScaler()
     tr  = sc.fit_transform(tr_f)
@@ -1985,6 +2106,12 @@ _EVAL_SPLIT = ["test"]
 LORA_ALPHA_ENC = [None]
 LORA_ALPHA_HEAD = [None]
 LORA_LR_MULT = [10.0]
+# Adapter RANK for the decomp_R family. Was hardwired at 4 with no CLI, which made
+# the one-factor strength sweep impossible: rank is the only knob that adds adapter
+# capacity without also changing the forward scale (alpha) or the optimiser
+# (lr_mult). Default 4 = the previous hardwired value, so an unflagged run is
+# unchanged.
+LORA_RANK = [4]
 
 
 # Which coordinates of a block survive its dimension budget. The budget itself is
@@ -2008,9 +2135,51 @@ _PCA_CAN_FIT = [False]
 _DIM_RAND_SEED = 0
 
 
+_PROBE_CONFIGS = [None]
+
+
+def set_probe_configs(configs):
+    """Evaluate every (k_shot, subsample_seed) pair from ONE feature extraction.
+
+    configs = [(k_shot, subsample_seed), ...], or None for the legacy single
+    probe at whatever k_shot the caller passed. k_shot=0 means full data, where
+    no subsampling happens and the seed is irrelevant -- pass it once.
+
+    Extracting features is the expensive part of a lambda sweep (6 passes over
+    the split per checkpoint); fitting a linear probe on 10-2400 points is not.
+    Re-calling probe_lambda_cond once per shot setting would redo the extraction
+    every time, so the shot/seed grid is pushed down to where the features
+    already exist.
+    """
+    _PROBE_CONFIGS[0] = None if configs is None else [
+        (int(k), int(sd)) for k, sd in configs]
+    return _PROBE_CONFIGS[0]
+
+
+def get_probe_configs():
+    return _PROBE_CONFIGS[0]
+
+
 def reset_readout_state():
     """Clear fitted PCA bases. Call between checkpoints."""
     _PCA_BASIS.clear()
+
+
+def set_readout(name):
+    """Pick the decomp_R readout when driving the library directly.
+
+    main() does this from --readout, whose default is "dim". An importing caller
+    never goes through main(), so without this it gets the module default "amp"
+    and the simplex interior stays unresolved.
+    """
+    if name not in ("amp", "dim", "dim_rand", "dim_pca", "none"):
+        raise ValueError(f"unknown readout {name!r}")
+    _READOUT[0] = name
+    return name
+
+
+def get_readout():
+    return _READOUT[0]
 
 
 def _select_dims(B, k, readout, key):
@@ -2070,7 +2239,15 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
     _decomp_proj = bool(_tm.get("decomp_R_proj", False))
     # Sites the preference acts on. decomp_R_sites is written by newer runs; older
     # checkpoints only have decomp_R_proj, where proj => heads-only, else encoder-only.
-    _sites = _tm.get("decomp_R_sites") or (["proj"] if _decomp_proj else ["enc"])
+    # `or` would be wrong here: the lambda-blind ablation arms write an EMPTY
+    # list, which is falsy, and would fall through to ["enc"] -- then the probe
+    # builds a LoRA encoder for a plain checkpoint and dies on the state dict.
+    # Absent (old checkpoints) and empty (lambda-blind) are different things.
+    _sites = _tm.get("decomp_R_sites")
+    if _sites is None:
+        _sites = ["proj"] if _decomp_proj else ["enc"]
+    # unconditioned_lora must be probed at the centroid too -- see _abl_mix.
+    set_ablation(_tm.get("ablation", "full"))
     _enc_cond, _head_cond = ("enc" in _sites), ("proj" in _sites)
     # The proj variant writes its (plain) encoder under the same lora_enc_*.pth name,
     # so the filename sniff above would build a LoRAAlexNetEncoder for an
@@ -2087,7 +2264,11 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
         with open(_meta_path) as _mf:
             _lora_meta = _json.load(_mf)
     _lora_branches = _lora_meta.get("branches", 2)
-    _lora_rank     = _lora_meta.get("rank", 4)
+    # Two writers, two key names: the simclr_lora_* family writes "rank", the
+    # decomp_R family writes "lora_rank". Reading only "rank" silently fell back to 4
+    # for every decomp_R checkpoint, which is invisible while rank IS 4 and a
+    # state-dict shape error the moment it is not.
+    _lora_rank     = _lora_meta.get("rank", _lora_meta.get("lora_rank", 4))
 
     def _load_enc(name):
         if use_lora_enc:
@@ -2257,13 +2438,18 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
                 f1 = H1[i:i + batch_size]; f2 = H2[i:i + batch_size]
                 # each modality sees only its OWN unique coefficient at BOTH sites --
                 # the same routing as training, or the probe scores a model never fit.
-                h1 = enc_m1.head_mix_from_feat(f1, w_r, w_u1) if _enc_cond else f1
-                h2 = enc_m2.head_mix_from_feat(f2, w_r, w_u2) if _enc_cond else f2
+                # set_enc_lambda() pins the encoder mix while the read-out below
+                # keeps using (w_r, w_u1, w_u2). Identity when the override is None.
+                _lm = (w_r, w_u1, w_u2) if _ENC_LAM[0] is None else _ENC_LAM[0]
+                _m1r, _m1u = _abl_mix(_lm[0], _lm[1])
+                _m2r, _m2u = _abl_mix(_lm[0], _lm[2])
+                h1 = enc_m1.head_mix_from_feat(f1, _m1r, _m1u) if _enc_cond else f1
+                h2 = enc_m2.head_mix_from_feat(f2, _m2r, _m2u) if _enc_cond else f2
                 if _head_cond:
-                    _R1 = _pr1.forward_mix(h1, w_r, w_u1)
-                    _R2 = _pr2.forward_mix(h2, w_r, w_u2)
-                    _U1 = _pu1.forward_mix(h1, w_r, w_u1)
-                    _U2 = _pu2.forward_mix(h2, w_r, w_u2)
+                    _R1 = _pr1.forward_mix(h1, _m1r, _m1u)
+                    _R2 = _pr2.forward_mix(h2, _m2r, _m2u)
+                    _U1 = _pu1.forward_mix(h1, _m1r, _m1u)
+                    _U2 = _pu2.forward_mix(h2, _m2r, _m2u)
                 else:
                     _R1, _R2, _U1, _U2 = _pr1(h1), _pr2(h2), _pu1(h1), _pu2(h2)
                 R = F.normalize((_R1 + _R2) / 2.0, dim=-1)
@@ -2280,6 +2466,15 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
                 _parts = [_select_dims(b, k, _READOUT[0], key=(lam, bi))
                           for bi, (b, k) in enumerate(zip((R, U1, U2), _n)) if k > 0]
                 z = F.normalize(torch.cat(_parts, dim=-1), dim=-1)
+            elif _READOUT[0] == "none":
+                # lambda-INDEPENDENT readout: the full [R;U1;U2] concat at full
+                # width, no block scaling and no dimension allocation. lambda then
+                # acts ONLY through W(lambda) inside the encoder, so any variation
+                # across preferences is attributable to weight-space conditioning
+                # and nothing else. "amp" and "dim" both mix that channel with a
+                # readout-side effect. Identical to probe.py's "none" (:1084), so
+                # the Trifeature and MOSEI versions of this experiment agree.
+                z = F.normalize(torch.cat([R, U1, U2], dim=-1), dim=-1)
             else:
                 z = F.normalize(torch.cat([s_r * R, s_u1 * U1, s_u2 * U2], dim=-1), dim=-1)
             return z.numpy(), y
@@ -2331,6 +2526,118 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
                 _meta_side = json.load(_mf).get("simplex_side")
         except Exception:
             _meta_side = None
+
+    # -- CKA on the ENCODER OUTPUT h (mechanism ablation) ---------------------
+    # Distinct from the "cka" mode below, and the difference is the whole point.
+    # "cka" compares z, i.e. AFTER the read-out. Under the `dim` read-out lambda
+    # selects which DIMENSIONS reach z, so z(lambda_a) != z(lambda_b) even when
+    # the encoder never saw lambda -- a lambda-blind arm scores < 1 there for a
+    # reason that has nothing to do with its representation.
+    #
+    # Here we compare h = the encoder output with the LoRA mix applied, taken
+    # BEFORE the projection heads and before any read-out. Then:
+    #   lambda-blind encoder (_enc_cond False) -> h is literally the same tensor
+    #       for every preference -> CKA == 1 exactly, on every pair.
+    #   conditioned encoder                    -> CKA < 1, and decreasing as the
+    #       two preferences move apart, iff the conditioning really re-shapes the
+    #       representation.
+    # Returns the full |grid| x |grid| matrix per modality so the off-diagonal
+    # decay can be plotted against simplex distance.
+    if mode == "cka_h" and not _decomp_r:
+        # Falling through would silently run the ordinary probe sweep and return a
+        # curve the caller would read as a CKA matrix.
+        raise ValueError("mode='cka_h' needs a decomp_R checkpoint (it reads h "
+                         "between the encoder and the projection heads); "
+                         f"{enc_dir} is not one")
+    if mode == "cka_h":
+        _pts = simplex_grid(_meta_side if _meta_side else 5)
+        # The pair list is built from the same rng regardless of task, so "share"
+        # gives the same rows any other task would; both modalities come back from
+        # the one call and the raw features are cached and lambda-independent.
+        _H1, _H2, _ = _feats("share", _EVAL_SPLIT[0])
+
+        @torch.no_grad()
+        def _reps_at(pt):
+            """(h1, h2, R, U1, U2) at one preference, as numpy on cpu.
+
+            h        the 512-d encoder output; the only place the LoRA mix acts.
+                     Its lambda-dependent part has rank <= 8 (two rank-4 branches
+                     on one 9216->512 layer), so CKA on h averages the effect over
+                     512 directions of which >=504 are identical by construction.
+            R/U1/U2  the three decomposition blocks the probe is actually built
+                     from, 256-d each, assembled EXACTLY as _extract does it (R
+                     averaged over both modalities then renormalised, U1/U2 raw).
+                     These are taken BEFORE the `dim` read-out -- going as far as
+                     z would let lambda pick the dimensions and a lambda-blind arm
+                     would score below 1 for a reason unrelated to its encoder.
+            """
+            m1r, m1u = _abl_mix(pt[0], pt[1])
+            m2r, m2u = _abl_mix(pt[0], pt[2])
+            h1s, h2s, Rs, U1s, U2s = [], [], [], [], []
+            for i in range(0, _H1.shape[0], batch_size):
+                f1 = _H1[i:i + batch_size]; f2 = _H2[i:i + batch_size]
+                h1 = enc_m1.head_mix_from_feat(f1, m1r, m1u) if _enc_cond else f1
+                h2 = enc_m2.head_mix_from_feat(f2, m2r, m2u) if _enc_cond else f2
+                if _head_cond:
+                    _R1 = _pr1.forward_mix(h1, m1r, m1u)
+                    _R2 = _pr2.forward_mix(h2, m2r, m2u)
+                    _U1 = _pu1.forward_mix(h1, m1r, m1u)
+                    _U2 = _pu2.forward_mix(h2, m2r, m2u)
+                else:
+                    _R1, _R2, _U1, _U2 = _pr1(h1), _pr2(h2), _pu1(h1), _pu2(h2)
+                h1s.append(h1.cpu()); h2s.append(h2.cpu())
+                Rs.append(F.normalize((_R1 + _R2) / 2.0, dim=-1).cpu())
+                U1s.append(_U1.cpu()); U2s.append(_U2.cpu())
+            return tuple(torch.cat(v).numpy() for v in (h1s, h2s, Rs, U1s, U2s))
+
+        _reps = [_reps_at(p) for p in _pts]
+        _n = len(_pts)
+        _ij = [(i, j) for i in range(_n) for j in range(i + 1, _n)]
+
+        def _mat(idx):
+            m = [[1.0] * _n for _ in range(_n)]
+            for i, j in _ij:
+                m[i][j] = m[j][i] = float(linear_cka(_reps[i][idx], _reps[j][idx]))
+            return m
+
+        _m1, _m2 = _mat(0), _mat(1)
+        _blocks = {"share": _mat(2), "unique1": _mat(3), "unique2": _mat(4)}
+        _off = [(_m1[i][j] + _m2[i][j]) / 2.0 for i, j in _ij]
+
+        # Per-block sensitivity: rho over the |grid| choose 2 pairs between how far
+        # component c of lambda moved and how much block b changed. The claim the
+        # paper makes is that lambda_b steers block b, which predicts a DIAGONAL
+        # structure here -- block b most sensitive to its own component. A diffuse
+        # perturbation gives a flat matrix instead, and the two are not
+        # distinguishable from h alone because h mixes all three blocks.
+        def _rho(x, y):
+            mx = sum(x) / len(x); my = sum(y) / len(y)
+            sx = sum((a - mx) ** 2 for a in x); sy = sum((b - my) ** 2 for b in y)
+            if sx <= 1e-12 or sy <= 1e-12:
+                return None
+            return sum((a - mx) * (b - my) for a, b in zip(x, y)) / (sx * sy) ** 0.5
+
+        _comp = ("share", "unique1", "unique2")
+        _sens = {}
+        for _bn, _bm in _blocks.items():
+            _move = [1.0 - _bm[i][j] for i, j in _ij]
+            _sens[_bn] = {_cn: _rho([abs(_pts[i][_ci] - _pts[j][_ci]) for i, j in _ij],
+                                    _move)
+                          for _ci, _cn in enumerate(_comp)}
+
+        return {"preferences": [list(p) for p in _pts], "simplex_side": _meta_side,
+                "n_rows": int(_H1.shape[0]), "enc_cond": bool(_enc_cond),
+                "cka_m1": _m1, "cka_m2": _m2,
+                "offdiag_mean": sum(_off) / len(_off) if _off else 1.0,
+                "offdiag_min": min(_off) if _off else 1.0,
+                "cka_blocks": _blocks,
+                "block_offdiag_mean": {
+                    b: (sum(m[i][j] for i, j in _ij) / len(_ij)) if _ij else 1.0
+                    for b, m in _blocks.items()},
+                "block_offdiag_min": {
+                    b: (min(m[i][j] for i, j in _ij)) if _ij else 1.0
+                    for b, m in _blocks.items()},
+                "block_sensitivity": _sens}
 
     # -- CKA mode (H7) --------------------------------------------------------
     # Measures how far the representation actually moves per grid step, so the
@@ -2438,6 +2745,12 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
     if _meta_side:
         prefs = simplex_grid(int(_meta_side))
         curve = {task: [] for task in TASKS}
+        # set_probe_configs() asks for several (k_shot, subsample_seed) probes per
+        # preference. They all reuse the SAME extracted features, so the cost of
+        # the extra settings is a few logistic fits, not another sweep.
+        _cfgs = _PROBE_CONFIGS[0]
+        _multi = ({f"k{k}_s{sd}": {t: [] for t in TASKS} for k, sd in _cfgs}
+                  if _cfgs else None)
         for p in prefs:
             print(f"  [simplex] probing (R,U1,U2)=({p[0]:.2f},{p[1]:.2f},{p[2]:.2f})")
             for task in TASKS:
@@ -2446,9 +2759,19 @@ def probe_lambda_cond(enc_dir: str, data_dir: str, device: str,
                 acc = _probe(tr_f, tr_l, te_f, te_l, k_shot=k_shot)
                 curve[task].append(round(float(acc), 4))
                 print(f"    {task}: {acc:.4f}")
-        return {"preferences": [list(p) for p in prefs],
-                "lambdas": [round(p[0], 4) for p in prefs],  # λ_R, for plotting compat
-                "simplex_side": int(_meta_side), **curve}
+                if _cfgs:
+                    for k, sd in _cfgs:
+                        a = _probe(tr_f, tr_l, te_f, te_l, k_shot=k,
+                                   subsample_seed=sd)
+                        _multi[f"k{k}_s{sd}"][task].append(round(float(a), 4))
+        out = {"preferences": [list(p) for p in prefs],
+               "lambdas": [round(p[0], 4) for p in prefs],  # λ_R, for plotting compat
+               "simplex_side": int(_meta_side), **curve}
+        if _cfgs:
+            # Legacy top-level keys are kept above so existing readers
+            # (ablation_aggregate.py, crosslambda_probe.py) are unaffected.
+            out["multi"] = _multi
+        return out
 
     lambdas = [round(v, 1) for v in np.arange(0.0, 1.01, 0.1)]
     curve = {task: [] for task in TASKS}
@@ -3137,6 +3460,12 @@ def main():
                         help="adapter scale for the ENCODER (default: --lora_alpha)")
     parser.add_argument("--lora_alpha_head", type=float, default=None,
                         help="adapter scale for the four HEADS (default: --lora_alpha)")
+    parser.add_argument("--lora_rank", type=int, default=4,
+                        help="decomp_R adapter rank r for the R/U branches: how many "
+                             "directions the preference can move the weights along. "
+                             "NOTE the forward scale is alpha/r, so raising r with "
+                             "--lora_alpha_enc held fixed also SHRINKS the scale; to "
+                             "vary capacity alone, scale alpha with r.")
     parser.add_argument("--lora_lr_mult", type=float, default=10.0,
                         help="lr multiplier for LoRA parameters (historical default 10, "
                              "never swept; relevant because the both-sites arm has twice "
@@ -3158,13 +3487,16 @@ def main():
     parser.add_argument("--seed",          type=int, default=DEFAULT_TRAIN_SEED,
                         help="Training seed (torch/numpy/random/CUDA).")
     parser.add_argument("--readout",
-                        choices=["amp", "dim", "dim_rand", "dim_pca"],
+                        choices=["amp", "dim", "dim_rand", "dim_pca", "none"],
                         default="dim",
                         help="decomp_R readout. amp = sqrt(lambda) amplitude concat "
                              "(a linear probe can undo it, so only the SUPPORT matters "
                              "and the simplex interior is unresolved). dim = allocate "
                              "round(lambda*proj_dim) DIMENSIONS per block, which no "
-                             "reweighting can recover. Vertices are identical either way.")
+                             "reweighting can recover. Vertices are identical either way. "
+                             "none = no readout weighting at all, the full [R;U1;U2] "
+                             "concat, so lambda acts ONLY through W(lambda) -- the "
+                             "fixed-readout isolation of encoder conditioning.")
     parser.add_argument("--skip_training",  action="store_true", default=DEFAULT_SKIP_TRAINING)
     parser.add_argument("--plot_only",      action="store_true", default=DEFAULT_PLOT_ONLY)
     parser.add_argument("--modality",       default=None, choices=["m1", "m2"],
@@ -3209,6 +3541,16 @@ def main():
                              "preference every step, i.e. the REPORTED configuration "
                              "(M=15 on the side-5 grid). Lower M cuts the per-step cost "
                              "proportionally at the same number of optimiser steps.")
+    parser.add_argument("--ablation", choices=list(_ABLATIONS), default="full",
+                        help="decomp_R: which of the two lambda mechanisms is live. "
+                             "full (default) = the reported STEER, bit-identical to "
+                             "pre-ablation behaviour. loss_only = lambda-blind encoder "
+                             "but lambda-weighted loss; lora_only = conditioned encoder "
+                             "but uniform loss; neither = both off; unconditioned_lora = "
+                             "adapters present with their mix frozen at the centroid, to "
+                             "separate conditioning from raw capacity. neither and "
+                             "loss_only are provably the same experiment -- see "
+                             "PROOF_loss_weighting_collapses.md.")
     parser.add_argument("--anneal_mode", choices=["power", "linear"], default="power",
                         help="decomp_R: how annealed preferences travel from the centroid "
                              "to their target. power (default) reproduces every existing "
@@ -3221,6 +3563,7 @@ def main():
     LORA_ALPHA_ENC[0]  = args.lora_alpha_enc
     LORA_ALPHA_HEAD[0] = args.lora_alpha_head
     LORA_LR_MULT[0]    = args.lora_lr_mult
+    LORA_RANK[0]       = args.lora_rank
     _EVAL_SPLIT[0]     = args.eval_split
     if args.eval_split != "test":
         print(f"[eval_split] probing on '{args.eval_split}' -- test untouched")
@@ -3337,6 +3680,7 @@ def main():
                     prefs_per_batch=args.prefs_per_batch,
                     anneal_mode=args.anneal_mode,
                     lam_club=args.lam_club,
+                    ablation=args.ablation,
                 )
         else:
             if not (os.path.isdir(enc_dir) and

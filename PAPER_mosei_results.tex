@@ -1,0 +1,172 @@
+% ============================================================
+\section{Results: MOSEI}
+\label{sec:mosei}
+% ============================================================
+
+We evaluate on CMU-MOSEI in two regimes. The first is the standard single-label
+sentiment benchmark, where a Pareto family must be collapsed to one operating
+point. The second uses the seven-label build, where each emotion is a separate
+task and a single trained model must serve all of them --- the setting the method
+is actually designed for.
+
+Throughout, $\lambda$ is fixed by the consensus rule of
+Section~\ref{sec:selection} on the validation split, the probe is fitted on
+validation, and every reported number is scored on the held-out test split. All
+methods share the backbone, the training budget (200 epochs) and the five seeds
+42--46.
+
+% ------------------------------------------------------------
+\subsection{Single-label sentiment}
+% ------------------------------------------------------------
+
+\begin{table}[t]
+\centering
+\caption{MOSEI sentiment, test split, \texttt{dim} read-out, consensus $\lambda$,
+5 seeds. Acc2 is reported under both conventions: \emph{zero-incl.} keeps the
+neutral-sentiment samples (folded into the negative class), \emph{non-neutral}
+drops them and classifies by sign.}
+\label{tab:mosei-single}
+\begin{tabular}{lccc}
+\toprule
+method & $\lambda^\star$ & zero-incl. & non-neutral \\
+\midrule
+CLIP-style FactorCL & --- & $63.37 \pm 0.58$ & $70.15 \pm 0.64$ \\
+CoMM                & --- & $64.51 \pm 0.95$ & $68.95 \pm 0.77$ \\
+GMC                 & --- & $65.90 \pm 0.42$ & $70.81 \pm 0.57$ \\
+\midrule
+PRISM-enc  & $(0.00,0.25,0.75)$ & $65.47 \pm 1.03$ & $72.05 \pm 1.07$ \\
+PRISM-proj & $(0.75,0.00,0.25)$ & $\mathbf{66.72 \pm 0.67}$ & $\mathbf{72.50 \pm 0.48}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{PRISM is strongest where the label is decisive.}
+Table~\ref{tab:mosei-single} shows both PRISM arms ahead of every fixed baseline
+on the non-neutral metric, which excludes the sentiment-zero samples and therefore
+measures discrimination on the examples whose label is unambiguous. PRISM-proj
+reaches $72.50$ against GMC's $70.81$ ($+1.69$, Welch $p = 0.0021$), CoMM's
+$68.95$ ($+3.55$, $p = 0.0001$) and FactorCL's $70.15$ ($+2.35$, $p = 0.0005$);
+PRISM-enc is likewise ahead of CoMM ($+3.10$, $p = 0.0020$) and FactorCL
+($+1.91$, $p = 0.0198$). On the zero-included variant the ordering is preserved
+but the margins are smaller and only the comparisons against CoMM and FactorCL
+reach significance: PRISM-proj leads GMC by $0.81$ ($p = 0.079$) and PRISM-enc
+trails it by $0.43$ ($p = 0.48$).
+
+The gap between the two conventions is informative rather than incidental. The
+neutral samples are those the sentiment score places at exactly zero, and the
+zero-included convention forces every method to assign them to the negative class.
+PRISM's advantage concentrates on the examples where a decision is actually
+defined, and does not extend to the ambiguous middle --- which is what a
+decomposition into shared and modality-unique content would be expected to buy.
+
+% ------------------------------------------------------------
+\subsection{Selecting the operating point}
+% ------------------------------------------------------------
+
+\begin{table}[t]
+\centering
+\caption{Selection protocol, MOSEI sentiment, test split. \emph{argmax} picks
+$\lambda$ per seed by validation accuracy; \emph{consensus} fixes one $\lambda$
+shared by all seeds. The fixed choice is better on both arms and both metrics,
+and far more stable.}
+\label{tab:mosei-protocol}
+\begin{tabular}{llcc}
+\toprule
+arm & protocol & zero-incl. & non-neutral \\
+\midrule
+\multirow{2}{*}{PRISM-enc}
+  & per-seed argmax & $63.90 \pm 2.23$ & $69.36 \pm 3.32$ \\
+  & consensus       & $\mathbf{65.47 \pm 1.03}$ & $\mathbf{72.05 \pm 1.07}$ \\
+\midrule
+\multirow{2}{*}{PRISM-proj}
+  & per-seed argmax & $64.09 \pm 1.97$ & $69.54 \pm 1.98$ \\
+  & consensus       & $\mathbf{66.72 \pm 0.67}$ & $\mathbf{72.50 \pm 0.48}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A fixed preference generalises better than a selected one.}
+Choosing $\lambda$ per seed by validation argmax is a $1$-of-$15$ decision scored
+on the data that made it. Table~\ref{tab:mosei-protocol} shows it is not merely
+optimistic but actively worse on test: the consensus $\lambda$ gains $1.57$ and
+$2.69$ points on PRISM-enc and $2.63$ and $2.96$ on PRISM-proj, while cutting the
+seed-to-seed standard deviation by half to two thirds. The mechanism is visible in
+the per-seed choices --- on PRISM-enc, seeds 45 and 46 both select
+$(0.25,0.50,0.25)$, a preference that seed 42 ranks fourteenth of fifteen, and
+score $62.46$ and $60.59$. Per-seed selection is fitting validation noise. We
+therefore report consensus-$\lambda$ numbers everywhere, and note that this is the
+conservative choice: it is the protocol that makes our own numbers smaller in the
+per-seed table and larger only because it generalises.
+
+% ------------------------------------------------------------
+\subsection{Multi-task: each task selects its own preference}
+% ------------------------------------------------------------
+
+\begin{table}[t]
+\centering
+\caption{MOSEI multi-task, test AUC, \texttt{dim} read-out, 5 seeds. One trained
+PRISM-enc model serves all five tasks; only the read-out preference differs.
+\emph{acc.} is the number of seeds accepting the consensus $\lambda$ within the
+seed-to-seed noise level $\varepsilon$.}
+\label{tab:mosei-multitask}
+\begin{tabular}{lccccccc}
+\toprule
+task & $\lambda^\star_R$ & $\lambda^\star_{U_v}$ & $\lambda^\star_{U_t}$ & acc.
+     & PRISM-enc & GMC & CoMM \\
+\midrule
+sentiment & 0.00 & 0.25 & 0.75 & 5/5 & $70.73 \pm 1.05$ & $70.93 \pm 0.29$ & $69.15 \pm 0.84$ \\
+disgust   & 0.00 & 0.25 & 0.75 & 5/5 & $72.49 \pm 0.50$ & $73.09 \pm 1.16$ & $71.52 \pm 1.09$ \\
+happy     & 0.00 & 0.50 & 0.50 & 5/5 & $65.45 \pm 0.86$ & $69.63 \pm 0.47$ & $67.77 \pm 0.75$ \\
+anger     & 0.00 & 0.50 & 0.50 & 4/5 & $57.41 \pm 1.72$ & $60.21 \pm 1.42$ & $60.22 \pm 1.71$ \\
+sad       & 0.25 & 0.75 & 0.00 & 4/5 & $56.71 \pm 0.63$ & $63.92 \pm 0.69$ & $62.15 \pm 1.13$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Different tasks select different preferences, reproducibly.}
+The central claim of the method is that no single operating point serves every
+downstream use, and that the right one can be identified per task.
+Table~\ref{tab:mosei-multitask} bears this out. The five tasks partition into
+three distinct preferences: \emph{sentiment} and \emph{disgust} select the
+text-unique-dominated $(0.00,0.25,0.75)$; \emph{happy} and \emph{anger} select the
+balanced $(0.00,0.50,0.50)$; \emph{sad} selects the only vision-leaning point,
+$(0.25,0.75,0.00)$. Treating each (task, seed) pair as a point on the simplex, the
+between-task to within-task dispersion ratio is $4.022$ against an expectation of
+$\approx 1$ under the null, task identity explains $R^2 = 0.4458$ of the variance
+in $\lambda^\star$, and a permutation test that shuffles task labels \emph{within}
+each training seed --- so that seed-to-seed wander cannot produce the effect ---
+gives $p = 0.0018$ over $20{,}000$ shuffles.
+
+\paragraph{The selected preferences are stable across seeds.}
+Task-dependence would be of little use if the preference were unstable. Under the
+consensus rule, three of the five tasks are accepted by all five seeds and the
+remaining two by four of five. For sentiment and disgust the selected $\lambda$
+ranks no lower than second out of fifteen for \emph{any} seed; for happy and anger
+no lower than third. The two four-of-five tasks are also the two where the
+selection is least reliable by every other diagnostic, and, as discussed below,
+the two where accuracy suffers most --- the diagnostics correctly identify their
+own weak cases rather than having to be discovered after the fact.
+
+\paragraph{Accuracy in the multi-task regime is competitive, not superior.}
+We state plainly that PRISM does not lead on this benchmark. It is statistically
+indistinguishable from the best baseline on sentiment ($-0.20$, $p = 0.74$) and
+disgust ($-0.61$, $p = 0.38$), and behind on happy ($-4.18$), anger ($-2.81$) and
+sad ($-7.20$). GMC in particular is a strong and remarkably stable baseline here.
+The pattern is consistent with the read-out: the two tasks at parity both select a
+near-vertex preference, where $48$ of the $64$ available dimensions come from a
+single block, while the three where PRISM trails all divide the dimension budget
+across two or three blocks. The claim we make on MOSEI is therefore that one model
+provides a task-selectable operating point at accuracy comparable to a fixed
+baseline --- not that conditioning improves accuracy.
+
+\paragraph{Encoder- versus head-conditioning.}
+PRISM-proj attains the better accuracy in Table~\ref{tab:mosei-single}, but it does
+so without a usable preference axis: across the simplex its seed-mean accuracies
+span $2.52$ points against a seed-to-seed noise level of $1.60$, seed-pair rank
+correlation is $-0.053$, and its consensus $\lambda$ ranks eleventh of fifteen for
+one seed. Its curve is flat, so the choice of $\lambda$ barely matters --- which is
+why a near-arbitrary selection still scores well. PRISM-enc, by contrast, has a
+consensus $\lambda$ that no seed ranks below second and a seed-pair correlation of
+$+0.444$. We therefore treat PRISM-enc as the method and PRISM-proj as the
+ablation that localises the preference axis to the encoder: conditioning the
+projection heads alone yields a good representation but not a steerable one.
