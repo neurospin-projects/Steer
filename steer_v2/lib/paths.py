@@ -23,6 +23,8 @@ ICML = Path(os.environ.get("STEER_V2_OUT", REPO / "icml_outputs")).resolve()
 PHASES = {
     "exp01": ICML / "exp01_random_frozen",
     "exp02": ICML / "exp02_architecture_audit",
+    "exp03": ICML / "exp03_texture_redesign",
+    "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",
     "phase2": ICML / "phase2_fixed_preference",

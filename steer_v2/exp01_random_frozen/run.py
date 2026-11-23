@@ -76,6 +76,8 @@ def main():
     ap.add_argument("--pair", default="M1,M2")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--tag", default="tri15_corr00_1shot")
+    ap.add_argument("--phase", default="exp01",
+                    help="output phase; outside exp01 the encoders are NOT saved (same seeds = the exp01 weights)")
     a = ap.parse_args()
 
     os.chdir(V1_ROOT)   # data dir is relative to the V1 tree
@@ -85,7 +87,7 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-    out = out_dir("exp01", a.tag)
+    out = out_dir(a.phase, a.tag)
     json.dump(vars(a), open(out / "config.json", "w"), indent=2)
     print(f"out: {out}\nV1 code/data (read-only): {V1_ROOT}")
 
@@ -97,9 +99,10 @@ def main():
         enc_m2 = AlexNetEncoder(a.latent_dim).to(a.device).eval()
         for p in list(enc_m1.parameters()) + list(enc_m2.parameters()):
             p.requires_grad_(False)
-        ck = run_dir("checkpoints", f"exp01_random_frozen_s{seed}")
-        torch.save(enc_m1.state_dict(), ck / "enc_0.pth")
-        torch.save(enc_m2.state_dict(), ck / "enc_1.pth")
+        if a.phase == "exp01":
+            ck = run_dir("checkpoints", f"exp01_random_frozen_s{seed}")
+            torch.save(enc_m1.state_dict(), ck / "enc_0.pth")
+            torch.save(enc_m2.state_dict(), ck / "enc_1.pth")
         h1, h2 = sha(enc_m1), sha(enc_m2)
 
         for task in TASKS:
