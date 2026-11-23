@@ -25,7 +25,7 @@ import time
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 V1_ROOT = os.path.abspath(os.environ.get("STEER_V1_ROOT", ROOT))
@@ -45,15 +45,15 @@ REPS = ("m1", "m2", "concat")
 
 @torch.no_grad()
 def extract(enc_m1, enc_m2, data_dir, task, split, batch_size, device, limit=None):
-    dl = DataLoader(PairProbeDataset(data_dir, split=split, task=task),
-                    batch_size=batch_size, shuffle=False, num_workers=4)
+    ds = PairProbeDataset(data_dir, split=split, task=task)
+    if limit:   # pairs are stored grouped by shape class: take an evenly spaced subset, not the head
+        ds = Subset(ds, np.linspace(0, len(ds) - 1, limit).astype(int).tolist())
+    dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=4)
     z1, z2, ys = [], [], []
     for imgs, y in dl:
         z1.append(enc_m1(imgs[0].to(device)).cpu().numpy())
         z2.append(enc_m2(imgs[1].to(device)).cpu().numpy())
         ys.append(np.asarray(y))
-        if limit and sum(len(a) for a in ys) >= limit:
-            break
     z1, z2 = np.concatenate(z1), np.concatenate(z2)
     return {"m1": z1, "m2": z2, "concat": np.concatenate([z1, z2], 1)}, np.concatenate(ys)
 
@@ -84,7 +84,7 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--tag", default="tri15_corr00")
     ap.add_argument("--smoke", action="store_true",
-                    help="1 seed, 1 draw, k=1, 256 train / 64 test pairs; checks the pipeline only")
+                    help="1 seed, 1 draw, k=1, 512 train / 128 evenly spaced test pairs; checks the pipeline only")
     a = ap.parse_args()
 
     os.chdir(V1_ROOT)
@@ -94,7 +94,7 @@ def main():
     kshots = [int(k) for k in a.k_shots.split(",")]
     lim_tr = lim_te = None
     if a.smoke:
-        seeds, draws, kshots, lim_tr, lim_te = seeds[:1], draws[:1], [1], 256, 64
+        seeds, draws, kshots, lim_tr, lim_te = seeds[:1], draws[:1], [1], 512, 128
         a.tag = "SMOKE_" + a.tag
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
