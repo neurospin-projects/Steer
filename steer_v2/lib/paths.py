@@ -26,6 +26,7 @@ PHASES = {
     "exp03": ICML / "exp03_texture_redesign",
     "exp04": ICML / "exp04_shape_visibility",
     "exp05": ICML / "exp05_m1_audit",
+    "exp06": ICML / "exp06_m1_deformation",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",
