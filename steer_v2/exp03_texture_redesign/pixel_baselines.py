@@ -41,10 +41,15 @@ def _polar(n):
     return np.hypot(fx, fy) / np.sqrt(0.5), np.mod(np.arctan2(fy, fx), np.pi)
 
 
-def features(im, R):
+def features(im, R, mod="M2"):
     im = im.astype(np.float64)
-    k = im.shape[0] // MASKS.shape[1]
-    m = np.kron(MASKS[R], np.ones((k, k), bool))
+    if mod == "M1":     # M1 is a black silhouette on white: its own foreground is the mask
+        m = im < 128
+        if not m.any():
+            m = np.ones_like(m)
+    else:
+        k = im.shape[0] // MASKS.shape[1]
+        m = np.kron(MASKS[R], np.ones((k, k), bool))
     v = im[m]
     f = {"moments": np.array([v.mean(), v.std(), skew(v), kurtosis(v), im.mean(), im.std()]),
          "hist": np.histogram(v, 32, (0, 256))[0] / v.size}
@@ -70,23 +75,29 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--draws", default="42,43,44,45,46,47,48,49,50,51")
     ap.add_argument("--tasks", default="unique2,share")
+    ap.add_argument("--mod", default="M2", choices=["M1", "M2"], help="which image of the pair is featurised")
+    ap.add_argument("--phase", default="exp03")
     a = ap.parse_args()
     os.chdir(V1_ROOT)
     datasets.set_pair("M1,M2")
     draws = [int(d) for d in a.draws.split(",")]
     recs = json.load(open(os.path.join(a.data, "metadata.json")))
-    feats = [features(np.array(Image.open(os.path.join(a.data, r["M2_path"])).convert("L")), r["R"]) for r in recs]
+    feats = [features(np.array(Image.open(os.path.join(a.data, r[f"{a.mod}_path"])).convert("L")), r["R"], a.mod)
+             for r in recs]
     names = list(feats[0])
     off = {"train": 0, "test": N_TRAIN + N_TEST}
 
     def pairs(split, task):
         ds = PairProbeDataset(a.data, split=split, task=task)
         recs_s = ds.records
-        X = {n: np.stack([feats[off[split] + j][n] for _, j in ds.pairs]) for n in names}
-        y = np.array([recs_s[i]["R"] if task == "share" else recs_s[j]["U2"] for i, j in ds.pairs])
+        # same index and label logic as PairProbeDataset.__getitem__: M1 = record i, M2 = record j
+        X = {n: np.stack([feats[off[split] + (i if a.mod == "M1" else j)][n] for i, j in ds.pairs]) for n in names}
+        lab = {"share": lambda i, j: recs_s[i]["R"], "unique1": lambda i, j: recs_s[i]["U1"],
+               "unique2": lambda i, j: recs_s[j]["U2"]}[task]
+        y = np.array([lab(i, j) for i, j in ds.pairs])
         return X, y
 
-    out = out_dir("exp03", "pixel_baselines") / a.tag
+    out = out_dir(a.phase, "pixel_baselines") / a.tag
     out.mkdir(parents=True, exist_ok=True)
     res = {}
     for task in a.tasks.split(","):
