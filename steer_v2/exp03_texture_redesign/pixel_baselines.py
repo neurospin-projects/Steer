@@ -66,7 +66,8 @@ def features(im, R, mod="M2"):
     f["orient_inv"] = np.abs(np.fft.rfft(o, axis=1)).ravel()
     f["all_stats"] = np.concatenate([f[x] for x in ("moments", "hist", "radial_ps", "orient_ps", "orient_inv")])
     f["pixels32"] = np.array(Image.fromarray(im.astype(np.uint8)).resize((32, 32), Image.BILINEAR), np.float64).ravel()
-    return f
+    # a solid silhouette (M1) has zero in-mask variance: skew/kurtosis are undefined -> 0
+    return {k: np.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0) for k, v in f.items()}
 
 
 def main():
