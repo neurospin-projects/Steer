@@ -43,17 +43,15 @@ def _polar(n):
 
 def features(im, R, mod="M2"):
     im = im.astype(np.float64)
-    if mod == "M1":     # M1 is a black silhouette on white: its own foreground is the mask
-        m = im < 128
-        if not m.any():
-            m = np.ones_like(m)
+    if mod == "M1":     # M1 carries its factors in the OUTLINE: measure the whole image, not the
+        m = np.ones(im.shape, bool)   # (constant black) inside of the silhouette
     else:
         k = im.shape[0] // MASKS.shape[1]
         m = np.kron(MASKS[R], np.ones((k, k), bool))
     v = im[m]
     f = {"moments": np.array([v.mean(), v.std(), skew(v), kurtosis(v), im.mean(), im.std()]),
          "hist": np.histogram(v, 32, (0, 256))[0] / v.size}
-    g = np.where(m, im, v.mean()) - v.mean()
+    g = (im - im.mean()) if mod == "M1" else (np.where(m, im, v.mean()) - v.mean())
     P = np.abs(np.fft.fft2(g)) ** 2
     r, th = _polar(im.shape[0])
     rb = np.minimum((r * 24).astype(int), 23)
