@@ -1,4 +1,4 @@
-"""Exp06 supervised reference on M1: exp03 supervised.py (same Net, optimiser, budget,
+"""Exp06 supervised reference on M1 (exp07: also M2 and U2 via --mod/--target/--phase): exp03 supervised.py (same Net, optimiser, budget,
 augmentations), plus what exp06 asks for:
 
     test (200, protocol split) and held-out (2000 extra records, diagnostic) realizations
@@ -57,7 +57,9 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--arch", default="alexnet", choices=["alexnet", "resnet18"])
     ap.add_argument("--train-aug", default="simclr", choices=sorted(TRAIN_AUGS))
-    ap.add_argument("--target", default="U1", choices=["R", "U1"])
+    ap.add_argument("--target", default="U1", choices=["R", "U1", "U2"])
+    ap.add_argument("--mod", default="M1", choices=["M1", "M2"], help="which image is classified")
+    ap.add_argument("--phase", default="exp06")
     ap.add_argument("--seeds", default="42,43,44")
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--lr", type=float, default=5e-4)
@@ -67,11 +69,11 @@ def main():
     recs = json.load(open(os.path.join(a.data, "metadata.json")))
     held = json.load(open(os.path.join(a.data, "metadata_heldout.json")))
     tr_recs, te_recs = recs[:N_TRAIN], recs[N_TRAIN + N_TEST:N_TRAIN + 2 * N_TEST]
-    DS = lambda rr, tf: ImgSet(a.data, rr, tf, "M1", a.target)
+    DS = lambda rr, tf: ImgSet(a.data, rr, tf, a.mod, a.target)
     n_cls = len({r[a.target] for r in recs})
-    out = out_dir("exp06", "supervised") / a.tag
+    out = out_dir(a.phase, "supervised") / a.tag
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{a.arch}_{a.train_aug}_M1_{a.target}"
+    name = f"{a.arch}_{a.train_aug}_{a.mod}_{a.target}"
     te = {k: DS(te_recs, tf) for k, tf in AUGS.items()}
     he = {k: DS(held, AUGS[k]) for k in ("clean", "simclr")}
     y_he = np.array([r[a.target] for r in held])
@@ -97,7 +99,7 @@ def main():
                 print(f"  {a.tag} {name} s{seed} ep{ep+1} loss {loss.item():.3f} train-acc {cor/tot:.3f}", flush=True)
         y_te = np.array([r[a.target] for r in te_recs])
         y_tr = np.array([r[a.target] for r in tr_recs])
-        row = dict(tag=a.tag, arch=a.arch, train_aug=a.train_aug, target=a.target, seed=seed,
+        row = dict(tag=a.tag, arch=a.arch, train_aug=a.train_aug, mod=a.mod, target=a.target, seed=seed,
                    train_acc_last_epoch=cor / tot,
                    train_clean=float((predict(net, DS(tr_recs, _EVAL), a.device) == y_tr).mean()))
         for k, ds in te.items():
