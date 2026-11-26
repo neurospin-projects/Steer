@@ -27,8 +27,10 @@ sys.path.insert(0, V1_ROOT)
 sys.path.insert(0, os.path.join(ROOT, "steer_v2"))
 from pareto_ssl.networks import AlexNetEncoder, LoRAAlexNetEncoder, ProjectionHead   # noqa: E402
 from pareto_ssl.factorcl import CLUBInfoNCECritic                                    # noqa: E402
+from lib.paths import PHASES                                                         # noqa: E402
 
-DATA = os.path.join(ROOT, "icml_outputs/exp07_final_benchmark_ssl/dataset/trifeature_v2_A_C")
+# the frozen Exp07 benchmark, under the V2 output root (local icml_outputs/, Jean-Zay $STEER_V2_OUT)
+DATA = str(PHASES["exp07"] / "dataset" / "trifeature_v2_A_C")
 LATENT, PROJ, LAM_CLUB = 512, 256, 0.5
 LORA_RANK, LORA_ALPHA, LORA_LR_MULT, ANNEAL_Q, SIMPLEX_SIDE = 4, 8.0, 10.0, 1.0, 5
 
