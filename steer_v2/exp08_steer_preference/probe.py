@@ -13,6 +13,13 @@ reported on the 3000 held-out records and the 200 test records); k = 1 on matche
 full; U1 from M1 also at k = 5, 10, 25, 50 (draws 42.. , 10/10/5/5). `--which final` runs the reduced
 primary set only. Transfer (cond): a full probe fit at lambda_a is applied to held-out h at lambda_b.
 
+--protocol v2 (default; written to <date>_probes_v2, so v1 outputs are never overwritten), after the
+Exp07 label-budget curves: R<-M1, U1<-M1 and U2<-M2 at k = 1, 5, 10, 25, 50 (10 draws each, seeds 42..51)
+and full; secondary tasks k = 1 and full; head-level read-out ablation k = 1, 25 and full; final
+checkpoint primary tasks at k = 1, 25 and full. Subsets come from benchmark._kshot_subsample(labels, k,
+seed=draw), which depends only on the (shared) training labels, so every model and every lambda sees the
+SAME labelled examples for a given (k, draw). --protocol v1 reproduces the original schedule exactly.
+
     python steer_v2/exp08_steer_preference/probe.py --ckpt icml_outputs/checkpoints/exp08_cond_s42 --which best
 """
 import argparse
@@ -40,7 +47,20 @@ TASKS = [("m1", "R"), ("m1", "U1"), ("m2", "R"), ("m2", "U2"), ("cat", "R"), ("c
          ("m1", "U2"), ("m2", "U1")]
 NEG = {("m1", "U2"), ("m2", "U1")}
 PRIMARY = [("m1", "R"), ("m1", "U1"), ("m2", "U2")]
-BUDGET = {5: 10, 10: 10, 25: 5, 50: 5}
+BUDGET = {5: 10, 10: 10, 25: 5, 50: 5}                 # v1: U1 from M1 only
+V2_FULL_CURVE = {1: 10, 5: 10, 10: 10, 25: 10, 50: 10}  # v2: every primary factor
+V2_COMMON = {1: 10, 25: 10}                             # v2: head level and final checkpoint
+
+
+def schedule(protocol, level, reduced):
+    """{(rep, factor): {k: n_draws}} plus the default for unlisted tasks (k > 0 only; full is always run)."""
+    if protocol == "v1":
+        return ({} if reduced else {("m1", "U1"): {1: 10, **BUDGET}}), {1: 10}
+    if level == "head":
+        return {}, V2_COMMON
+    if reduced:
+        return {}, V2_COMMON
+    return {t: V2_FULL_CURVE for t in PRIMARY}, {1: 10}
 OFF = "adapter_off"
 
 
@@ -68,22 +88,23 @@ def fit_full(Xtr, ytr, Xva, yva):
     return best[1], best[2]
 
 
-def run_probes(F, lab, tasks, base, budgets, rows):
+def run_probes(F, lab, tasks, base, sched, rows):
+    """sched = (per-task {k: n_draws}, default {k: n_draws}); full supervision is always added."""
+    per_task, default = sched
     for rep, f in tasks:
         n_cls = 15 if f == "R" else 10
         tests = {s: (F[s][rep], lab[s][f]) for s in ("test", "heldout")}
         args = (F["train"][rep], lab["train"][f], F["val"][rep], lab["val"][f], tests)
         b = dict(base, rep=rep, factor=f, chance=1 / n_cls, dim=int(F["train"][rep].shape[1]), control=(rep, f) in NEG)
-        k1 = [probe(*args, k=1, draw=d) for d in range(42, 52)]
-        rows += [dict(b, k=1, draw=d, **r) for d, r in zip(range(42, 52), k1)]
+        msg = []
+        for k, nd in per_task.get((rep, f), default).items():
+            res = [probe(*args, k=k, draw=d) for d in range(42, 42 + nd)]
+            rows += [dict(b, k=k, draw=d, **r) for d, r in zip(range(42, 42 + nd), res)]
+            msg.append(f"k{k} {np.mean([r['heldout'] for r in res])*100:5.1f}")
         full = probe(*args, k=0, n_cls=n_cls)
         rows.append(dict(b, k=0, draw=None, **full))
-        if budgets and (rep, f) == ("m1", "U1"):
-            for k, nd in BUDGET.items():
-                for d in range(42, 42 + nd):
-                    rows.append(dict(b, k=k, draw=d, **probe(*args, k=k, draw=d)))
-        print(f"  {base['level']:4s} {str(base.get('readout') or ''):4s} {base['lam']:22s} {rep:3s} {f:2s}"
-              f"  1-shot {np.mean([r['heldout'] for r in k1])*100:5.1f}  full {full['heldout']*100:5.1f}", flush=True)
+        print(f"  {base['level']:4s} {str(base.get('readout') or ''):4s} {base['lam']:22s} {rep:3s} {f:2s}  "
+              + "  ".join(msg) + f"  full {full['heldout']*100:5.1f}", flush=True)
 
 
 def main():
@@ -92,13 +113,14 @@ def main():
     ap.add_argument("--which", choices=["best", "final"], default="best")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
+    ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
     a = ap.parse_args()
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
     arm, tag = cfg["arm"], cfg["name"]
-    out = out_dir("exp08", "probes", date=a.date) / f"{tag}_{a.which}"
+    out = out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date) / f"{tag}_{a.which}"
     (out / "feats").mkdir(parents=True, exist_ok=True)
-    diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"]}
+    diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol}
 
     # 1. restoration: re-computed reference embeddings must equal the ones written at training
     recs = json.load(open(os.path.join(DATA, "metadata.json")))
@@ -135,7 +157,7 @@ def main():
     else:
         lams = {"none": PREFS["C"]}       # plain encoder: lambda does not reach h
     reduced = a.which == "final"
-    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"))
+    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"), protocol=a.protocol)
     rows, H = [], {}
 
     # 2. encoder level
@@ -160,7 +182,7 @@ def main():
                     rat.append(float(((c.forward_mix(f, *w) - base_out).norm(dim=1) / base_out.norm(dim=1)).mean()))
             diag.setdefault("lora_output_ratio", {})[key] = rat
         run_probes(F, lab, PRIMARY if reduced else TASKS, dict(base0, level="enc", readout=None, lam=key,
-                   lam_vec=lam), budgets=not reduced, rows=rows)
+                   lam_vec=lam), schedule(a.protocol, "enc", reduced), rows)
         json.dump(rows, open(out / "probes.json", "w"))
 
     # 3. head level, V1 read-outs (cond and off; best checkpoint)
@@ -175,7 +197,7 @@ def main():
                     continue                                  # lambda-free on both sides: one pass suffices
                 F = {s: {"z": readout(*b, lam, ro).cpu().numpy()} for s, b in blocks.items()}
                 run_probes(F, lab, [("z", "R"), ("z", "U1"), ("z", "U2")],
-                           dict(base0, level="head", readout=ro, lam=lam_key(lam), lam_vec=lam), budgets=False, rows=rows)
+                           dict(base0, level="head", readout=ro, lam=lam_key(lam), lam_vec=lam), schedule(a.protocol, "head", reduced), rows)
         json.dump(rows, open(out / "probes.json", "w"))
 
     # 4. cross-preference probe transfer (cond, best): fit at lambda_a, test at lambda_b
