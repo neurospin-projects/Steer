@@ -1,0 +1,130 @@
+"""Exp08 shared pieces: preferences, model construction, exact checkpoint restoration, lambda forward.
+
+Reported V1 STEER = benchmark.py `simclr_simplex_enc_decomp_R`, ablation `full`
+(pareto_ssl/ablations/reported_config.py, Trifeature entry). lambda = (l_R, l_U1, l_U2) acts at:
+  (1) the LOSS:     sum_p [ l_R L_R + l_U1 L_U1 + l_U2 L_U2 ] / |P|            benchmark.py:1438
+  (2) the ENCODER:  last AlexNet linear 9216->512 is a LoRADualLayer,
+                    W(l) = W + (alpha/r) [ l_R A_r B_r + l_Um A_u B_u ]     networks.py:326
+                    modality m sees (l_R, l_Um) only; conv trunk is lambda-blind.
+  (3) the READ-OUT: probe-time only, `dim` gives round(l_k * 256) coordinates to each head block
+                    [R^ = norm((r1(h1)+r2(h2))/2) | u1(h1) | u2(h2)]          benchmark.py:2185,2454
+Heads (r1, r2, u1, u2) are plain MLPs, lambda-blind. alpha = 8, r = 4 -> scale 2.0 at training;
+V1's probe (probe_lambda_cond._load_enc) rebuilds the encoder WITHOUT alpha -> scale 1.0. Here the
+scale is restored from config.json and checked against reference embeddings saved at training.
+"""
+import json
+import math
+import os
+import sys
+
+import torch
+import torch.nn.functional as F
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+V1_ROOT = os.path.abspath(os.environ.get("STEER_V1_ROOT", ROOT))
+sys.path.insert(0, V1_ROOT)
+sys.path.insert(0, os.path.join(ROOT, "steer_v2"))
+from pareto_ssl.networks import AlexNetEncoder, LoRAAlexNetEncoder, ProjectionHead   # noqa: E402
+from pareto_ssl.factorcl import CLUBInfoNCECritic                                    # noqa: E402
+
+DATA = os.path.join(ROOT, "icml_outputs/exp07_final_benchmark_ssl/dataset/trifeature_v2_A_C")
+LATENT, PROJ, LAM_CLUB = 512, 256, 0.5
+LORA_RANK, LORA_ALPHA, LORA_LR_MULT, ANNEAL_Q, SIMPLEX_SIDE = 4, 8.0, 10.0, 1.0, 5
+
+PREFS = {"R": (1.0, 0.0, 0.0), "U1": (0.0, 1.0, 0.0), "U2": (0.0, 0.0, 1.0),
+         "C": (1 / 3, 1 / 3, 1 / 3),
+         "RU1": (0.5, 0.5, 0.0), "RU2": (0.5, 0.0, 0.5), "U1U2": (0.0, 0.5, 0.5)}
+PRIORITY = ["R", "U1", "U2", "C"]                     # vertices + centroid first
+TS = (0.0, 0.25, 0.5, 0.75, 1.0)
+PATHS = {"R-U1": [(1 - t, t, 0.0) for t in TS], "R-U2": [(1 - t, 0.0, t) for t in TS],
+         "U1-U2": [(0.0, 1 - t, t) for t in TS]}
+
+
+def lam_key(lam):
+    return "(" + ",".join(f"{x:.3f}" for x in lam) + ")"
+
+
+def eval_lams():
+    """The 7 named preferences + equally spaced path points, deduplicated, as {key: lam}."""
+    out = {lam_key(v): v for v in PREFS.values()}
+    for pts in PATHS.values():
+        for p in pts:
+            out.setdefault(lam_key(p), p)
+    return out
+
+
+def build(arm, device):
+    """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`)."""
+    lora = arm in ("cond", "fixed")
+    mk = (lambda: LoRAAlexNetEncoder(LATENT, branches=2, rank=LORA_RANK, alpha=LORA_ALPHA)) if lora \
+        else (lambda: AlexNetEncoder(LATENT))
+    m = {"enc_m1": mk(), "enc_m2": mk()}
+    for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2"):
+        m[k] = ProjectionHead(LATENT, PROJ)
+    m["club_1"] = CLUBInfoNCECritic(PROJ, PROJ, 512, 1, "relu")
+    m["club_2"] = CLUBInfoNCECritic(PROJ, PROJ, 512, 1, "relu")
+    return {k: v.to(device) for k, v in m.items()}
+
+
+def is_lora(enc):
+    return isinstance(enc, LoRAAlexNetEncoder)
+
+
+def trunk(enc, x):
+    """lambda-independent part: conv features (LoRA enc) or the full output (plain enc)."""
+    return enc.feat(x) if is_lora(enc) else enc(x)
+
+
+def head(enc, f, w_r, w_u):
+    """Encoder output h (512-d, L2-normalised) from trunk features at mix (w_r, w_u)."""
+    return enc.head_mix_from_feat(f, w_r, w_u) if is_lora(enc) else f
+
+
+def mix(lam):
+    """Per-modality LoRA coefficients: m1 sees (l_R, l_U1), m2 sees (l_R, l_U2) -- V1 routing."""
+    return (lam[0], lam[1]), (lam[0], lam[2])
+
+
+def load(ck, which, device):
+    """Restore a checkpoint dir; `which` = best | final. Scale comes from config.json, not defaults."""
+    cfg = json.load(open(os.path.join(ck, "config.json")))
+    m = build(cfg["arm"], device)
+    pre = "best_" if which == "best" else ""
+    for k in list(m):
+        p = os.path.join(ck, f"{pre}{k}.pth")
+        m[k].load_state_dict(torch.load(p, map_location=device, weights_only=True))
+        m[k].eval()
+    for e in (m["enc_m1"], m["enc_m2"]):
+        if is_lora(e):
+            e.classifier.scale = cfg["lora_alpha"] / cfg["lora_rank"]
+    return m, cfg
+
+
+@torch.no_grad()
+def reference_embeddings(m, x1, x2):
+    """h at every named preference on fixed images: written at training, re-checked at probing."""
+    out = {}
+    f1, f2 = trunk(m["enc_m1"], x1), trunk(m["enc_m2"], x2)
+    for name, lam in PREFS.items():
+        (a, b), (c, d) = mix(lam)
+        out[name] = (head(m["enc_m1"], f1, a, b).cpu(), head(m["enc_m2"], f2, c, d).cpu())
+    return out
+
+
+def dim_split(weights, D):
+    """Largest-remainder allocation (= benchmark._dim_split)."""
+    raw = [w * D for w in weights]
+    base = [int(x) for x in raw]
+    for i in sorted(range(len(raw)), key=lambda i: raw[i] - base[i], reverse=True)[:D - sum(base)]:
+        base[i] += 1
+    return base
+
+
+def readout(R, U1, U2, lam, mode):
+    """V1 decomp_R read-outs on head blocks. dim: first round(l_k*256) coords of each block (V1 default);
+    none: full [R^;U1;U2] 768-d, lambda-independent."""
+    if mode == "none":
+        return F.normalize(torch.cat([R, U1, U2], -1), dim=-1)
+    n = dim_split(lam, R.shape[-1])
+    return F.normalize(torch.cat([b[:, :k] for b, k in zip((R, U1, U2), n) if k > 0], -1), dim=-1)

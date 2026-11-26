@@ -1,0 +1,205 @@
+"""Exp08 training: the reported STEER objective on the frozen Exp07 benchmark, three arms.
+
+    cond   8B  reported STEER (V1 simclr_simplex_enc_decomp_R, ablation full): LoRA encoder
+               (rank 4, alpha 8, LoRA lr x10), all 15 side-5 grid preferences every step,
+               power annealing from the centroid (Q = 1), loss = mean_p sum_k l_k L_k
+    fixed  8A  same architecture and loss, ONE preference held constant for every batch, no
+               annealing (--lam R|U1|U2|C|RU1|RU2|U1U2)
+    off        preference off (V1 ablation `neither` = Exp07 steer_fixed): plain encoders,
+               uniform loss (L_R + L_U1 + L_U2) / 3; retrained here for the same checkpoint rule
+Everything else is Exp07 / V1: TrifeatureTrainDataset (datasets._AUG on both modalities), batch 128,
+drop_last, AdamW(3e-4, wd 1e-4), cosine per epoch over 100 epochs, Adam critic step on the detached
+heads before every encoder step, lam_club 0.5, temperature 0.1 (losses.py defaults).
+
+Checkpoint rule (identical for every arm): `best_*` = epoch with the lowest validation objective,
+`*` = final epoch. Validation objective = the arm's own training objective on 200 validation records
+with a fixed augmentation draw: cond -> mean over the 15 target grid preferences (no annealing);
+fixed -> its preference; off -> uniform. Test data is never read here.
+
+    python steer_v2/exp08_steer_preference/train.py --arm fixed --lam U1 --seed 42
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+import torch.optim as optim
+from torch.utils.data import DataLoader, Subset
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import (DATA, PREFS, LAM_CLUB, LORA_RANK, LORA_ALPHA, LORA_LR_MULT, ANNEAL_Q, SIMPLEX_SIDE,  # noqa: E402
+                    build, trunk, head, mix, reference_embeddings, lam_key)
+from pareto_ssl.losses import nt_xent, infonce_cross                       # noqa: E402
+from pareto_ssl.datasets import TrifeatureTrainDataset, N_TRAIN, _EVAL     # noqa: E402
+from pareto_ssl.benchmark import set_seed, simplex_grid, anneal_simplex    # noqa: E402
+from lib.paths import run_dir                                              # noqa: E402
+
+LORA_KEYS = ("A_r", "B_r", "A_u", "B_u")
+GRID = simplex_grid(SIMPLEX_SIDE)
+
+
+class EvalViews(TrifeatureTrainDataset):
+    def __init__(self, data, lo, hi):
+        super().__init__(data, n_train=hi)
+        self.records = self.records[lo:hi]
+
+
+def objective(m, views, prefs, uniform, device, comps=False):
+    """Mean over prefs of the per-preference STEER loss (benchmark.py:1386-1441, verbatim maths)."""
+    x = [views[0][0], views[0][1], views[1][0], views[1][1]]
+    f1a, f1b, f2a, f2b = [trunk(m[e], v.to(device)) for e, v in zip(("enc_m1",) * 2 + ("enc_m2",) * 2, x)]
+    tot, parts = 0.0, {}
+    for lam in prefs:
+        (a, b), (c, d) = mix(lam)
+        h1a, h1b = head(m["enc_m1"], f1a, a, b), head(m["enc_m1"], f1b, a, b)
+        h2a, h2b = head(m["enc_m2"], f2a, c, d), head(m["enc_m2"], f2b, c, d)
+        zr1, zu1, zu1b = m["proj_r1"](h1a), m["proj_u1"](h1a), m["proj_u1"](h1b)
+        zr2, zu2, zu2b = m["proj_r2"](h2a), m["proj_u2"](h2a), m["proj_u2"](h2b)
+        L_R = infonce_cross(zr1, zr2)
+        L_U1 = nt_xent(zu1, zu1b) + LAM_CLUB * torch.clamp(m["club_1"](zu1, zr1.detach()), min=0.0)
+        L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(m["club_2"](zu2, zr2.detach()), min=0.0)
+        pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
+        tot = tot + pl
+        if comps:
+            parts[lam_key(lam)] = float(pl)
+            for k, v in (("L_R", L_R), ("L_U1", L_U1), ("L_U2", L_U2)):
+                parts[k] = parts.get(k, 0.0) + float(v) / len(prefs)
+    return tot / len(prefs), parts
+
+
+def critic_step(m, opt, views, prefs, device):
+    with torch.no_grad():
+        f1a, f2a = trunk(m["enc_m1"], views[0][0].to(device)), trunk(m["enc_m2"], views[1][0].to(device))
+        u1, r1, u2, r2 = [], [], [], []
+        for lam in prefs:
+            (a, b), (c, d) = mix(lam)
+            h1, h2 = head(m["enc_m1"], f1a, a, b), head(m["enc_m2"], f2a, c, d)
+            u1.append(m["proj_u1"](h1)); r1.append(m["proj_r1"](h1))
+            u2.append(m["proj_u2"](h2)); r2.append(m["proj_r2"](h2))
+    opt.zero_grad()
+    cl = m["club_1"].learning_loss(torch.cat(u1), torch.cat(r1)) + m["club_2"].learning_loss(torch.cat(u2), torch.cat(r2))
+    cl.backward(); opt.step()
+    return float(cl.item())
+
+
+@torch.no_grad()
+def eval_objective(m, ds, prefs, uniform, report, device):
+    """Validation objective over `prefs`, plus the per-preference loss at every `report` preference."""
+    for v in m.values():
+        v.eval()
+    torch.manual_seed(0)
+    tot, per, n = 0.0, {}, 0
+    for views in DataLoader(ds, batch_size=100, shuffle=False, num_workers=4):
+        t, _ = objective(m, views, prefs, uniform, device)
+        _, p = objective(m, views, report, uniform, device, comps=True)
+        tot += float(t); n += 1
+        for k, v in p.items():
+            per[k] = per.get(k, 0.0) + v
+    for v in m.values():
+        v.train()
+    return {"total": tot / n, **{k: v / n for k, v in per.items()}}
+
+
+def dw_ratio(enc):
+    if not hasattr(enc.classifier, "A_r"):
+        return None
+    l = enc.classifier
+    w = float(l.linear.weight.norm())
+    return {"r": float((l.scale * l.A_r @ l.B_r).norm()) / w, "u": float((l.scale * l.A_u @ l.B_u).norm()) / w}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
+    ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--data", default=DATA)
+    ap.add_argument("--epochs", type=int, default=100)
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--batch-size", type=int, default=128)
+    ap.add_argument("--device", default="cuda")
+    a = ap.parse_args()
+    assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
+    set_seed(a.seed)
+    name = f"exp08_{a.arm}{'_' + a.lam if a.lam else ''}_s{a.seed}"
+    ck = run_dir("checkpoints", name)
+    m = build(a.arm, a.device)
+    uniform = a.arm == "off"
+    if a.arm == "fixed":
+        train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731
+        val_prefs = [PREFS[a.lam]]
+    elif a.arm == "off":
+        train_prefs = lambda tau: [PREFS["C"]]                                    # noqa: E731
+        val_prefs = [PREFS["C"]]
+    else:
+        train_prefs = lambda tau: anneal_simplex(GRID, tau, ANNEAL_Q, mode="power")   # noqa: E731
+        val_prefs = GRID
+    report = list(PREFS.values()) if a.arm == "cond" else val_prefs
+    enc_head = ["enc_m1", "enc_m2", "proj_r1", "proj_r2", "proj_u1", "proj_u2"]
+    named = [(n, p) for k in enc_head for n, p in m[k].named_parameters()]
+    groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr}]
+    lora_p = [p for n, p in named if any(s in n for s in LORA_KEYS)]
+    if lora_p:
+        groups.append({"params": lora_p, "lr": a.lr * LORA_LR_MULT})
+    opt = optim.AdamW(groups, weight_decay=1e-4)
+    opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
+    sch, sch_c = (optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
+    loader = DataLoader(TrifeatureTrainDataset(a.data), batch_size=a.batch_size, shuffle=True,
+                        num_workers=4, pin_memory=True, drop_last=True)
+    val_ds = EvalViews(a.data, N_TRAIN, N_TRAIN + 200)
+    trn_ds = Subset(EvalViews(a.data, 0, N_TRAIN), list(range(0, N_TRAIN, 12)))
+    total_steps = a.epochs * len(loader)
+    log, best, t0, step = [], (float("inf"), 0), time.time(), 0
+    for ep in range(1, a.epochs + 1):
+        run, crit, nb = 0.0, 0.0, 0
+        for views in loader:
+            tau = min(1.0, step / max(1, total_steps - 1)); step += 1
+            prefs = train_prefs(tau)
+            crit += critic_step(m, opt_c, views, prefs, a.device)
+            opt.zero_grad()
+            loss, _ = objective(m, views, prefs, uniform, a.device)
+            loss.backward(); opt.step()
+            run += float(loss); nb += 1
+        sch.step(); sch_c.step()
+        rs, cs = torch.get_rng_state(), torch.cuda.get_rng_state_all()
+        row = {"epoch": ep, "train_running": run / nb, "critic": crit / nb,
+               "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device),
+               "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device),
+               "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
+        torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
+        log.append(row)
+        if row["val"]["total"] < best[0]:
+            best = (row["val"]["total"], ep)
+            for k, v in m.items():
+                torch.save(v.state_dict(), ck / f"best_{k}.pth")
+        if ep % 10 == 0 or ep == 1:
+            print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
+                  f"train-eval {row['train_eval']['total']:.4f} best@{best[1]}  {time.time()-t0:.0f}s", flush=True)
+        json.dump(log, open(ck / "train_log.json", "w"))
+    for k, v in m.items():
+        torch.save(v.state_dict(), ck / f"{k}.pth")
+    # reference embeddings for the restoration check (16 validation images, eval transform)
+    recs = json.load(open(os.path.join(a.data, "metadata.json")))[N_TRAIN:N_TRAIN + 16]
+    x1 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M1_path"])).convert("RGB")) for r in recs]).to(a.device)
+    x2 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M2_path"])).convert("RGB")) for r in recs]).to(a.device)
+    for v in m.values():
+        v.eval()
+    torch.save(reference_embeddings(m, x1, x2), ck / "ref_final.pt")
+    for k in m:
+        m[k].load_state_dict(torch.load(ck / f"best_{k}.pth", map_location=a.device, weights_only=True))
+    torch.save(reference_embeddings(m, x1, x2), ck / "ref_best.pt")
+    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, lora_rank=LORA_RANK,
+                   lora_alpha=LORA_ALPHA, lora_lr_mult=LORA_LR_MULT, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
+                   anneal="power" if a.arm == "cond" else None, uniform_loss=uniform,
+                   best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,
+                   ref_images="metadata.json records N_TRAIN..N_TRAIN+16 (validation)",
+                   command=" ".join(sys.argv)), open(ck / "config.json", "w"), indent=2)
+    print(f"-> {ck}  best epoch {best[1]}")
+
+
+if __name__ == "__main__":
+    main()
