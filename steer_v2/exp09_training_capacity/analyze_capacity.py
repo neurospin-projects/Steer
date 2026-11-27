@@ -1,5 +1,6 @@
 """Exp09 analysis: does training-time capacity reduction give the conditional STEER encoder intrinsic steering?
 
+Every table is reported on both test sets: the held-out 3000 and the small 200-record test split.
 Reads exp09_training_capacity/<date>_probes (probe.py --exp exp09; Exp09 checkpoints at every size plus the
 Exp08 checkpoints re-probed as the 512/256 reference) and the checkpoints' config.json / train_log.json.
 Primary representations, identical dimension at every lambda (no adaptive read-out):
@@ -33,6 +34,8 @@ VERT, NAMES = ["R", "U1", "U2"], ["R", "U1", "U2", "C"]
 METRICS = [("R", 1), ("R", 25), ("R", 0), ("U1", 25), ("U1", 0), ("U2", 25), ("U2", 0)]
 ENC = {"R": ("m1", "R"), "U1": ("m1", "U1"), "U2": ("m2", "U2")}
 FLAB = {"R": "R←M1", "U1": "U1←M1", "U2": "U2←M2"}
+SPLITS = [("heldout", "Held-out test set (3000 records, every (R,U1,U2) combination twice)"),
+          ("test", "Small test set (200 records, records[2600:2800], the V1/CoMM test split)")]
 
 
 def kl(k):
@@ -45,6 +48,7 @@ class Data:
         for f in sorted(glob.glob(os.path.join(pdir, "*", "probes.json"))):
             rows += json.load(open(f))
         d = pd.DataFrame(rows)
+        self.split = "heldout"
         d["readout"] = d["readout"].fillna("enc")
         d["draw"] = d["draw"].fillna(-1).astype(int)
         d["size"] = d["latent_dim"].astype(int).astype(str) + "x" + d["proj_dim"].astype(int).astype(str)
@@ -57,7 +61,7 @@ class Data:
             g = json.load(open(f)); self.diag[f"{g['tag']}_{g['which']}"] = g
 
     def M(self, size, arm, level, name, factor, k, d=None):
-        """matrix [seed, draw] of held-out accuracy (%) for one condition."""
+        """matrix [seed, draw] of accuracy (%) on self.split for one condition."""
         d = self.d if d is None else d
         q = d[(d["size"] == size) & (d.arm == arm) & (d.readout == level)]
         if arm == "fixed":
@@ -68,7 +72,7 @@ class Data:
         q = q[(q.rep == rep) & (q.factor == f) & (q.k == k)]
         if len(q) == 0:
             return None
-        return q.pivot_table(index="seed", columns="draw", values="heldout", aggfunc="mean") * 100
+        return q.pivot_table(index="seed", columns="draw", values=self.split, aggfunc="mean") * 100
 
 
 def main():
@@ -83,7 +87,7 @@ def main():
     rng = np.random.default_rng(0)
     L, J = [], {}
     L += ["# Exp09 — training-time capacity and intrinsic STEER conditioning", "",
-          "Held-out 3000, best-validation checkpoints. Cells: mean (s = training-seed sd, d = label-draw sd). "
+          "Best-validation checkpoints; every table is given twice, on the held-out 3000 and on the small test 200 (same fitted probes). Cells: mean (s = training-seed sd, d = label-draw sd). "
           "Same labelled subsets for every model at a given (k, draw). `enc` = encoder output h (latent-d); "
           "`none` = fused heads [R^;u1;u2] (3 x d_head). Both have the same dimension at every λ; no adaptive read-out. "
           "512x256 = Exp08 checkpoints re-probed with the same protocol.", ""]
@@ -101,108 +105,6 @@ def main():
     L += ["", "## Restoration (max abs diff of reference embeddings; must be < 1e-4)", ""]
     worst = max((g.get("restore_max_abs_diff", 0) for g in D.diag.values()), default=None)
     L += [f"worst over {len(D.diag)} probe runs: {worst:.1e}" if worst is not None else "–", ""]
-
-    # absolute values
-    for level in ("enc", "none"):
-        L += [f"## Absolute accuracy — {'encoder output h' if level == 'enc' else 'fused heads (3 x d_head)'}", "",
-              "| size | model | λ | " + " | ".join(f"{FLAB[f] if level == 'enc' else f + '←z'} {kl(k)}" for f, k in METRICS) + " |",
-              "|---|---|---|" + "---|" * len(METRICS)]
-        for size in D.sizes:
-            conds = [("fixed", n) for n in NAMES] + [("cond", n) for n in NAMES] + \
-                    ([("cond", "adapter_off")] if level == "enc" else []) + [("off", "–")]
-            for arm, n in conds:
-                cells = [fmt_abs(stats(D.M(size, arm, level, n, f, k))) for f, k in METRICS]
-                if all(c == "–" for c in cells):
-                    continue
-                L.append(f"| {size} | {arm} | {n} | " + " | ".join(cells) + " |")
-        L.append("")
-
-    # preference response: vertex - centroid, paired
-    L += ["## Preference response: vertex − centroid (same model family, same seed and draws)", "",
-          "Δ [95% CI] seeds>0. **Bold** = targeted factor. `cond` = one conditional model evaluated at λ; `fixed` = separate models.", ""]
-    resp = {}
-    for level in ("enc", "none"):
-        for k in (1, 25, 0):
-            L += [f"**{'encoder h' if level == 'enc' else 'fused heads'}, {kl(k)}**", "",
-                  "| size | family | vertex | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|"]
-            for size in D.sizes:
-                for arm in ("cond", "fixed"):
-                    for v in VERT:
-                        cells = []
-                        for f in VERT:
-                            e = paired(D.M(size, arm, level, v, f, k), D.M(size, arm, level, "C", f, k), rng)
-                            resp[(level, k, size, arm, v, f)] = e
-                            c = fmt_eff(e)
-                            cells.append(f"**{c}**" if f == v and e is not None else c)
-                        if any(c != "–" for c in cells):
-                            L.append(f"| {size} | {arm} | {v} | " + " | ".join(cells) + " |")
-            L.append("")
-
-    # compact cross-size comparison of the targeted response of the conditional model
-    L += ["## Targeted response of the conditional model by capacity (the Exp09 question)", "",
-          "Δ_v = acc(λ = vertex v) − acc(λ = centroid) on factor v, conditional model. Compare rows to 512x256 (Exp08).", "",
-          "| representation | budget | size | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|"]
-    for level in ("enc", "none"):
-        for k in (1, 25, 0):
-            for size in D.sizes:
-                cells = [fmt_eff(resp.get((level, k, size, "cond", v, v))) for v in VERT]
-                if any(c != "–" for c in cells):
-                    L.append(f"| {level} | {kl(k)} | {size} | " + " | ".join(cells) + " |")
-    L.append("")
-    J["targeted_cond"] = {f"{lv}|{kl(k)}|{s}|{v}": resp.get((lv, k, s, "cond", v, v)) for lv in ("enc", "none") for k in (1, 25, 0) for s in D.sizes for v in VERT}
-
-    # cond vs off at the same size
-    L += ["## Conditioning vs preference-independent model at the same capacity: cond(λ) − off", "",
-          "| representation | size | λ | factor | k=1 | k=25 | all |", "|---|---|---|---|---|---|---|"]
-    for level in ("enc", "none"):
-        for size in D.sizes:
-            for n in NAMES:
-                for f in (VERT if n == "C" else [n]):
-                    cells = [fmt_eff(paired(D.M(size, "cond", level, n, f, k), D.M(size, "off", level, "–", f, k), rng)) for k in (1, 25, 0)]
-                    if any(c != "–" for c in cells):
-                        L.append(f"| {level} | {size} | {n} | {f}{' (targeted)' if n == f else ''} | " + " | ".join(cells) + " |")
-    L.append("")
-
-    # capacity vs quality: size − 512 for the preference-independent model and the cond centroid
-    ref = D.sizes[0]
-    L += [f"## Does reducing capacity damage representation quality? (size − {ref}, unpaired models, same draws)", "",
-          "| representation | model | size | " + " | ".join(f"{f} {kl(k)}" for f, k in METRICS) + " |", "|---|---|---|" + "---|" * len(METRICS)]
-    for level in ("enc", "none"):
-        for arm, n in (("off", "–"), ("cond", "C"), ("fixed", "C")):
-            for size in D.sizes[1:]:
-                cells = []
-                for f, k in METRICS:
-                    A, B0 = D.M(size, arm, level, n, f, k), D.M(ref, arm, level, n, f, k)
-                    cells.append("–" if A is None or B0 is None else f"{A.values.mean() - B0.values.mean():+.1f}")
-                L.append(f"| {level} | {arm} {n if n != '–' else ''} | {size} | " + " | ".join(cells) + " |")
-    L.append("")
-
-    # U1 benefits from R? fixed C vs fixed U1 on U1
-    L += ["## Does the U1 objective still benefit from R? fixed C − fixed U1 on U1 (encoder h)", "",
-          "| size | k=25 | all |", "|---|---|---|"]
-    for size in D.sizes:
-        L.append(f"| {size} | " + " | ".join(fmt_eff(paired(D.M(size, "fixed", "enc", "C", "U1", k), D.M(size, "fixed", "enc", "U1", "U1", k), rng)) for k in (25, 0)) + " |")
-    L.append("")
-
-    # diagnostics: dim read-out and 4-head concat, vertex - centroid targeted
-    L += ["## Diagnostics (not primary): adaptive `dim` read-out and 4-head concat, targeted vertex − centroid", "",
-          "| size | model | read-out | budget | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|---|"]
-    for size in D.sizes:
-        for arm, ro in (("cond", "dim"), ("off", "dim"), ("cond", "cat4")):
-            for k in (1, 25, 0):
-                cells = [fmt_eff(paired(D.M(size, arm, ro, v, v, k), D.M(size, arm, ro, "C", v, k), rng)) for v in VERT]
-                if any(c != "–" for c in cells):
-                    L.append(f"| {size} | {arm} | {ro} | {kl(k)} | " + " | ".join(cells) + " |")
-    L.append("")
-
-    # final checkpoints
-    L += ["## Final-epoch checkpoints (conditional model, encoder h, targeted vertex − centroid)", "", "| size | budget | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|"]
-    for size in D.sizes:
-        for k in (1, 25, 0):
-            cells = [fmt_eff(paired(D.M(size, "cond", "enc", v, v, k, D.final), D.M(size, "cond", "enc", "C", v, k, D.final), rng)) for v in VERT]
-            if any(c != "–" for c in cells):
-                L.append(f"| {size} | {kl(k)} | " + " | ".join(cells) + " |")
-    L.append("")
 
     # training diagnostics + curves
     if a.ckpts:
@@ -225,29 +127,135 @@ def main():
         fig.tight_layout(); fig.savefig(out / "training_curves.png", dpi=130); plt.close(fig)
         L.append("")
 
-    # preference-response figure
-    fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharey=False)
-    for r, level in enumerate(("enc", "none")):
-        for c, f in enumerate(VERT):
-            ax = axes[r, c]
-            for j, size in enumerate(D.sizes):
-                for arm, mk in (("cond", "o-"), ("fixed", "s--")):
-                    ys, es = [], []
-                    for n in NAMES:
-                        M = D.M(size, arm, level, n, f, 0)
-                        ys.append(np.nan if M is None else M.values.mean()); es.append(0 if M is None or len(M) < 2 else M.mean(1).std(ddof=1))
-                    if not all(np.isnan(ys)):
-                        ax.errorbar(np.arange(4) + 0.06 * j, ys, yerr=es, fmt=mk, ms=4, lw=1, capsize=2, color=f"C{j}",
-                                    alpha=1 if arm == "cond" else 0.5, label=f"{size} {arm}")
-                M = D.M(size, "off", level, "–", f, 0)
-                if M is not None:
-                    ax.axhline(M.values.mean(), color=f"C{j}", ls=":", lw=0.8)
-            ax.set_xticks(range(4)); ax.set_xticklabels(["λ=R", "λ=U1", "λ=U2", "λ=C"])
-            ax.set_title(f"{FLAB[f] if level == 'enc' else f + ' ← fused z'} (full supervision)")
-            if r == 0 and c == 0:
-                ax.legend(fontsize=6)
-    fig.suptitle("Accuracy vs preference (solid = one conditional model, dashed = fixed-λ models, dotted = preference off); ±seed sd")
-    fig.tight_layout(); fig.savefig(out / "preference_response.png", dpi=130); plt.close(fig)
+    # every table and the preference figure, once per evaluation split
+    for split, title in SPLITS:
+        D.split = split
+        L += [f"# {title}", ""]
+        # absolute values
+        for level in ("enc", "none"):
+            L += [f"## Absolute accuracy — {'encoder output h' if level == 'enc' else 'fused heads (3 x d_head)'}", "",
+                  "| size | model | λ | " + " | ".join(f"{FLAB[f] if level == 'enc' else f + '←z'} {kl(k)}" for f, k in METRICS) + " |",
+                  "|---|---|---|" + "---|" * len(METRICS)]
+            for size in D.sizes:
+                conds = [("fixed", n) for n in NAMES] + [("cond", n) for n in NAMES] + \
+                        ([("cond", "adapter_off")] if level == "enc" else []) + [("off", "–")]
+                for arm, n in conds:
+                    cells = [fmt_abs(stats(D.M(size, arm, level, n, f, k))) for f, k in METRICS]
+                    if all(c == "–" for c in cells):
+                        continue
+                    L.append(f"| {size} | {arm} | {n} | " + " | ".join(cells) + " |")
+            L.append("")
+
+        # preference response: vertex - centroid, paired
+        L += ["## Preference response: vertex − centroid (same model family, same seed and draws)", "",
+              "Δ [95% CI] seeds>0. **Bold** = targeted factor. `cond` = one conditional model evaluated at λ; `fixed` = separate models.", ""]
+        resp = {}
+        for level in ("enc", "none"):
+            for k in (1, 25, 0):
+                L += [f"**{'encoder h' if level == 'enc' else 'fused heads'}, {kl(k)}**", "",
+                      "| size | family | vertex | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|"]
+                for size in D.sizes:
+                    for arm in ("cond", "fixed"):
+                        for v in VERT:
+                            cells = []
+                            for f in VERT:
+                                e = paired(D.M(size, arm, level, v, f, k), D.M(size, arm, level, "C", f, k), rng)
+                                resp[(level, k, size, arm, v, f)] = e
+                                c = fmt_eff(e)
+                                cells.append(f"**{c}**" if f == v and e is not None else c)
+                            if any(c != "–" for c in cells):
+                                L.append(f"| {size} | {arm} | {v} | " + " | ".join(cells) + " |")
+                L.append("")
+
+        # compact cross-size comparison of the targeted response of the conditional model
+        L += ["## Targeted response of the conditional model by capacity (the Exp09 question)", "",
+              "Δ_v = acc(λ = vertex v) − acc(λ = centroid) on factor v, conditional model. Compare rows to 512x256 (Exp08).", "",
+              "| representation | budget | size | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|"]
+        for level in ("enc", "none"):
+            for k in (1, 25, 0):
+                for size in D.sizes:
+                    cells = [fmt_eff(resp.get((level, k, size, "cond", v, v))) for v in VERT]
+                    if any(c != "–" for c in cells):
+                        L.append(f"| {level} | {kl(k)} | {size} | " + " | ".join(cells) + " |")
+        L.append("")
+        J.setdefault(split, {})["targeted_cond"] = {f"{lv}|{kl(k)}|{s}|{v}": resp.get((lv, k, s, "cond", v, v)) for lv in ("enc", "none") for k in (1, 25, 0) for s in D.sizes for v in VERT}
+
+        # cond vs off at the same size
+        L += ["## Conditioning vs preference-independent model at the same capacity: cond(λ) − off", "",
+              "| representation | size | λ | factor | k=1 | k=25 | all |", "|---|---|---|---|---|---|---|"]
+        for level in ("enc", "none"):
+            for size in D.sizes:
+                for n in NAMES:
+                    for f in (VERT if n == "C" else [n]):
+                        cells = [fmt_eff(paired(D.M(size, "cond", level, n, f, k), D.M(size, "off", level, "–", f, k), rng)) for k in (1, 25, 0)]
+                        if any(c != "–" for c in cells):
+                            L.append(f"| {level} | {size} | {n} | {f}{' (targeted)' if n == f else ''} | " + " | ".join(cells) + " |")
+        L.append("")
+
+        # capacity vs quality: size − 512 for the preference-independent model and the cond centroid
+        ref = D.sizes[0]
+        L += [f"## Does reducing capacity damage representation quality? (size − {ref}, unpaired models, same draws)", "",
+              "| representation | model | size | " + " | ".join(f"{f} {kl(k)}" for f, k in METRICS) + " |", "|---|---|---|" + "---|" * len(METRICS)]
+        for level in ("enc", "none"):
+            for arm, n in (("off", "–"), ("cond", "C"), ("fixed", "C")):
+                for size in D.sizes[1:]:
+                    cells = []
+                    for f, k in METRICS:
+                        A, B0 = D.M(size, arm, level, n, f, k), D.M(ref, arm, level, n, f, k)
+                        cells.append("–" if A is None or B0 is None else f"{A.values.mean() - B0.values.mean():+.1f}")
+                    L.append(f"| {level} | {arm} {n if n != '–' else ''} | {size} | " + " | ".join(cells) + " |")
+        L.append("")
+
+        # U1 benefits from R? fixed C vs fixed U1 on U1
+        L += ["## Does the U1 objective still benefit from R? fixed C − fixed U1 on U1 (encoder h)", "",
+              "| size | k=25 | all |", "|---|---|---|"]
+        for size in D.sizes:
+            L.append(f"| {size} | " + " | ".join(fmt_eff(paired(D.M(size, "fixed", "enc", "C", "U1", k), D.M(size, "fixed", "enc", "U1", "U1", k), rng)) for k in (25, 0)) + " |")
+        L.append("")
+
+        # diagnostics: dim read-out and 4-head concat, vertex - centroid targeted
+        L += ["## Diagnostics (not primary): adaptive `dim` read-out and 4-head concat, targeted vertex − centroid", "",
+              "| size | model | read-out | budget | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|---|---|"]
+        for size in D.sizes:
+            for arm, ro in (("cond", "dim"), ("off", "dim"), ("cond", "cat4")):
+                for k in (1, 25, 0):
+                    cells = [fmt_eff(paired(D.M(size, arm, ro, v, v, k), D.M(size, arm, ro, "C", v, k), rng)) for v in VERT]
+                    if any(c != "–" for c in cells):
+                        L.append(f"| {size} | {arm} | {ro} | {kl(k)} | " + " | ".join(cells) + " |")
+        L.append("")
+
+        # final checkpoints
+        L += ["## Final-epoch checkpoints (conditional model, encoder h, targeted vertex − centroid)", "", "| size | budget | Δ R | Δ U1 | Δ U2 |", "|---|---|---|---|---|"]
+        for size in D.sizes:
+            for k in (1, 25, 0):
+                cells = [fmt_eff(paired(D.M(size, "cond", "enc", v, v, k, D.final), D.M(size, "cond", "enc", "C", v, k, D.final), rng)) for v in VERT]
+                if any(c != "–" for c in cells):
+                    L.append(f"| {size} | {kl(k)} | " + " | ".join(cells) + " |")
+        L.append("")
+
+        # preference-response figure
+        fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharey=False)
+        for r, level in enumerate(("enc", "none")):
+            for c, f in enumerate(VERT):
+                ax = axes[r, c]
+                for j, size in enumerate(D.sizes):
+                    for arm, mk in (("cond", "o-"), ("fixed", "s--")):
+                        ys, es = [], []
+                        for n in NAMES:
+                            M = D.M(size, arm, level, n, f, 0)
+                            ys.append(np.nan if M is None else M.values.mean()); es.append(0 if M is None or len(M) < 2 else M.mean(1).std(ddof=1))
+                        if not all(np.isnan(ys)):
+                            ax.errorbar(np.arange(4) + 0.06 * j, ys, yerr=es, fmt=mk, ms=4, lw=1, capsize=2, color=f"C{j}",
+                                        alpha=1 if arm == "cond" else 0.5, label=f"{size} {arm}")
+                    M = D.M(size, "off", level, "–", f, 0)
+                    if M is not None:
+                        ax.axhline(M.values.mean(), color=f"C{j}", ls=":", lw=0.8)
+                ax.set_xticks(range(4)); ax.set_xticklabels(["λ=R", "λ=U1", "λ=U2", "λ=C"])
+                ax.set_title(f"{FLAB[f] if level == 'enc' else f + ' ← fused z'} (full supervision)")
+                if r == 0 and c == 0:
+                    ax.legend(fontsize=6)
+        fig.suptitle(f"[{split}] Accuracy vs preference (solid = one conditional model, dashed = fixed-λ models, dotted = preference off); ±seed sd")
+        fig.tight_layout(); fig.savefig(out / f"preference_response_{split}.png", dpi=130); plt.close(fig)
 
     open(out / "tables.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
