@@ -56,16 +56,20 @@ def eval_lams():
     return out
 
 
-def build(arm, device, latent=LATENT, proj=PROJ):
+def build(arm, device, latent=LATENT, proj=PROJ, hidden=None):
     """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`).
     latent / proj = encoder output and head dimensions (Exp09 capacity; defaults = V1 512 / 256).
-    The CLUB critic hidden width stays 512 at every size, as in V1 (benchmark.py:1334)."""
+    The CLUB critic hidden width stays 512 at every size, as in V1 (benchmark.py:1334).
+    hidden = head hidden width (V1 ProjectionHead: = latent). Only when it differs is the head's `net` rebuilt as
+    Linear(latent, hidden) -> ReLU -> Linear(hidden, proj); same module names, so checkpoints keep their keys."""
     lora = arm in ("cond", "fixed")
     mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=LORA_ALPHA)) if lora \
         else (lambda: AlexNetEncoder(latent))
     m = {"enc_m1": mk(), "enc_m2": mk()}
     for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2"):
         m[k] = ProjectionHead(latent, proj)
+        if hidden is not None and hidden != latent:
+            m[k].net = torch.nn.Sequential(torch.nn.Linear(latent, hidden), torch.nn.ReLU(), torch.nn.Linear(hidden, proj))
     m["club_1"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
     m["club_2"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
     return {k: v.to(device) for k, v in m.items()}
@@ -93,7 +97,7 @@ def mix(lam):
 def load(ck, which, device):
     """Restore a checkpoint dir; `which` = best | final. Scale comes from config.json, not defaults."""
     cfg = json.load(open(os.path.join(ck, "config.json")))
-    m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ))
+    m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"))
     pre = "best_" if which == "best" else ""
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")

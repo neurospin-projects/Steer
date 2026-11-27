@@ -1,10 +1,14 @@
-"""Exp09 follow-up: prespecified capacity check of the preference-independent STEER model at 128/64.
+"""Exp09 follow-ups: prespecified capacity checks of the preference-independent STEER model.
 
-Question: does 128/64 keep substantially more factor information than 64/32 while being smaller than 512/256?
+Candidates (--candidate, size key <latent>x<proj>[h<head hidden>]): 128x64 (encoder 128, heads 128->128->64,
+checked 2026-11-27: failed (a) on fused-head U1) and 512x64h128 (encoder 512, heads 512->128->64, fused 192-d;
+same rule, fixed before its results). <cand> below = the candidate.
+
+Question: does <cand> keep substantially more factor information than 64/32 while being smaller than 512/256?
 Inputs: probe.py --exp exp09 rows of the `off` arm (best-validation checkpoints) at 512/256 (Exp08 checkpoints
-re-probed), 64/32 (Exp09 pilot) and 128/64 (this follow-up), from one or more probe directories.
+re-probed), 64/32 (Exp09 pilot) and <cand> (this follow-up), from one or more probe directories.
 Representations: encoder output h (latent-d per modality: R<-M1, U1<-M1, U2<-M2) and the fixed fused heads
-`none` = [R^; u1; u2] (3 x d_head; 192-d at 128/64). Same train / val / probe protocol and matched label draws
+`none` = [R^; u1; u2] (3 x d_head). Same train / val / probe protocol and matched label draws
 as Exp08-09. Every table is given on the held-out 3000 and on the small test 200.
 
 Differences between sizes compare DIFFERENT trained models, so they are unpaired over training seeds (the
@@ -12,13 +16,13 @@ seed numbers are not matched units) and matched only over label draws: delta = m
 mean over seeds of B, 95% CI from a bootstrap that resamples the seeds of each size independently and the
 shared draws jointly.
 
-DECISION RULE (fixed before the 128/64 results exist; applied to the held-out 3000 only; the small test 200
+DECISION RULE (fixed before the <cand> results exist; applied to the held-out 3000 only; the small test 200
 is reported as a confirmation and plays no part in the decision; R 1-shot is supplementary and not in the rule):
   primary cells = {encoder h, fused heads} x {R, U1, U2} x {k=25, full}   (12 cells)
-  (a) PRESERVES vs 512/256 : every primary cell has mean(128/64) - mean(512/256) >= -2.0 points
-  (b) BETTER than 64/32    : on every primary cell where 64/32 is > 2.0 points below 512/256, 128/64 recovers at
-                             least half of that gap, and on U1 full (encoder h) the 128/64 - 64/32 CI excludes 0
-  ACCEPT 128/64 as the fixed architecture for Exp10 iff (a) and (b).
+  (a) PRESERVES vs 512/256 : every primary cell has mean(<cand>) - mean(512/256) >= -2.0 points
+  (b) BETTER than 64/32    : on every primary cell where 64/32 is > 2.0 points below 512/256, <cand> recovers at
+                             least half of that gap, and on U1 full (encoder h) the <cand> - 64/32 CI excludes 0
+  ACCEPT <cand> as the fixed architecture for Exp10 iff (a) and (b).
 Neither evaluation set is untouched (both were read in Exp08-09); the completed method needs a fresh
 evaluation set generated with new seeds, which this check does not use.
 
@@ -33,7 +37,8 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-SIZES = ["512x256", "128x64", "64x32"]
+SIZES = ["512x256", "64x32"]
+CAND = "128x64"
 ENC = {"R": ("m1", "R"), "U1": ("m1", "U1"), "U2": ("m2", "U2")}
 PRIMARY = [("R", 25), ("R", 0), ("U1", 25), ("U1", 0), ("U2", 25), ("U2", 0)]
 SUPP = [("R", 1)]
@@ -57,7 +62,10 @@ def load(dirs):
     d = d[(d.arm == "off") & (d.which == "best")].copy()
     d["readout"] = d["readout"].fillna("enc")
     d["draw"] = d["draw"].fillna(-1).astype(int)
-    d["size"] = d["latent_dim"].astype(int).astype(str) + "x" + d["proj_dim"].astype(int).astype(str)
+    hh = d["head_hidden"] if "head_hidden" in d else d["latent_dim"]
+    hh = hh.fillna(d["latent_dim"]).astype(int)
+    d["size"] = (d["latent_dim"].astype(int).astype(str) + "x" + d["proj_dim"].astype(int).astype(str)
+                 + np.where(hh != d["latent_dim"].astype(int), "h" + hh.astype(str), ""))
     return d
 
 
@@ -104,20 +112,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--candidate", default="128x64")
     a = ap.parse_args()
+    global CAND
+    CAND = a.candidate
+    sizes = ["512x256", CAND, "64x32"]
     d = load(a.probes)
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
-    present = [s for s in SIZES if (d["size"] == s).any()]
+    present = [s for s in sizes if (d["size"] == s).any()]
     seeds = {s: sorted(d[d["size"] == s].seed.unique().tolist()) for s in present}
-    L = ["# EXP09 follow-up — 128/64 capacity check of the preference-independent STEER model", "",
-         "Prespecified check (rule in analyze_off_sizes.py, fixed before the 128/64 results). Arm `off` (no preference "
+    L = [f"# EXP09 follow-up — {CAND} capacity check of the preference-independent STEER model", "",
+         f"Prespecified check (rule in analyze_off_sizes.py, fixed before the {CAND} results). Arm `off` (no preference "
          "anywhere), best-validation checkpoints. Cells: mean (s = training-seed sd, d = label-draw sd). Δ = mean(A) − "
          "mean(B), unpaired over training seeds, matched label draws, 95% bootstrap CI. Decision on the held-out 3000; "
          "the small test 200 is confirmation only. R k=1 is supplementary.", "",
          "Seeds per size: " + ", ".join(f"{s}: {seeds[s]}" for s in present), "",
-         "| size | encoder h dim | fused z dim |", "|---|---|---|"]
-    L += [f"| {s} | {s.split('x')[0]} | {3 * int(s.split('x')[1])} |" for s in present]
+         "| size | encoder h dim | head layers | fused z dim |", "|---|---|---|---|"]
+    for s in present:
+        lat, rest = s.split("x"); prj, hid = (rest.split("h") + [lat])[:2]
+        L.append(f"| {s} | {lat} | {lat} → {hid} → {prj} | {3 * int(prj)} |")
     L.append("")
     J = {}
     for split, title in SPLITS:
@@ -131,43 +145,43 @@ def main():
                 L.append(f"| {s} | " + " | ".join(absfmt(M(d, s, level, f, k, split)) for f, k in cols) + " |")
             L += ["", f"## Differences — {lname}", "",
                   "| comparison | " + " | ".join(f"{f} {kl(k)}" for f, k in cols) + " |", "|---|" + "---|" * len(cols)]
-            for A_, B_ in (("128x64", "512x256"), ("128x64", "64x32"), ("64x32", "512x256")):
+            for A_, B_ in ((CAND, "512x256"), (CAND, "64x32"), ("64x32", "512x256")):
                 cells = []
                 for f, k in cols:
                     e = delta(M(d, A_, level, f, k, split), M(d, B_, level, f, k, split), rng)
                     J.setdefault(split, {})[f"{level}|{f}|{kl(k)}|{A_}-{B_}"] = e
                     cells.append(efmt(e))
                 L.append(f"| {A_} − {B_} | " + " | ".join(cells) + " |")
-            L += ["", "Share of the 64/32 → 512/256 gap recovered by 128/64 (only where 64/32 is > 2 points below 512/256):", ""]
+            L += ["", f"Share of the 64/32 → 512/256 gap recovered by {CAND} (only where 64/32 is > 2 points below 512/256):", ""]
             rec = []
             for f, k in cols:
-                g = J[split].get(f"{level}|{f}|{kl(k)}|64x32-512x256"); r = J[split].get(f"{level}|{f}|{kl(k)}|128x64-64x32")
+                g = J[split].get(f"{level}|{f}|{kl(k)}|64x32-512x256"); r = J[split].get(f"{level}|{f}|{kl(k)}|{CAND}-64x32")
                 if g and r and g["mean"] < -TOL:
                     rec.append(f"{f} {kl(k)}: {r['mean'] / -g['mean'] * 100:.0f}%")
             L += ["- " + ("; ".join(rec) if rec else "no cell where 64/32 lost more than 2 points"), ""]
     # decision (held-out only)
     H = J.get("heldout", {})
-    if not all(H.get(f"{lv}|{f}|{kl(k)}|128x64-512x256") for lv in LEVELS for f, k in PRIMARY):
-        L += ["# Decision", "", "128/64 results incomplete — no decision."]
+    if not all(H.get(f"{lv}|{f}|{kl(k)}|{CAND}-512x256") for lv in LEVELS for f, k in PRIMARY):
+        L += ["# Decision", "", f"{CAND} results incomplete — no decision."]
     else:
-        fa = [f"{lv} {f} {kl(k)} ({H[f'{lv}|{f}|{kl(k)}|128x64-512x256']['mean']:+.1f})" for lv in LEVELS for f, k in PRIMARY
-              if H[f"{lv}|{f}|{kl(k)}|128x64-512x256"]["mean"] < -TOL]
+        fa = [f"{lv} {f} {kl(k)} ({H[f'{lv}|{f}|{kl(k)}|{CAND}-512x256']['mean']:+.1f})" for lv in LEVELS for f, k in PRIMARY
+              if H[f"{lv}|{f}|{kl(k)}|{CAND}-512x256"]["mean"] < -TOL]
         fb = []
         for lv in LEVELS:
             for f, k in PRIMARY:
-                g, r = H[f"{lv}|{f}|{kl(k)}|64x32-512x256"], H[f"{lv}|{f}|{kl(k)}|128x64-64x32"]
+                g, r = H[f"{lv}|{f}|{kl(k)}|64x32-512x256"], H[f"{lv}|{f}|{kl(k)}|{CAND}-64x32"]
                 if g["mean"] < -TOL and r["mean"] < 0.5 * -g["mean"]:
                     fb.append(f"{lv} {f} {kl(k)} (recovers {r['mean']:+.1f} of {-g['mean']:.1f})")
-        u = H["enc|U1|all|128x64-64x32"]
+        u = H[f"enc|U1|all|{CAND}-64x32"]
         if u["lo"] <= 0:
-            fb.append(f"enc U1 all: 128/64 − 64/32 = {efmt(u)}, CI includes 0")
+            fb.append(f"enc U1 all: {CAND} − 64/32 = {efmt(u)}, CI includes 0")
         ok = not fa and not fb
         L += ["# Decision (prespecified rule, held-out 3000)", "",
               f"- (a) preserves vs 512/256 (every primary cell ≥ −{TOL} points): " + ("PASS" if not fa else "FAIL — " + "; ".join(fa)),
               f"- (b) better than 64/32 (≥ half of every > {TOL}-point gap recovered; U1 full encoder CI > 0): " + ("PASS" if not fb else "FAIL — " + "; ".join(fb)),
-              f"- **{'ACCEPT' if ok else 'DO NOT ACCEPT'} 128/64 as the fixed architecture for Exp10** (by the rule; see the report for context)"]
+              f"- **{'ACCEPT' if ok else 'DO NOT ACCEPT'} {CAND} as the fixed architecture for Exp10** (by the rule; see the report for context)"]
         J["decision"] = dict(a_fail=fa, b_fail=fb, accept=ok)
-    open(out / "EXP09_followup_tables_128x64_capacity_check_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+    open(out / f"EXP09_followup_tables_{CAND}_capacity_check_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1)
     print("\n".join(L[-5:])); print("->", out)
 

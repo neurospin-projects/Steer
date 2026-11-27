@@ -128,14 +128,17 @@ def main():
     ap.add_argument("--exp", choices=["exp08", "exp09"], default="exp08")
     ap.add_argument("--latent", type=int, default=512, help="encoder output dimension (V1 512)")
     ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
+    ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     set_seed(a.seed)
-    assert a.exp == "exp09" or (a.latent, a.proj) == (512, 256), "non-default dimensions belong to --exp exp09"
-    size = f"_d{a.latent}x{a.proj}" if a.exp == "exp09" else ""
+    if a.head_hidden == a.latent:
+        a.head_hidden = None
+    assert a.exp == "exp09" or ((a.latent, a.proj) == (512, 256) and a.head_hidden is None), "non-default dimensions belong to --exp exp09"
+    size = f"_d{a.latent}x{a.proj}" + (f"h{a.head_hidden}" if a.head_hidden else "") if a.exp == "exp09" else ""
     name = f"{a.exp}{size}_{a.arm}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
-    m = build(a.arm, a.device, a.latent, a.proj)
+    m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden)
     uniform = a.arm == "off"
     if a.arm == "fixed":
         train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731

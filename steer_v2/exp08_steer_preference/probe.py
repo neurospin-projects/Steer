@@ -136,6 +136,7 @@ def main():
     (out / "feats").mkdir(parents=True, exist_ok=True)
     diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol,
             "latent_dim": cfg.get("latent_dim", 512), "proj_dim": cfg.get("proj_dim", 256),
+            "head_hidden": cfg.get("head_hidden") or cfg.get("latent_dim", 512),
             "n_params": {k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}}
 
     # 1. restoration: re-computed reference embeddings must equal the ones written at training
@@ -176,7 +177,7 @@ def main():
         lams = {"none": PREFS["C"]}       # plain encoder: lambda does not reach h
     reduced = a.which == "final"
     base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"), protocol=a.protocol,
-                 latent_dim=diag["latent_dim"], proj_dim=diag["proj_dim"])
+                 latent_dim=diag["latent_dim"], proj_dim=diag["proj_dim"], head_hidden=diag["head_hidden"])
     rows, H = [], {}
 
     # 2. encoder level
