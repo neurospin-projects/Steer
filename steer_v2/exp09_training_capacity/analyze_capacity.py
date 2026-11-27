@@ -86,7 +86,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     L, J = [], {}
-    L += ["# Exp09 — training-time capacity and intrinsic STEER conditioning", "",
+    L += ["# EXP09 tables — capacity vs preference response (held-out 3000 and small test 200)", "",
           "Best-validation checkpoints; every table is given twice, on the held-out 3000 and on the small test 200 (same fitted probes). Cells: mean (s = training-seed sd, d = label-draw sd). "
           "Same labelled subsets for every model at a given (k, draw). `enc` = encoder output h (latent-d); "
           "`none` = fused heads [R^;u1;u2] (3 x d_head). Both have the same dimension at every λ; no adaptive read-out. "
@@ -257,7 +257,7 @@ def main():
         fig.suptitle(f"[{split}] Accuracy vs preference (solid = one conditional model, dashed = fixed-λ models, dotted = preference off); ±seed sd")
         fig.tight_layout(); fig.savefig(out / f"preference_response_{split}.png", dpi=130); plt.close(fig)
 
-    open(out / "tables.md", "w").write("\n".join(L) + "\n")
+    open(out / "EXP09_tables_capacity_vs_preference_response_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[:12])); print("->", out)
 

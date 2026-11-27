@@ -12,7 +12,7 @@ read with `git show`); candidate = the current code with configurable dimensions
   5. fixed dimensions: h = latent, fused `none` = 3 x d_head, `cat4` = 4 x d_head at every lambda;
      fuse() equals the Exp08 inline fusion
   6. parameter counts per configuration
-Writes icml_outputs/exp09_training_capacity/<date>_equivalence/{equivalence.json,equivalence.md}; exits 1 on failure.
+Writes icml_outputs/exp09_training_capacity/<date>_equivalence/{equivalence.json,EXP09_equivalence_check_new_code_identical_to_exp08_at_512x256.md}; exits 1 on failure.
 
     python3 steer_v2/exp09_training_capacity/equivalence.py
 """
@@ -151,7 +151,7 @@ def main():
 
     out = out_dir("exp09", "equivalence")
     json.dump(R, open(out / "equivalence.json", "w"), indent=2)
-    L = ["# Exp09 implementation-equivalence checks", "", f"Reference: Exp08 code at commit {REF_COMMIT}. **{'PASSED' if ok else 'FAILED'}**", "",
+    L = ["# EXP09 equivalence check — new code identical to Exp08 at 512x256 (before any training)", "", f"Reference: Exp08 code at commit {REF_COMMIT}. **{'PASSED' if ok else 'FAILED'}**", "",
          "## 512/256 vs Exp08 (same seed, same weights, same batch)", "", "| arm | keys+shapes | init diff | loss diff | grad diff | critic diff |", "|---|---|---|---|---|---|"]
     for arm, e in eq.items():
         L.append(f"| {arm} | {e['same_keys_and_shapes']} | {e['init_max_abs_diff']} | {e['loss_max_abs_diff']} | {e['grad_max_abs_diff']} | {e['critic_max_abs_diff']} |")
@@ -168,7 +168,7 @@ def main():
     L += ["| pref | " + " | ".join(mods) + " |", "|---|" + "---|" * len(mods)]
     for p, d in r.items():
         L.append(f"| {p} | " + " | ".join("yes" if d[k] else "**no**" for k in mods) + " |")
-    open(out / "equivalence.md", "w").write("\n".join(L) + "\n")
+    open(out / "EXP09_equivalence_check_new_code_identical_to_exp08_at_512x256.md", "w").write("\n".join(L) + "\n")
     print("\n".join(L)); print("->", out)
     sys.exit(0 if ok else 1)
 
