@@ -56,16 +56,18 @@ def eval_lams():
     return out
 
 
-def build(arm, device):
-    """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`)."""
+def build(arm, device, latent=LATENT, proj=PROJ):
+    """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`).
+    latent / proj = encoder output and head dimensions (Exp09 capacity; defaults = V1 512 / 256).
+    The CLUB critic hidden width stays 512 at every size, as in V1 (benchmark.py:1334)."""
     lora = arm in ("cond", "fixed")
-    mk = (lambda: LoRAAlexNetEncoder(LATENT, branches=2, rank=LORA_RANK, alpha=LORA_ALPHA)) if lora \
-        else (lambda: AlexNetEncoder(LATENT))
+    mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=LORA_ALPHA)) if lora \
+        else (lambda: AlexNetEncoder(latent))
     m = {"enc_m1": mk(), "enc_m2": mk()}
     for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2"):
-        m[k] = ProjectionHead(LATENT, PROJ)
-    m["club_1"] = CLUBInfoNCECritic(PROJ, PROJ, 512, 1, "relu")
-    m["club_2"] = CLUBInfoNCECritic(PROJ, PROJ, 512, 1, "relu")
+        m[k] = ProjectionHead(latent, proj)
+    m["club_1"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
+    m["club_2"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
     return {k: v.to(device) for k, v in m.items()}
 
 
@@ -91,7 +93,7 @@ def mix(lam):
 def load(ck, which, device):
     """Restore a checkpoint dir; `which` = best | final. Scale comes from config.json, not defaults."""
     cfg = json.load(open(os.path.join(ck, "config.json")))
-    m = build(cfg["arm"], device)
+    m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ))
     pre = "best_" if which == "best" else ""
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")
@@ -121,6 +123,13 @@ def dim_split(weights, D):
     for i in sorted(range(len(raw)), key=lambda i: raw[i] - base[i], reverse=True)[:D - sum(base)]:
         base[i] += 1
     return base
+
+
+def fuse(m, h1, h2):
+    """V1 decomp_R head blocks (benchmark.py:2448-2453): R^ = norm((r1(h1) + r2(h2)) / 2), u1(h1), u2(h2);
+    also returns the raw four heads for the diagnostic four-head concat."""
+    r1, r2, u1, u2 = m["proj_r1"](h1), m["proj_r2"](h2), m["proj_u1"](h1), m["proj_u2"](h2)
+    return F.normalize((r1 + r2) / 2.0, dim=-1), u1, u2, (r1, r2, u1, u2)
 
 
 def readout(R, U1, U2, lam, mode):

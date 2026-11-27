@@ -29,6 +29,7 @@ PHASES = {
     "exp06": ICML / "exp06_m1_deformation",
     "exp07": ICML / "exp07_final_benchmark_ssl",
     "exp08": ICML / "exp08_steer_preference_diagnosis",
+    "exp09": ICML / "exp09_training_capacity",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",

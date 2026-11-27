@@ -17,6 +17,9 @@ with a fixed augmentation draw: cond -> mean over the 15 target grid preferences
 fixed -> its preference; off -> uniform. Test data is never read here.
 
     python steer_v2/exp08_steer_preference/train.py --arm fixed --lam U1 --seed 42
+
+Exp09 (training-time capacity): --exp exp09 --latent 64 --proj 32 changes ONLY the encoder output and head
+dimensions; checkpoint exp09_d<latent>x<proj>_<arm>[_<lam>]_s<seed>. Defaults reproduce Exp08 exactly.
 """
 import argparse
 import json
@@ -122,12 +125,17 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--exp", choices=["exp08", "exp09"], default="exp08")
+    ap.add_argument("--latent", type=int, default=512, help="encoder output dimension (V1 512)")
+    ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     set_seed(a.seed)
-    name = f"exp08_{a.arm}{'_' + a.lam if a.lam else ''}_s{a.seed}"
+    assert a.exp == "exp09" or (a.latent, a.proj) == (512, 256), "non-default dimensions belong to --exp exp09"
+    size = f"_d{a.latent}x{a.proj}" if a.exp == "exp09" else ""
+    name = f"{a.exp}{size}_{a.arm}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
-    m = build(a.arm, a.device)
+    m = build(a.arm, a.device, a.latent, a.proj)
     uniform = a.arm == "off"
     if a.arm == "fixed":
         train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731
@@ -192,7 +200,8 @@ def main():
     for k in m:
         m[k].load_state_dict(torch.load(ck / f"best_{k}.pth", map_location=a.device, weights_only=True))
     torch.save(reference_embeddings(m, x1, x2), ck / "ref_best.pt")
-    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, lora_rank=LORA_RANK,
+    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, latent_dim=a.latent, proj_dim=a.proj,
+                   n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=LORA_ALPHA, lora_lr_mult=LORA_LR_MULT, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
                    anneal="power" if a.arm == "cond" else None, uniform_loss=uniform,
                    best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,

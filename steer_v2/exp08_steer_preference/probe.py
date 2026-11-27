@@ -21,6 +21,13 @@ seed=draw), which depends only on the (shared) training labels, so every model a
 SAME labelled examples for a given (k, draw). --protocol v1 reproduces the original schedule exactly.
 
     python steer_v2/exp08_steer_preference/probe.py --ckpt icml_outputs/checkpoints/exp08_cond_s42 --which best
+
+--exp exp09 (training-time capacity; written to exp09_training_capacity/<date>_probes): the three vertices and
+the centroid only (cond also `adapter_off`), primary factors R<-M1, U1<-M1, U2<-M2 at k = 1 and 25 (10 matched
+draws) and full, at the ENCODER (h, latent-d) and at the FUSED HEADS for every arm: `none` = V1 fixed
+[R^;u1;u2] concat, 3 x d_head, the primary head-level representation, identical at every lambda; `cat4` =
+[r1;r2;u1;u2], 4 x d_head, diagnostic only; `dim` (cond/off, secondary, for comparison with Exp08 only).
+Final checkpoint: encoder + `none`, same budgets. Works on Exp08 checkpoints (512/256 reference) unchanged.
 """
 import argparse
 import json
@@ -36,7 +43,7 @@ from sklearn.preprocessing import StandardScaler
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "exp07_final_benchmark"))
-from common import DATA, PREFS, load, trunk, head, mix, readout, reference_embeddings, eval_lams, lam_key  # noqa: E402
+from common import DATA, PREFS, PRIORITY, load, trunk, head, mix, readout, fuse, reference_embeddings, eval_lams, lam_key  # noqa: E402
 from probe_encoders import Imgs, probe, CS, N_TRAIN, N_TEST, out_dir                                     # noqa: E402
 from pareto_ssl.benchmark import _kshot_subsample                                                         # noqa: E402
 from torch.utils.data import DataLoader                                                                   # noqa: E402
@@ -54,6 +61,8 @@ V2_COMMON = {1: 10, 25: 10}                             # v2: head level and fin
 
 def schedule(protocol, level, reduced):
     """{(rep, factor): {k: n_draws}} plus the default for unlisted tasks (k > 0 only; full is always run)."""
+    if protocol == "exp09":
+        return {}, V2_COMMON
     if protocol == "v1":
         return ({} if reduced else {("m1", "U1"): {1: 10, **BUDGET}}), {1: 10}
     if level == "head":
@@ -114,13 +123,20 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
+    ap.add_argument("--exp", choices=["exp08", "exp09"], default="exp08")
     a = ap.parse_args()
+    x9 = a.exp == "exp09"
+    if x9:
+        a.protocol = "exp09"
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
     arm, tag = cfg["arm"], cfg["name"]
-    out = out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date) / f"{tag}_{a.which}"
+    out = (out_dir("exp09", "probes", date=a.date) if x9 else
+           out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date)) / f"{tag}_{a.which}"
     (out / "feats").mkdir(parents=True, exist_ok=True)
-    diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol}
+    diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol,
+            "latent_dim": cfg.get("latent_dim", 512), "proj_dim": cfg.get("proj_dim", 256),
+            "n_params": {k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}}
 
     # 1. restoration: re-computed reference embeddings must equal the ones written at training
     recs = json.load(open(os.path.join(DATA, "metadata.json")))
@@ -150,14 +166,17 @@ def main():
     T = {s: (trunk_feats(m["enc_m1"], rr, "M1_path", a.device), trunk_feats(m["enc_m2"], rr, "M2_path", a.device))
          for s, rr in split.items()}
 
-    if arm == "cond":
+    if arm == "cond" and x9:
+        lams = {lam_key(PREFS[n]): PREFS[n] for n in PRIORITY}; lams[OFF] = None
+    elif arm == "cond":
         lams = dict(eval_lams()); lams[OFF] = None
     elif arm == "fixed":
         lams = {lam_key(cfg["train_lam"]): tuple(cfg["train_lam"])}
     else:
         lams = {"none": PREFS["C"]}       # plain encoder: lambda does not reach h
     reduced = a.which == "final"
-    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"), protocol=a.protocol)
+    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"), protocol=a.protocol,
+                 latent_dim=diag["latent_dim"], proj_dim=diag["proj_dim"])
     rows, H = [], {}
 
     # 2. encoder level
@@ -181,12 +200,33 @@ def main():
                     base_out = c.linear(f)
                     rat.append(float(((c.forward_mix(f, *w) - base_out).norm(dim=1) / base_out.norm(dim=1)).mean()))
             diag.setdefault("lora_output_ratio", {})[key] = rat
-        run_probes(F, lab, PRIMARY if reduced else TASKS, dict(base0, level="enc", readout=None, lam=key,
+        run_probes(F, lab, PRIMARY if (reduced or x9) else TASKS, dict(base0, level="enc", readout=None, lam=key,
                    lam_vec=lam), schedule(a.protocol, "enc", reduced), rows)
         json.dump(rows, open(out / "probes.json", "w"))
 
+    # 3x. Exp09 head level: fixed fused representation for every arm (and the final checkpoint)
+    if x9:
+        names = PRIORITY if arm in ("cond", "off") else [n for n, v in PREFS.items() if tuple(v) == tuple(cfg["train_lam"])][:1]
+        zt = [("z", "R"), ("z", "U1"), ("z", "U2")]
+        for name in names:
+            lam = PREFS[name]
+            hh = enc_out(m, T, lam, a.device) if arm != "off" else T
+            with torch.no_grad():
+                blocks = {s: fuse(m, h1, h2) for s, (h1, h2) in hh.items()}
+            ros = ["none"] if reduced else ["none", "cat4"] + (["dim"] if arm in ("cond", "off") else [])
+            for ro in ros:
+                if ro != "dim" and arm == "off" and name != "C":
+                    continue                                  # lambda-free on both sides: one pass suffices
+                if ro == "cat4":
+                    F = {s: {"z": torch.nn.functional.normalize(torch.cat(b[3], -1), dim=-1).cpu().numpy()} for s, b in blocks.items()}
+                else:
+                    F = {s: {"z": readout(*b[:3], lam, ro).cpu().numpy()} for s, b in blocks.items()}
+                run_probes(F, lab, zt, dict(base0, level="head", readout=ro, lam=lam_key(lam), lam_vec=lam),
+                           schedule(a.protocol, "head", reduced), rows)
+        json.dump(rows, open(out / "probes.json", "w"))
+
     # 3. head level, V1 read-outs (cond and off; best checkpoint)
-    if arm in ("cond", "off") and not reduced:
+    if arm in ("cond", "off") and not reduced and not x9:
         for name, lam in PREFS.items():
             hh = enc_out(m, T, lam, a.device) if arm == "cond" else T      # off: T is already h
             with torch.no_grad():
@@ -202,7 +242,7 @@ def main():
 
     # 4. cross-preference probe transfer (cond, best): fit at lambda_a, test at lambda_b
     if arm == "cond" and not reduced:
-        keys = [lam_key(v) for v in PREFS.values()] + [OFF]
+        keys = [lam_key(PREFS[n]) for n in (PRIORITY if x9 else PREFS)] + [OFF]
         tr = []
         for rep, f in PRIMARY:
             i = 0 if rep == "m1" else 1
