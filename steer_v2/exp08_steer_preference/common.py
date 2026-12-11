@@ -72,14 +72,18 @@ def eval_lams():
     return out
 
 
-def build(arm, device, latent=LATENT, proj=PROJ, hidden=None):
+def build(arm, device, latent=LATENT, proj=PROJ, hidden=None, placement="final", lora_alpha=LORA_ALPHA,
+          adapter_init="steer", seed=0):
     """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`).
     latent / proj = encoder output and head dimensions (Exp09 capacity; defaults = V1 512 / 256).
     The CLUB critic hidden width stays 512 at every size, as in V1 (benchmark.py:1334).
     hidden = head hidden width (V1 ProjectionHead: = latent). Only when it differs is the head's `net` rebuilt as
-    Linear(latent, hidden) -> ReLU -> Linear(hidden, proj); same module names, so checkpoints keep their keys."""
+    Linear(latent, hidden) -> ReLU -> Linear(hidden, proj); same module names, so checkpoints keep their keys.
+    Exp11: placement late | all adds preference adapters to AlexNet conv layers (exp11_adapter_placement/multilora.py),
+    lora_alpha sets the adapter scale alpha / rank of every adapter, adapter_init steer | palora; the defaults build
+    exactly the original model (no extra RNG draw)."""
     lora = arm in ("cond", "fixed")
-    mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=LORA_ALPHA)) if lora \
+    mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=lora_alpha)) if lora \
         else (lambda: AlexNetEncoder(latent))
     m = {"enc_m1": mk(), "enc_m2": mk()}
     for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2"):
@@ -88,11 +92,30 @@ def build(arm, device, latent=LATENT, proj=PROJ, hidden=None):
             m[k].net = torch.nn.Sequential(torch.nn.Linear(latent, hidden), torch.nn.ReLU(), torch.nn.Linear(hidden, proj))
     m["club_1"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
     m["club_2"] = CLUBInfoNCECritic(proj, proj, 512, 1, "relu")
+    if lora and (placement != "final" or adapter_init != "steer"):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp11_adapter_placement"))
+        import multilora
+        for j, e in enumerate(("enc_m1", "enc_m2")):
+            gen = torch.Generator().manual_seed(int(seed) * 10 + j + 1)        # adapters only: base weights untouched
+            if adapter_init == "palora":                                         # final layer, PaLoRA convention
+                c = m[e].classifier
+                bound = 1.0 / (c.B_r.shape[1] ** 0.5)
+                with torch.no_grad():
+                    c.B_r.uniform_(-bound, bound, generator=gen); c.B_u.uniform_(-bound, bound, generator=gen)
+            if placement != "final":
+                m[e] = multilora.wrap(m[e], placement, LORA_RANK, lora_alpha / LORA_RANK, adapter_init, gen.initial_seed() + 100)
     return {k: v.to(device) for k, v in m.items()}
 
 
 def is_lora(enc):
-    return isinstance(enc, LoRAAlexNetEncoder)
+    return isinstance(enc, LoRAAlexNetEncoder) or getattr(enc, "multilayer", False)
+
+
+def set_lora_scale(enc, s):
+    if hasattr(enc, "set_scale"):
+        enc.set_scale(s)
+    else:
+        enc.classifier.scale = s
 
 
 def trunk(enc, x):
@@ -113,7 +136,9 @@ def mix(lam):
 def load(ck, which, device):
     """Restore a checkpoint dir; `which` = best | final. Scale comes from config.json, not defaults."""
     cfg = json.load(open(os.path.join(ck, "config.json")))
-    m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"))
+    m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
+              placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
+              adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0))
     pre = "best_" if which == "best" else ""
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")
@@ -121,7 +146,7 @@ def load(ck, which, device):
         m[k].eval()
     for e in (m["enc_m1"], m["enc_m2"]):
         if is_lora(e):
-            e.classifier.scale = cfg["lora_alpha"] / cfg["lora_rank"]
+            set_lora_scale(e, cfg["lora_alpha"] / cfg["lora_rank"])
     return m, cfg
 
 

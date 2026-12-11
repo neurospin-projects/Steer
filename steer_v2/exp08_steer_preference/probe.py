@@ -123,13 +123,13 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11"], default="exp08",
                     help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/; exp10a = the same "
                          "protocol over the 7 named preferences and the R-U1 / R-U2 / U1-U2 path points (encoder h and "
                          "the fixed fused heads `none` only), written to exp10a_annealing_gradients/")
     a = ap.parse_args()
-    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c")
-    x10a = a.exp == "exp10a"
+    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11")
+    x10a = a.exp in ("exp10a", "exp11")                     # exp11 = the Exp10a path protocol, written to exp11_adapter_placement/
     if x9:
         a.protocol = "exp09"
     t0 = time.time()
@@ -198,7 +198,7 @@ def main():
             np.savez_compressed(out / "feats" / f"{key}.npz", m1=F["heldout"]["m1"].astype(np.float16),
                                 m2=F["heldout"]["m2"].astype(np.float16))
         # LoRA share of the pre-normalisation output on held-out images
-        if lam is not None and hasattr(m["enc_m1"].classifier, "A_r"):
+        if lam is not None and hasattr(m["enc_m1"].classifier, "A_r") and not getattr(m["enc_m1"], "multilayer", False):
             with torch.no_grad():
                 (pa, pb), (pc, pd) = mix(lam)
                 rat = []

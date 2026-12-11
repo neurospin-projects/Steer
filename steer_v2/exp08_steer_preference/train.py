@@ -36,6 +36,12 @@ optimisation steps and before that step's update, the gradient diagnostics of ex
 on 4 fixed training minibatches (own data generator; RNG, gradients and optimiser state restored / untouched), for
 the schedule's current preference set and for the raw grid, with the AdamW update, plus adapter contributions on
 16 fixed validation images -> grad_diag.json. Checkpoint exp10a_cond_<schedule>_s<seed>.
+
+Exp11 (adapter placement and strength; STEER V2 uses the PaLoRA schedule from here on, so --exp exp11 requires
+--schedule palora): --placement final|late|all (conv4-5 / conv1-5 adapters in addition to the final layer,
+exp11_adapter_placement/multilora.py), --lora-alpha (adapter scale alpha / rank, default 8 -> 2.0),
+--lora-lr-mult (default 10), --adapter-init steer|palora, --pref-agg mean|sum (sum = PaLoRA's Algorithm 1; the
+validation objective stays the mean). Checkpoint exp11_cond_<variant>_s<seed>. Defaults reproduce Exp10a exactly.
 """
 import argparse
 import json
@@ -141,7 +147,13 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11"], default="exp08")
+    ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
+    ap.add_argument("--lora-alpha", type=float, default=LORA_ALPHA)
+    ap.add_argument("--lora-lr-mult", type=float, default=LORA_LR_MULT)
+    ap.add_argument("--adapter-init", choices=["steer", "palora"], default="steer")
+    ap.add_argument("--pref-agg", choices=["mean", "sum"], default="mean")
+    ap.add_argument("--variant", default=None, help="exp11 run tag, e.g. B_all")
     ap.add_argument("--schedule", choices=["steer", "fixed", "palora"], default="steer",
                     help="cond preference schedule (exp10a): steer = current annealing (default), fixed = raw grid, palora = official PaLoRA")
     ap.add_argument("--diag", action="store_true", help="exp10a: gradient diagnostics at 0/25/50/75/100%% of the steps")
@@ -153,7 +165,10 @@ def main():
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
-    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp == "exp10a"), "--schedule / --diag belong to --exp exp10a --arm cond"
+    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11")), "--schedule / --diag belong to --exp exp10a/exp11 --arm cond"
+    custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
+    assert not custom or a.exp == "exp11", "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11"
+    assert a.exp != "exp11" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp11: --arm cond --schedule palora --variant <tag>"
     set_seed(a.seed)
     if a.head_hidden == a.latent:
         a.head_hidden = None
@@ -162,9 +177,12 @@ def main():
     size = f"_d{a.latent}x{a.proj}" + (f"h{a.head_hidden}" if a.head_hidden else "") \
         if a.exp == "exp09" or (a.exp == "exp10" and not default_dims) else ""
     regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else (f"_{a.schedule}" if a.exp == "exp10a" and a.arm == "cond" else "")
+    if a.exp == "exp11":
+        regime = f"_{a.variant}"
     name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
-    m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden)
+    m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden, placement=a.placement, lora_alpha=a.lora_alpha,
+              adapter_init=a.adapter_init, seed=a.seed)
     uniform = a.arm == "off"
     if a.arm == "fixed":
         train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731
@@ -184,7 +202,7 @@ def main():
     groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr}]
     lora_p = [p for n, p in named if any(s in n for s in LORA_KEYS)]
     if lora_p:
-        groups.append({"params": lora_p, "lr": a.lr * LORA_LR_MULT})
+        groups.append({"params": lora_p, "lr": a.lr * a.lora_lr_mult})
     opt = optim.AdamW(groups, weight_decay=1e-4)
     opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
     sch, sch_c = (optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
@@ -241,6 +259,8 @@ def main():
             crit += critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
             loss, _ = objective(m, views, prefs, uniform, a.device)
+            if a.pref_agg == "sum":
+                loss = loss * len(prefs)
             loss.backward(); opt.step()
             run += float(loss); nb += 1
         sch.step(); sch_c.step()
@@ -273,7 +293,8 @@ def main():
     torch.save(reference_embeddings(m, x1, x2), ck / "ref_best.pt")
     json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, latent_dim=a.latent, proj_dim=a.proj,
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
-                   lora_alpha=LORA_ALPHA, lora_lr_mult=LORA_LR_MULT, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
+                   lora_alpha=a.lora_alpha, lora_lr_mult=a.lora_lr_mult, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
+                   n_adapter_params=sum(p.numel() for n, p in named if any(s_ in n for s_ in LORA_KEYS)),
                    anneal=("power" if a.schedule == "steer" else a.schedule) if a.arm == "cond" else None, uniform_loss=uniform,
                    steps=step, head_evals=head_evals, images_per_step=a.batch_size * 4,
                    picked_counts=picked.tolist() if pick is not None else None,

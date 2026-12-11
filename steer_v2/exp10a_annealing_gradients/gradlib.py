@@ -33,11 +33,14 @@ GROUPS = ["backbone", "W", "lora_R", "lora_U1", "lora_U2", "heads", "heads_r", "
 
 
 def param_groups(m):
+    """Adapters of every layer (final linear and, for Exp11 multi-layer encoders, the convolutions) are pooled per branch."""
     c1, c2 = m["enc_m1"].classifier, m["enc_m2"].classifier
-    tr = lambda e: [p for n, p in m[e].named_parameters() if not n.startswith("classifier")]   # noqa: E731
+    ad = lambda n: any(n.endswith(k) for k in ("A_r", "B_r", "A_u", "B_u"))                      # noqa: E731
+    tr = lambda e: [p for n, p in m[e].named_parameters() if not n.startswith("classifier") and not ad(n)]   # noqa: E731
+    br = lambda e, b: [p for n, p in m[e].named_parameters() if n.endswith(f"A_{b}") or n.endswith(f"B_{b}")]  # noqa: E731
     g = {"backbone": tr("enc_m1") + tr("enc_m2"),
          "W": list(c1.linear.parameters()) + list(c2.linear.parameters()),
-         "lora_R": [c1.A_r, c1.B_r, c2.A_r, c2.B_r], "lora_U1": [c1.A_u, c1.B_u], "lora_U2": [c2.A_u, c2.B_u],
+         "lora_R": br("enc_m1", "r") + br("enc_m2", "r"), "lora_U1": br("enc_m1", "u"), "lora_U2": br("enc_m2", "u"),
          "heads_r": list(m["proj_r1"].parameters()) + list(m["proj_r2"].parameters()),
          "head_u1": list(m["proj_u1"].parameters()), "head_u2": list(m["proj_u2"].parameters())}
     g["heads"] = g["heads_r"] + g["head_u1"] + g["head_u2"]
@@ -222,14 +225,16 @@ def adapter_contribution(m, x1, x2):
     for e, x in (("enc_m1", x1), ("enc_m2", x2)):
         c = m[e].classifier
         f = m[e].feat(x)
-        base = c.linear(f)
+        multi = getattr(m[e], "multilayer", False)
+        base = m[e].pre_norm_mix(f, 0.0, 0.0) if multi else c.linear(f)
         r = {}
         for n_, lam in PREFS.items():
             if n_ not in ("R", "U1", "U2", "C"):
                 continue
             (a, b), (cc, d) = mix(lam)
             wr, wu = (a, b) if e == "enc_m1" else (cc, d)
-            r[n_] = float(((c.forward_mix(f, wr, wu) - base).norm(dim=1) / base.norm(dim=1)).mean())
+            out_ = m[e].pre_norm_mix(f, wr, wu) if multi else c.forward_mix(f, wr, wu)
+            r[n_] = float(((out_ - base).norm(dim=1) / base.norm(dim=1)).mean())
         w = float(c.linear.weight.norm())
         r["dW_r_over_W"] = float((c.scale * c.A_r @ c.B_r).norm()) / w
         r["dW_u_over_W"] = float((c.scale * c.A_u @ c.B_u).norm()) / w

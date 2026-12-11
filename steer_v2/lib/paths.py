@@ -33,6 +33,7 @@ PHASES = {
     "exp10": ICML / "exp10_conditional_training_diagnosis",
     "exp10a": ICML / "exp10a_annealing_gradients",
     "exp10c": ICML / "exp10c_lora_expressivity",
+    "exp11": ICML / "exp11_adapter_placement",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",
