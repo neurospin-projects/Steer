@@ -47,6 +47,22 @@ def lam_key(lam):
     return "(" + ",".join(f"{x:.3f}" for x in lam) + ")"
 
 
+def schedule_prefs(schedule, grid, step, total):
+    """The preference vectors a conditional run averages at optimisation step `step` (0-based) of `total`.
+    steer  = current STEER: power annealing, Q = ANNEAL_Q (1), tau = step / (total - 1)  (tau = 0 -> all centroid)
+    fixed  = the raw grid at every step (no annealing)
+    palora = official PaLoRA release: exponent 5 t, t = (step + 1) / total (AnnealingSampler mul = 5,
+             base_trainer t); vertices stay vertices for t > 0 under every power schedule."""
+    from pareto_ssl.benchmark import anneal_simplex
+    if schedule == "steer":
+        return anneal_simplex(grid, min(1.0, step / max(1, total - 1)), ANNEAL_Q, mode="power")
+    if schedule == "fixed":
+        return list(grid)
+    if schedule == "palora":
+        return anneal_simplex(grid, min(1.0, (step + 1) / total), 1.0 / 5.0, mode="power")
+    raise ValueError(schedule)
+
+
 def eval_lams():
     """The 7 named preferences + equally spaced path points, deduplicated, as {key: lam}."""
     out = {lam_key(v): v for v in PREFS.values()}

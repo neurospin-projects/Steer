@@ -28,6 +28,14 @@ unchanged: batches (the sampler has its own generator, so the data order is iden
 optimisers, schedule, validation objective (mean over the 15 grid preferences) and checkpoint rule. Both
 regimes push the same images through the trunk; `all` evaluates the LoRA layer and heads 15 times per step,
 `stoch` once (logged as head_evals). Checkpoint exp10_cond_stoch_s<seed>.
+
+Exp10a (annealing and gradient updates): --exp exp10a --arm cond --schedule steer|fixed|palora changes ONLY the
+preference vectors averaged at each step (common.schedule_prefs; steer = the current code, the default), with the
+same 15 grid points, steps, loss, optimiser and checkpoint rule. --diag records, at 0 / 25 / 50 / 75 / 100 % of the
+optimisation steps and before that step's update, the gradient diagnostics of exp10a_annealing_gradients/gradlib.py
+on 4 fixed training minibatches (own data generator; RNG, gradients and optimiser state restored / untouched), for
+the schedule's current preference set and for the raw grid, with the AdamW update, plus adapter contributions on
+16 fixed validation images -> grad_diag.json. Checkpoint exp10a_cond_<schedule>_s<seed>.
 """
 import argparse
 import json
@@ -42,7 +50,7 @@ from torch.utils.data import DataLoader, Subset
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import (DATA, PREFS, LAM_CLUB, LORA_RANK, LORA_ALPHA, LORA_LR_MULT, ANNEAL_Q, SIMPLEX_SIDE,  # noqa: E402
+from common import (DATA, PREFS, LAM_CLUB, LORA_RANK, LORA_ALPHA, LORA_LR_MULT, ANNEAL_Q, SIMPLEX_SIDE, schedule_prefs,  # noqa: E402
                     build, trunk, head, mix, reference_embeddings, lam_key)
 from pareto_ssl.losses import nt_xent, infonce_cross                       # noqa: E402
 from pareto_ssl.datasets import TrifeatureTrainDataset, N_TRAIN, _EVAL     # noqa: E402
@@ -133,7 +141,10 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a"], default="exp08")
+    ap.add_argument("--schedule", choices=["steer", "fixed", "palora"], default="steer",
+                    help="cond preference schedule (exp10a): steer = current annealing (default), fixed = raw grid, palora = official PaLoRA")
+    ap.add_argument("--diag", action="store_true", help="exp10a: gradient diagnostics at 0/25/50/75/100%% of the steps")
     ap.add_argument("--regime", choices=["all", "stoch"], default="all",
                     help="cond: all = mean over the 15 grid preferences every step (Exp08); stoch = one sampled preference per step")
     ap.add_argument("--latent", type=int, default=512, help="encoder output dimension (V1 512)")
@@ -142,6 +153,7 @@ def main():
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
+    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp == "exp10a"), "--schedule / --diag belong to --exp exp10a --arm cond"
     set_seed(a.seed)
     if a.head_hidden == a.latent:
         a.head_hidden = None
@@ -149,7 +161,7 @@ def main():
     assert a.exp != "exp08" or default_dims, "non-default dimensions belong to --exp exp09 / exp10"
     size = f"_d{a.latent}x{a.proj}" + (f"h{a.head_hidden}" if a.head_hidden else "") \
         if a.exp == "exp09" or (a.exp == "exp10" and not default_dims) else ""
-    regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else ""
+    regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else (f"_{a.schedule}" if a.exp == "exp10a" and a.arm == "cond" else "")
     name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden)
@@ -160,8 +172,11 @@ def main():
     elif a.arm == "off":
         train_prefs = lambda tau: [PREFS["C"]]                                    # noqa: E731
         val_prefs = [PREFS["C"]]
-    else:
+    elif a.schedule == "steer":
         train_prefs = lambda tau: anneal_simplex(GRID, tau, ANNEAL_Q, mode="power")   # noqa: E731
+        val_prefs = GRID
+    else:
+        train_prefs = None                                                       # exp10a: schedule_prefs(step)
         val_prefs = GRID
     report = list(PREFS.values()) if a.arm == "cond" else val_prefs
     enc_head = ["enc_m1", "enc_m2", "proj_r1", "proj_r2", "proj_u1", "proj_u2"]
@@ -180,12 +195,45 @@ def main():
     total_steps = a.epochs * len(loader)
     pick = np.random.default_rng([a.seed, 10]) if a.regime == "stoch" else None   # own stream: data order unchanged
     head_evals, picked = 0, np.zeros(len(GRID), int)
+    diag_steps, diag_log = set(), []
+    if a.diag:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp10a_annealing_gradients"))
+        from gradlib import audit, adapter_contribution
+        rs0, cs0 = torch.get_rng_state(), torch.cuda.get_rng_state_all()
+        diag_steps = {int(round(f * (total_steps - 1))) for f in (0.0, 0.25, 0.5, 0.75, 1.0)}
+        dl = DataLoader(TrifeatureTrainDataset(a.data), batch_size=a.batch_size, shuffle=True, num_workers=2,
+                        drop_last=True, generator=torch.Generator().manual_seed(1234))
+        diag_batches = []
+        for v in dl:
+            diag_batches.append(v)
+            if len(diag_batches) == 4:
+                break
+        drecs = json.load(open(os.path.join(a.data, "metadata.json")))[N_TRAIN:N_TRAIN + 16]
+        dx1 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M1_path"])).convert("RGB")) for r in drecs]).to(a.device)
+        dx2 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M2_path"])).convert("RGB")) for r in drecs]).to(a.device)
+        torch.set_rng_state(rs0); torch.cuda.set_rng_state_all(cs0)
     log, best, t0, step = [], (float("inf"), 0), time.time(), 0
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         for views in loader:
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
-            prefs = train_prefs(tau)
+            prefs = train_prefs(tau) if train_prefs is not None else schedule_prefs(a.schedule, GRID, step - 1, total_steps)
+            if (step - 1) in diag_steps:
+                rs_, cs_ = torch.get_rng_state(), torch.cuda.get_rng_state_all()
+                d = {"step": step - 1, "epoch": ep, "frac": (step - 1) / max(1, total_steps - 1), "prefs": [list(p) for p in prefs],
+                     "current": audit(m, diag_batches, a.device, prefs, opt=opt)}
+                if a.schedule != "fixed":
+                    d["grid"] = audit(m, diag_batches, a.device, GRID, opt=opt)
+                for v in m.values():
+                    v.eval()
+                d["adapter"] = adapter_contribution(m, dx1, dx2)
+                for v in m.values():
+                    v.train()
+                diag_log.append(d)
+                json.dump(diag_log, open(ck / "grad_diag.json", "w"))
+                torch.set_rng_state(rs_); torch.cuda.set_rng_state_all(cs_)
+                print(f"  diag step {step - 1}: mean-vs-centroid " + " ".join(
+                    f"{k} {v['mean_vs_centroid']:.3f}" for k, v in d["current"].items() if v and k in ("backbone", "W", "lora_R", "lora_U1", "lora_U2", "heads")), flush=True)
             if pick is not None:
                 i = int(pick.integers(len(prefs))); picked[i] += 1
                 prefs = [prefs[i]]
@@ -226,7 +274,7 @@ def main():
     json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, latent_dim=a.latent, proj_dim=a.proj,
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=LORA_ALPHA, lora_lr_mult=LORA_LR_MULT, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
-                   anneal="power" if a.arm == "cond" else None, uniform_loss=uniform,
+                   anneal=("power" if a.schedule == "steer" else a.schedule) if a.arm == "cond" else None, uniform_loss=uniform,
                    steps=step, head_evals=head_evals, images_per_step=a.batch_size * 4,
                    picked_counts=picked.tolist() if pick is not None else None,
                    best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,

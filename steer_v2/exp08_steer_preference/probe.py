@@ -123,10 +123,13 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10"], default="exp08",
-                    help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a"], default="exp08",
+                    help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/; exp10a = the same "
+                         "protocol over the 7 named preferences and the R-U1 / R-U2 / U1-U2 path points (encoder h and "
+                         "the fixed fused heads `none` only), written to exp10a_annealing_gradients/")
     a = ap.parse_args()
-    x9 = a.exp in ("exp09", "exp10")
+    x9 = a.exp in ("exp09", "exp10", "exp10a")
+    x10a = a.exp == "exp10a"
     if x9:
         a.protocol = "exp09"
     t0 = time.time()
@@ -168,7 +171,9 @@ def main():
     T = {s: (trunk_feats(m["enc_m1"], rr, "M1_path", a.device), trunk_feats(m["enc_m2"], rr, "M2_path", a.device))
          for s, rr in split.items()}
 
-    if arm == "cond" and x9:
+    if arm == "cond" and x10a:
+        lams = dict(eval_lams()); lams[OFF] = None
+    elif arm == "cond" and x9:
         lams = {lam_key(PREFS[n]): PREFS[n] for n in PRIORITY}; lams[OFF] = None
     elif arm == "cond":
         lams = dict(eval_lams()); lams[OFF] = None
@@ -209,13 +214,16 @@ def main():
     # 3x. Exp09 head level: fixed fused representation for every arm (and the final checkpoint)
     if x9:
         names = PRIORITY if arm in ("cond", "off") else [n for n, v in PREFS.items() if tuple(v) == tuple(cfg["train_lam"])][:1]
+        head_lams = [(n, PREFS[n]) for n in names]
+        if x10a and arm == "cond":
+            head_lams = list(eval_lams().items())
         zt = [("z", "R"), ("z", "U1"), ("z", "U2")]
-        for name in names:
-            lam = PREFS[name]
+        for name, lam in head_lams:
+            name = "C" if tuple(lam) == tuple(PREFS["C"]) else name
             hh = enc_out(m, T, lam, a.device) if arm != "off" else T
             with torch.no_grad():
                 blocks = {s: fuse(m, h1, h2) for s, (h1, h2) in hh.items()}
-            ros = ["none"] if reduced else ["none", "cat4"] + (["dim"] if arm in ("cond", "off") else [])
+            ros = ["none"] if (reduced or x10a) else ["none", "cat4"] + (["dim"] if arm in ("cond", "off") else [])
             for ro in ros:
                 if ro != "dim" and arm == "off" and name != "C":
                     continue                                  # lambda-free on both sides: one pass suffices
