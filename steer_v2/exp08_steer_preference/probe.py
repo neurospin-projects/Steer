@@ -119,7 +119,8 @@ def run_probes(F, lab, tasks, base, sched, rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", required=True)
-    ap.add_argument("--which", choices=["best", "final"], default="best")
+    ap.add_argument("--which", choices=["best", "final", "cwes"], default="best",
+                    help="cwes = component-wise early-stopping checkpoint (train.py --cwes)")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")

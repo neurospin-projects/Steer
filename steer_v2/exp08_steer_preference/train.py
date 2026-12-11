@@ -42,6 +42,14 @@ Exp11 (adapter placement and strength; STEER V2 uses the PaLoRA schedule from he
 exp11_adapter_placement/multilora.py), --lora-alpha (adapter scale alpha / rank, default 8 -> 2.0),
 --lora-lr-mult (default 10), --adapter-init steer|palora, --pref-agg mean|sum (sum = PaLoRA's Algorithm 1; the
 validation objective stays the mean). Checkpoint exp11_cond_<variant>_s<seed>. Defaults reproduce Exp10a exactly.
+
+--cwes (conditional arm; fixed 2026-12-11 before any run that uses it): component-wise early-stopping checkpoint.
+Each SSL component k in {R, U1, U2} is tracked by its own-vertex validation loss (the arm's loss at lambda = vertex k,
+logged every epoch on the 200 validation records), smoothed with a trailing 5-epoch mean. A component counts until it
+stops improving: whenever ANY component's smoothed loss reaches a new minimum (by more than 0.2 % relative), the model
+is saved as cwes_*. The final cwes_* is therefore the last epoch at which some not-yet-overfitting component still
+improved; components past their minimum (e.g. the overfitting cross-modal R loss) no longer move the choice.
+best_* (lowest mean objective) and the final epoch are still saved; nothing in training changes.
 """
 import argparse
 import json
@@ -154,6 +162,7 @@ def main():
     ap.add_argument("--adapter-init", choices=["steer", "palora"], default="steer")
     ap.add_argument("--pref-agg", choices=["mean", "sum"], default="mean")
     ap.add_argument("--variant", default=None, help="exp11 run tag, e.g. B_all")
+    ap.add_argument("--cwes", action="store_true", help="also save the component-wise early-stopping checkpoint (cond)")
     ap.add_argument("--schedule", choices=["steer", "fixed", "palora"], default="steer",
                     help="cond preference schedule (exp10a): steer = current annealing (default), fixed = raw grid, palora = official PaLoRA")
     ap.add_argument("--diag", action="store_true", help="exp10a: gradient diagnostics at 0/25/50/75/100%% of the steps")
@@ -231,6 +240,9 @@ def main():
         dx2 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M2_path"])).convert("RGB")) for r in drecs]).to(a.device)
         torch.set_rng_state(rs0); torch.cuda.set_rng_state_all(cs0)
     log, best, t0, step = [], (float("inf"), 0), time.time(), 0
+    CW = {"R": lam_key(PREFS["R"]), "U1": lam_key(PREFS["U1"]), "U2": lam_key(PREFS["U2"])}
+    cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
+    assert not a.cwes or a.arm == "cond", "--cwes needs the conditional arm (per-vertex validation losses)"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         for views in loader:
@@ -275,6 +287,18 @@ def main():
             best = (row["val"]["total"], ep)
             for k, v in m.items():
                 torch.save(v.state_dict(), ck / f"best_{k}.pth")
+        if a.cwes:
+            improved = False
+            for c_, key in CW.items():
+                cw_hist[c_].append(row["val"][key])
+                sm = float(np.mean(cw_hist[c_][-5:]))
+                if sm < cw_min[c_] * (1 - 0.002):
+                    cw_min[c_], cw_on[c_], improved = sm, ep, True
+            if improved:
+                cw_ep = ep
+                for k, v in m.items():
+                    torch.save(v.state_dict(), ck / f"cwes_{k}.pth")
+            row["cwes"] = {"epoch": cw_ep, "component_min_epoch": dict(cw_on)}
         if ep % 10 == 0 or ep == 1:
             print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
                   f"train-eval {row['train_eval']['total']:.4f} best@{best[1]}  {time.time()-t0:.0f}s", flush=True)
@@ -291,6 +315,10 @@ def main():
     for k in m:
         m[k].load_state_dict(torch.load(ck / f"best_{k}.pth", map_location=a.device, weights_only=True))
     torch.save(reference_embeddings(m, x1, x2), ck / "ref_best.pt")
+    if a.cwes:
+        for k in m:
+            m[k].load_state_dict(torch.load(ck / f"cwes_{k}.pth", map_location=a.device, weights_only=True))
+        torch.save(reference_embeddings(m, x1, x2), ck / "ref_cwes.pt")
     json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, latent_dim=a.latent, proj_dim=a.proj,
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=a.lora_alpha, lora_lr_mult=a.lora_lr_mult, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
@@ -299,6 +327,7 @@ def main():
                    steps=step, head_evals=head_evals, images_per_step=a.batch_size * 4,
                    picked_counts=picked.tolist() if pick is not None else None,
                    best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,
+                   cwes_epoch=cw_ep if a.cwes else None, cwes_component_min_epoch=dict(cw_on) if a.cwes else None,
                    ref_images="metadata.json records N_TRAIN..N_TRAIN+16 (validation)",
                    command=" ".join(sys.argv)), open(ck / "config.json", "w"), indent=2)
     print(f"-> {ck}  best epoch {best[1]}")

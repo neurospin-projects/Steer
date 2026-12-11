@@ -46,6 +46,7 @@ VERT, NAMES = ["R", "U1", "U2"], ["R", "U1", "U2", "C", "RU1", "RU2", "U1U2"]
 SCHED = ["steer", "fixed", "palora"]
 PREFIX = {f: f"exp10a_cond_{f}_s" for f in SCHED}          # family -> checkpoint/tag prefix (seed follows)
 BASE, CANDS, REF = "steer", ["fixed", "palora"], "exp08_cond"
+WHICH = {}                                                  # family -> checkpoint probed (best | final | cwes); default best
 TITLE = "preference schedule vs intrinsic steering (steer / fixed grid / PaLoRA annealing)"
 OUTNAME = "EXP10a_tables_schedule_vs_intrinsic_steering_heldout_and_test.md"
 ENC = {"R": ("m1", "R"), "U1": ("m1", "U1"), "U2": ("m2", "U2")}
@@ -61,10 +62,12 @@ def kl(k):
     return "all" if k == 0 else f"k={k}"
 
 
-def family(tag):
+def family(tag, which="best"):
     for s in sorted(SCHED, key=lambda f: -len(PREFIX[f])):
-        if tag.startswith(PREFIX[s]):
+        if tag.startswith(PREFIX[s]) and tag[len(PREFIX[s]):].split("_")[0].isdigit() and WHICH.get(s, "best") == which:
             return s
+    if which != "best":
+        return None
     for p, f in (("exp08_cond", "exp08_cond"), ("exp08_fixed", "fixed_models"), ("exp08_off", "off")):
         if tag.startswith(p):
             return f
@@ -79,8 +82,8 @@ class Data:
                 rows += json.load(open(f))
                 self.dirs[os.path.basename(os.path.dirname(f))] = os.path.dirname(f)
         d = pd.DataFrame(rows)
-        d = d[(d.latent_dim.astype(int) == 512) & (d.proj_dim.astype(int) == 256) & (d.which == "best")].copy()
-        d["fam"] = d.tag.map(family)
+        d = d[(d.latent_dim.astype(int) == 512) & (d.proj_dim.astype(int) == 256)].copy()
+        d["fam"] = [family(t, w) for t, w in zip(d.tag, d.which)]
         d = d[d.fam.notna()]
         d["readout"] = d["readout"].fillna("enc")
         d["draw"] = d["draw"].fillna(-1).astype(int)
@@ -204,13 +207,13 @@ def main():
                         H[f"diff_resp|{level}|{kl(k)}|{s}|{v}"] = e
                         cells.append(efmt(e))
                     L.append(f"| targeted response at λ={v} | {s} | " + " | ".join(cells) + " |")
-                for n in ("C",):
+                for n in ("C", "R", "U1", "U2"):
                     cells = []
                     for f, k in METRICS:
                         e = unpaired(D.M(s, level, n, f, k), D.M(BASE, level, n, f, k), rng)
                         H[f"diff_abs|{level}|{kl(k)}|{s}|{n}|{f}"] = e
                         cells.append(efmt(e))
-                    L.append(f"| accuracy at λ=C | {s} | " + " | ".join(cells) + " |")
+                    L.append(f"| accuracy at λ={n} | {s} | " + " | ".join(cells) + " |")
             L.append("")
             L += [f"## Conditional model at its vertex vs preference-independent STEER (off), {lname}", "",
                   "| schedule | " + " | ".join(f"acc(λ={v}) − off on {v}, {kl(k)}" for v in VERT for k in (0, 25)) + " |", "|---|" + "---|" * 6]
