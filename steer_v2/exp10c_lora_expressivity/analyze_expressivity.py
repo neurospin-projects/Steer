@@ -18,6 +18,9 @@ DECISION RULE (fixed before any Exp10c result; held-out decides):
     (encoder h, full supervision) with its accuracy improvement CI > 0  -> the failure is in multi-preference training;
   it is the BOTTLENECK if `lora` closes < 25 % of both gaps  -> adapter placement / expressivity;
   otherwise PARTIAL. `lora_heads` attributes any extra closure to the heads.
+Declared change (2026-12-11): the first `lora` run diverged at LoRA lr x10; the rerun arms `lora_lr1` and
+`lora_heads_lr1` (adapter lr x1) are judged with the SAME thresholds, with `lora_lr1` as the primary arm
+(--variants / --primary); the `all` control is unchanged.
 Side effects: accuracy at the other vertices and the centroid after tuning (the same branch serves every lambda with
 a non-zero coefficient).
 
@@ -65,7 +68,7 @@ class Data:
                 return "start"
             if t.startswith(f"exp08_fixed_{v}_s"):
                 return "specialist"
-            for x in ("lora_heads", "lora", "all"):
+            for x in sorted(VARIANTS, key=len, reverse=True):
                 if t.startswith(f"exp10c_{v}_{x}_s"):
                     return x
             return None
@@ -105,7 +108,11 @@ def main():
     ap.add_argument("--ckpts", required=True)
     ap.add_argument("--vertex", default="U2", choices=["R", "U1", "U2"])
     ap.add_argument("--out", required=True)
+    ap.add_argument("--variants", nargs="+", default=["lora", "lora_heads", "all"])
+    ap.add_argument("--primary", default="lora", help="the adapter-only arm the decision is taken on")
     a = ap.parse_args()
+    global VARIANTS
+    VARIANTS = a.variants
     v = a.vertex
     D = Data(a.probes, v)
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -182,8 +189,9 @@ def main():
     # decision
     H = J["heldout"]
     L += ["# Decision (prespecified rule, held-out, encoder h, full supervision + validation loss)", ""]
-    co_all, co_lora = closure_obj.get("all"), closure_obj.get("lora")
-    ca, e_lora = H.get(f"closure|enc|all|lora|{v}"), H.get(f"imp|enc|all|lora|{v}")
+    P_, PH_ = a.primary, a.primary.replace("lora", "lora_heads", 1)
+    co_all, co_lora = closure_obj.get("all"), closure_obj.get(P_)
+    ca, e_lora = H.get(f"closure|enc|all|{P_}|{v}"), H.get(f"imp|enc|all|{P_}|{v}")
     if co_all is None or co_lora is None or ca is None or e_lora is None:
         L.append("- incomplete — no decision"); verdict = None
     else:
@@ -196,13 +204,13 @@ def main():
             verdict = "BOTTLENECK — the last-layer rank-4 LoRA pathway cannot represent the specialist (adapter placement / expressivity)"
         else:
             verdict = "PARTIAL — the pathway closes part of the gap"
-        ch = H.get(f"closure|enc|all|lora_heads|{v}")
+        ch = H.get(f"closure|enc|all|{PH_}|{v}")
         L += [f"- control `all`: validation-loss closure {co_all * 100:.0f}% → {'informative' if informative else 'NOT informative'}",
-              f"- `lora`: validation-loss closure {co_lora * 100:.0f}%, accuracy closure {ca * 100:.0f}%, improvement {efmt(e_lora)}",
-              f"- `lora_heads`: validation-loss closure {closure_obj['lora_heads'] * 100:.0f}%" + ("" if ch is None else f", accuracy closure {ch * 100:.0f}%"),
+              f"- `{P_}`: validation-loss closure {co_lora * 100:.0f}%, accuracy closure {ca * 100:.0f}%, improvement {efmt(e_lora)}",
+              f"- `{PH_}`: validation-loss closure " + ("–" if closure_obj.get(PH_) is None else f"{closure_obj[PH_] * 100:.0f}%") + ("" if ch is None else f", accuracy closure {ch * 100:.0f}%"),
               f"- **{verdict}**"]
     J["decision"] = verdict
-    open(out / f"EXP10c_tables_lora_expressivity_at_{v}_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+    open(out / f"EXP10c_tables_lora_expressivity_at_{v}{'' if a.primary == 'lora' else '_' + a.primary}_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-6:])); print("->", out)
 

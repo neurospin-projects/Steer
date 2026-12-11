@@ -14,6 +14,10 @@ objective at the vertex (200 validation records, fixed augmentation draw), * = f
 Checkpoints are in the common.load format (arm cond, all modules, ref_best/ref_final for the restoration check),
 so probe.py --exp exp10c evaluates them with the Exp09 protocol.
 
+Declared change after the first run (2026-12-11): at LoRA lr x10 the `lora` arm diverged (U2 loss 0.40 -> 5.41,
+||dW_U|| / ||W|| 1.1 -> 9.3, best epoch 0 = the start). --lora-lr-mult sets the adapter learning-rate multiplier
+(default 10 = the original runs); the rerun uses 1 and is named exp10c_<v>_<train>_lr1_s<seed>.
+
     python3 steer_v2/exp10c_lora_expressivity/finetune_vertex.py --start <ckpts>/exp08_cond_s42 --vertex U2 --train lora --seed 42
 """
 import argparse
@@ -59,11 +63,13 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--lora-lr-mult", type=float, default=LORA_LR_MULT)
     a = ap.parse_args()
     set_seed(a.seed)
     m, start_cfg = load(a.start, "best", a.device)
     assert start_cfg["arm"] == "cond", "the start state must be a conditional model"
-    name = f"exp10c_{a.vertex}_{a.train}_s{a.seed}"
+    sfx = "" if a.lora_lr_mult == LORA_LR_MULT else f"_lr{a.lora_lr_mult:g}"
+    name = f"exp10c_{a.vertex}_{a.train}{sfx}_s{a.seed}"
     ck = run_dir("checkpoints", name)
     lam = PREFS[a.vertex]
     for v in m.values():
@@ -75,7 +81,7 @@ def main():
             if p.requires_grad:
                 named.append((n, p))
     groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr},
-              {"params": [p for n, p in named if any(s in n for s in LORA_KEYS)], "lr": a.lr * LORA_LR_MULT}]
+              {"params": [p for n, p in named if any(s in n for s in LORA_KEYS)], "lr": a.lr * a.lora_lr_mult}]
     groups = [g for g in groups if g["params"]]
     opt = optim.AdamW(groups, weight_decay=1e-4)
     opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
