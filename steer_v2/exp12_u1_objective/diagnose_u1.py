@@ -155,8 +155,10 @@ def main():
     ap.add_argument("--date", default=None)
     ap.add_argument("--arms", nargs="+", default=["random"] + ARMS, help="subset to run (results merge into diagnosis.json)")
     ap.add_argument("--geometry", action="store_true", help="also run the model-free augmentation geometry")
+    ap.add_argument("--extra", nargs="*", default=[], help="LABEL=CKPT_PREFIX: extra checkpoints <prefix>_s<seed> (e.g. Exp13)")
+    ap.add_argument("--exp", default="exp12", help="output phase (exp12 | exp13)")
     a = ap.parse_args()
-    out = out_dir("exp12", "diagnosis", date=a.date)
+    out = out_dir(a.exp, "diagnosis", date=a.date)
     recs = json.load(open(os.path.join(DATA, "metadata.json")))
     held = json.load(open(os.path.join(DATA, "metadata_heldout.json")))
     P = {p["id"]: p for p in map(json.loads, open(os.path.join(DATA, "render_params.jsonl")))}
@@ -182,6 +184,12 @@ def main():
             ck = os.path.join(a.ckpts, f"exp08_{arm}_s{s}")
             if os.path.exists(os.path.join(ck, "config.json")):
                 jobs.append((f"{arm}_s{s}", ck, s))
+    for spec in a.extra:
+        label, prefix = spec.split("=", 1)
+        for s in a.seeds:
+            ck = os.path.join(a.ckpts, f"{prefix}_s{s}")
+            if os.path.exists(os.path.join(ck, "config.json")):
+                jobs.append((f"{label}_s{s}", ck, s))
     for name, ck, s in jobs:
         if ck is None:
             torch.manual_seed(s)
@@ -201,8 +209,9 @@ def main():
             r[f"probe_{f}"] = probe(F["train"], lab["train"][f], F["val"], lab["val"][f], tests, k=0, n_cls=15 if f == "R" else 10)
             r[f"probe_{f}_augfit"] = probe(Fa["train"], lab["train"][f], F["val"], lab["val"][f],
                                          {"heldout_aug": (Fa2, lab["heldout"][f])}, k=0, n_cls=15 if f == "R" else 10)
-            for d_ in (r[f"probe_{f}"], r[f"probe_{f}_augfit"]):
-                d_.pop("confusion", None)
+            r[f"probe_{f}_augfit"].pop("confusion", None)
+            if f == "R":
+                r["probe_R"].pop("confusion", None)
         r["instance"] = instance_stats(Fa["heldout"], Fa2, lab["heldout"]["U1"])
         r["nuisance_r2"] = {}
         for k in par["train"]:
