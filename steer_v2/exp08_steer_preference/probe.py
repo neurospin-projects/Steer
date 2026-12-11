@@ -123,15 +123,16 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10"], default="exp08",
+                    help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/")
     a = ap.parse_args()
-    x9 = a.exp == "exp09"
+    x9 = a.exp in ("exp09", "exp10")
     if x9:
         a.protocol = "exp09"
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
     arm, tag = cfg["arm"], cfg["name"]
-    out = (out_dir("exp09", "probes", date=a.date) if x9 else
+    out = (out_dir(a.exp, "probes", date=a.date) if x9 else
            out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date)) / f"{tag}_{a.which}"
     (out / "feats").mkdir(parents=True, exist_ok=True)
     diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol,

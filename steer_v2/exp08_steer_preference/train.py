@@ -20,6 +20,14 @@ fixed -> its preference; off -> uniform. Test data is never read here.
 
 Exp09 (training-time capacity): --exp exp09 --latent 64 --proj 32 changes ONLY the encoder output and head
 dimensions; checkpoint exp09_d<latent>x<proj>_<arm>[_<lam>]_s<seed>. Defaults reproduce Exp08 exactly.
+
+Exp10 (conditional-training diagnosis): --exp exp10 --arm cond --regime stoch samples ONE preference per
+optimisation step, uniformly from the same 15 annealed grid preferences that regime `all` (default, = Exp08)
+averages, and optimises only that preference's loss (critic step on the same preference). Everything else is
+unchanged: batches (the sampler has its own generator, so the data order is identical to `all`), steps,
+optimisers, schedule, validation objective (mean over the 15 grid preferences) and checkpoint rule. Both
+regimes push the same images through the trunk; `all` evaluates the LoRA layer and heads 15 times per step,
+`stoch` once (logged as head_evals). Checkpoint exp10_cond_stoch_s<seed>.
 """
 import argparse
 import json
@@ -125,18 +133,24 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10"], default="exp08")
+    ap.add_argument("--regime", choices=["all", "stoch"], default="all",
+                    help="cond: all = mean over the 15 grid preferences every step (Exp08); stoch = one sampled preference per step")
     ap.add_argument("--latent", type=int, default=512, help="encoder output dimension (V1 512)")
     ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
     ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
+    assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
     set_seed(a.seed)
     if a.head_hidden == a.latent:
         a.head_hidden = None
-    assert a.exp == "exp09" or ((a.latent, a.proj) == (512, 256) and a.head_hidden is None), "non-default dimensions belong to --exp exp09"
-    size = f"_d{a.latent}x{a.proj}" + (f"h{a.head_hidden}" if a.head_hidden else "") if a.exp == "exp09" else ""
-    name = f"{a.exp}{size}_{a.arm}{'_' + a.lam if a.lam else ''}_s{a.seed}"
+    default_dims = (a.latent, a.proj) == (512, 256) and a.head_hidden is None
+    assert a.exp != "exp08" or default_dims, "non-default dimensions belong to --exp exp09 / exp10"
+    size = f"_d{a.latent}x{a.proj}" + (f"h{a.head_hidden}" if a.head_hidden else "") \
+        if a.exp == "exp09" or (a.exp == "exp10" and not default_dims) else ""
+    regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else ""
+    name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden)
     uniform = a.arm == "off"
@@ -164,12 +178,18 @@ def main():
     val_ds = EvalViews(a.data, N_TRAIN, N_TRAIN + 200)
     trn_ds = Subset(EvalViews(a.data, 0, N_TRAIN), list(range(0, N_TRAIN, 12)))
     total_steps = a.epochs * len(loader)
+    pick = np.random.default_rng([a.seed, 10]) if a.regime == "stoch" else None   # own stream: data order unchanged
+    head_evals, picked = 0, np.zeros(len(GRID), int)
     log, best, t0, step = [], (float("inf"), 0), time.time(), 0
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         for views in loader:
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
             prefs = train_prefs(tau)
+            if pick is not None:
+                i = int(pick.integers(len(prefs))); picked[i] += 1
+                prefs = [prefs[i]]
+            head_evals += len(prefs)
             crit += critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
             loss, _ = objective(m, views, prefs, uniform, a.device)
@@ -207,6 +227,8 @@ def main():
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=LORA_ALPHA, lora_lr_mult=LORA_LR_MULT, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
                    anneal="power" if a.arm == "cond" else None, uniform_loss=uniform,
+                   steps=step, head_evals=head_evals, images_per_step=a.batch_size * 4,
+                   picked_counts=picked.tolist() if pick is not None else None,
                    best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,
                    ref_images="metadata.json records N_TRAIN..N_TRAIN+16 (validation)",
                    command=" ".join(sys.argv)), open(ck / "config.json", "w"), indent=2)
