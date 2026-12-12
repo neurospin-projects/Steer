@@ -52,13 +52,15 @@ L_U2, critic, optimiser and data are unchanged; the validation objective (checkp
 Generator labels are read only to log, per epoch, where the negative weight falls (same R / same U1 share).
 Checkpoint exp13_fixed_<u1loss>_<lam>_s<seed>; --u1-loss ntxent (default) is the original loss.
 
---cwes (conditional arm; fixed 2026-12-11 before any run that uses it): component-wise early-stopping checkpoint.
+--cwes (fixed 2026-12-11 before any run that uses it): component-wise early-stopping checkpoint.
 Each SSL component k in {R, U1, U2} is tracked by its own-vertex validation loss (the arm's loss at lambda = vertex k,
 logged every epoch on the 200 validation records), smoothed with a trailing 5-epoch mean. A component counts until it
 stops improving: whenever ANY component's smoothed loss reaches a new minimum (by more than 0.2 % relative), the model
 is saved as cwes_*. The final cwes_* is therefore the last epoch at which some not-yet-overfitting component still
 improved; components past their minimum (e.g. the overfitting cross-modal R loss) no longer move the choice.
 best_* (lowest mean objective) and the final epoch are still saved; nothing in training changes.
+For the training-matched references (2026-12-12) the same rule runs on --arm fixed / off: the tracked components are
+the losses the arm actually trains (validation parts L_R / L_U1 / L_U2 with non-zero weight; all three for off).
 """
 import argparse
 import json
@@ -217,7 +219,7 @@ def main():
     assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11")), "--schedule / --diag belong to --exp exp10a/exp11 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
     assert not custom or a.exp == "exp11", "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11"
-    assert a.exp != "exp11" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp11: --arm cond --schedule palora --variant <tag>"
+    assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss == "ntxent" or a.exp == "exp13", "--u1-loss shapeneg belongs to --exp exp13"
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
     set_seed(a.seed)
@@ -290,9 +292,13 @@ def main():
         dx2 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M2_path"])).convert("RGB")) for r in drecs]).to(a.device)
         torch.set_rng_state(rs0); torch.cuda.set_rng_state_all(cs0)
     log, best, t0, step = [], (float("inf"), 0), time.time(), 0
-    CW = {"R": lam_key(PREFS["R"]), "U1": lam_key(PREFS["U1"]), "U2": lam_key(PREFS["U2"])}
+    if a.arm == "cond":                     # each component at its own vertex
+        CW = {"R": lam_key(PREFS["R"]), "U1": lam_key(PREFS["U1"]), "U2": lam_key(PREFS["U2"])}
+    else:                                   # fixed / off: the components the arm actually trains (validation parts)
+        w_ = (1 / 3, 1 / 3, 1 / 3) if a.arm == "off" else PREFS[a.lam]
+        CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
-    assert not a.cwes or a.arm == "cond", "--cwes needs the conditional arm (per-vertex validation losses)"
+    assert not a.cwes or a.exp in ("exp11",), "--cwes belongs to --exp exp11"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         negstat = []
