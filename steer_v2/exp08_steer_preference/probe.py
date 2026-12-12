@@ -119,25 +119,29 @@ def run_probes(F, lab, tasks, base, sched, rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", required=True)
-    ap.add_argument("--which", choices=["best", "final", "cwes"], default="best",
-                    help="cwes = component-wise early-stopping checkpoint (train.py --cwes)")
+    ap.add_argument("--which", default="best",
+                    help="best | final | cwes (component-wise early stopping) | epNNN (exp14 milestone, train.py --save-epochs)")
+    ap.add_argument("--probe-train", choices=["orig", "expanded"], default="orig",
+                    help="exp14: fit probes on the original 2,400 training labels (default, matched budget) or on the "
+                         "expanded 9,600 (adds the exp14 extra pairs to the probe-training split only)")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14"], default="exp08",
                     help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/; exp10a = the same "
                          "protocol over the 7 named preferences and the R-U1 / R-U2 / U1-U2 path points (encoder h and "
                          "the fixed fused heads `none` only), written to exp10a_annealing_gradients/")
     a = ap.parse_args()
-    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13")
-    x10a = a.exp in ("exp10a", "exp11")                     # exp11 = the Exp10a path protocol, written to exp11_adapter_placement/
+    assert a.which in ("best", "final", "cwes") or (a.which.startswith("ep") and a.which[2:].isdigit()), a.which
+    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14")
+    x10a = a.exp in ("exp10a", "exp11", "exp14")                     # exp11 = the Exp10a path protocol, written to exp11_adapter_placement/
     if x9:
         a.protocol = "exp09"
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
     arm, tag = cfg["arm"], cfg["name"]
     out = (out_dir(a.exp, "probes", date=a.date) if x9 else
-           out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date)) / f"{tag}_{a.which}"
+           out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date)) / (f"{tag}_{a.which}" + ("_probeX" if a.probe_train == "expanded" else ""))
     (out / "feats").mkdir(parents=True, exist_ok=True)
     diag = {"tag": tag, "which": a.which, "arm": arm, "best_epoch": cfg["best_epoch"], "protocol": a.protocol,
             "latent_dim": cfg.get("latent_dim", 512), "proj_dim": cfg.get("proj_dim", 256),
@@ -166,7 +170,13 @@ def main():
             k: [float(torch.nn.functional.cosine_similarity(v1[k][i], now[k][i]).mean()) for i in (0, 1)] for k in now}}
     print(json.dumps(diag), flush=True)
 
-    split = {"train": recs[:N_TRAIN], "val": recs[N_TRAIN:N_TRAIN + N_TEST],
+    tr_recs = recs[:N_TRAIN]
+    if a.probe_train == "expanded":
+        from lib.paths import PHASES as _PH
+        xd = _PH["exp14"] / "dataset" / "trifeature_v2_A_C_train_extra7200"
+        tr_recs = tr_recs + [dict(r, M1_path=str(xd / r["M1_path"]), M2_path=str(xd / r["M2_path"]))
+                             for r in json.load(open(xd / "metadata_train_extra.json"))]
+    split = {"train": tr_recs, "val": recs[N_TRAIN:N_TRAIN + N_TEST],
              "test": recs[N_TRAIN + N_TEST:N_TRAIN + 2 * N_TEST], "heldout": held}
     lab = {s: {f: np.array([r[f] for r in rr]) for f in ("R", "U1", "U2")} for s, rr in split.items()}
     T = {s: (trunk_feats(m["enc_m1"], rr, "M1_path", a.device), trunk_feats(m["enc_m2"], rr, "M2_path", a.device))
@@ -183,7 +193,7 @@ def main():
     else:
         lams = {"none": PREFS["C"]}       # plain encoder: lambda does not reach h
     reduced = a.which == "final"
-    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, train_lam=cfg.get("train_lam"), protocol=a.protocol,
+    base0 = dict(tag=tag, arm=arm, seed=cfg["seed"], which=a.which, probe_train=a.probe_train, train_lam=cfg.get("train_lam"), protocol=a.protocol,
                  latent_dim=diag["latent_dim"], proj_dim=diag["proj_dim"], head_hidden=diag["head_hidden"])
     rows, H = [], {}
 
@@ -195,7 +205,7 @@ def main():
         F = {s: {"m1": h1.cpu().numpy(), "m2": h2.cpu().numpy()} for s, (h1, h2) in H[key].items()}
         for s in F:
             F[s]["cat"] = np.concatenate([F[s]["m1"], F[s]["m2"]], 1)
-        if not reduced:
+        if not reduced or a.which.startswith("ep"):
             np.savez_compressed(out / "feats" / f"{key}.npz", m1=F["heldout"]["m1"].astype(np.float16),
                                 m2=F["heldout"]["m2"].astype(np.float16))
         # LoRA share of the pre-normalisation output on held-out images

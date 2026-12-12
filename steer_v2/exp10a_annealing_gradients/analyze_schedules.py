@@ -83,6 +83,8 @@ class Data:
                 self.dirs[os.path.basename(os.path.dirname(f))] = os.path.dirname(f)
         d = pd.DataFrame(rows)
         d = d[(d.latent_dim.astype(int) == 512) & (d.proj_dim.astype(int) == 256)].copy()
+        if "probe_train" in d:                              # exp14: probes fitted on the expanded labels are a separate table
+            d = d[d.probe_train.fillna("orig") == "orig"].copy()
         d["fam"] = [family(t, w) for t, w in zip(d.tag, d.which)]
         d = d[d.fam.notna()]
         d["readout"] = d["readout"].fillna("enc")

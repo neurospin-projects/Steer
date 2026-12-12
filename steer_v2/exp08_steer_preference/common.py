@@ -139,7 +139,7 @@ def load(ck, which, device):
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
               adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0))
-    pre = {"best": "best_", "final": "", "cwes": "cwes_"}[which]
+    pre = {"best": "best_", "final": "", "cwes": "cwes_"}.get(which, f"{which}_")       # epNNN -> epNNN_ (exp14 milestones)
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")
         m[k].load_state_dict(torch.load(p, map_location=device, weights_only=True))

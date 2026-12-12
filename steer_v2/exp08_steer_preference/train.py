@@ -52,6 +52,13 @@ L_U2, critic, optimiser and data are unchanged; the validation objective (checkp
 Generator labels are read only to log, per epoch, where the negative weight falls (same R / same U1 share).
 Checkpoint exp13_fixed_<u1loss>_<lam>_s<seed>; --u1-loss ntxent (default) is the original loss.
 
+Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
+exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
+epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
+of optimiser updates, epochs, validation cadence and learning-rate / preference schedules. --save-epochs E ... also
+saves epEEE_* weights and reference embeddings ref_epEEE.pt at those epochs (milestone probes). Checkpoint
+exp14_cond_<variant>_s<seed>.
+
 --cwes (fixed 2026-12-11 before any run that uses it): component-wise early-stopping checkpoint.
 Each SSL component k in {R, U1, U2} is tracked by its own-vertex validation loss (the arm's loss at lambda = vertex k,
 logged every epoch on the 200 validation records), smoothed with a trailing 5-epoch mean. A component counts until it
@@ -90,6 +97,16 @@ class IndexedViews(TrifeatureTrainDataset):
     """training views plus the record index (exp13: looks up the label-free shape embedding of the batch)."""
     def __getitem__(self, idx):
         return super().__getitem__(idx), idx
+
+
+class ExpandedTrain(TrifeatureTrainDataset):
+    """the original training split plus the exp14 extra pairs (absolute image paths; same augmentation)."""
+    def __init__(self, data, extra_dir):
+        super().__init__(data)
+        extra = json.load(open(os.path.join(extra_dir, "metadata_train_extra.json")))
+        root = os.path.abspath(extra_dir)
+        self.records = list(self.records) + [dict(r, M1_path=os.path.join(root, r["M1_path"]), M2_path=os.path.join(root, r["M2_path"]))
+                                             for r in extra]
 
 
 class EvalViews(TrifeatureTrainDataset):
@@ -196,7 +213,7 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14"], default="exp08")
     ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
     ap.add_argument("--lora-alpha", type=float, default=LORA_ALPHA)
     ap.add_argument("--lora-lr-mult", type=float, default=LORA_LR_MULT)
@@ -205,6 +222,9 @@ def main():
     ap.add_argument("--variant", default=None, help="exp11 run tag, e.g. B_all")
     ap.add_argument("--cwes", action="store_true", help="also save the component-wise early-stopping checkpoint (cond)")
     ap.add_argument("--u1-loss", choices=["ntxent", "shapeneg"], default="ntxent", help="exp13: U1 NT-Xent variant")
+    ap.add_argument("--extra-train", default=None, help="exp14: directory with metadata_train_extra.json")
+    ap.add_argument("--samples-per-epoch", type=int, default=None, help="exp14: training pairs drawn per epoch")
+    ap.add_argument("--save-epochs", nargs="*", type=int, default=[], help="exp14: also save weights at these epochs")
     ap.add_argument("--schedule", choices=["steer", "fixed", "palora"], default="steer",
                     help="cond preference schedule (exp10a): steer = current annealing (default), fixed = raw grid, palora = official PaLoRA")
     ap.add_argument("--diag", action="store_true", help="exp10a: gradient diagnostics at 0/25/50/75/100%% of the steps")
@@ -218,7 +238,9 @@ def main():
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
     assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11")), "--schedule / --diag belong to --exp exp10a/exp11 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
-    assert not custom or a.exp == "exp11", "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11"
+    assert not custom or a.exp in ("exp11", "exp14"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
+    assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp == "exp14", "data-size options belong to --exp exp14"
+    assert a.exp != "exp14" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp14: --arm cond --schedule palora --variant <tag>"
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss == "ntxent" or a.exp == "exp13", "--u1-loss shapeneg belongs to --exp exp13"
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
@@ -232,7 +254,7 @@ def main():
     regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else (f"_{a.schedule}" if a.exp == "exp10a" and a.arm == "cond" else "")
     if a.exp == "exp13":
         regime = f"_{a.u1_loss}"
-    if a.exp == "exp11":
+    if a.exp in ("exp11", "exp14"):
         regime = f"_{a.variant}"
     name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
@@ -267,7 +289,9 @@ def main():
         emb = torch.tensor(emb, device=a.device)
         _tr = json.load(open(os.path.join(a.data, "metadata.json")))[:N_TRAIN]
         lab_R = torch.tensor([r["R"] for r in _tr], device=a.device); lab_U = torch.tensor([r["U1"] for r in _tr], device=a.device)
-    loader = DataLoader((IndexedViews if a.exp == "exp13" else TrifeatureTrainDataset)(a.data), batch_size=a.batch_size, shuffle=True,
+    train_ds = ExpandedTrain(a.data, a.extra_train) if a.extra_train else (IndexedViews if a.exp == "exp13" else TrifeatureTrainDataset)(a.data)
+    sampler = torch.utils.data.RandomSampler(train_ds, replacement=False, num_samples=a.samples_per_epoch) if a.samples_per_epoch else None
+    loader = DataLoader(train_ds, batch_size=a.batch_size, shuffle=sampler is None, sampler=sampler,
                         num_workers=4, pin_memory=True, drop_last=True)
     val_ds = EvalViews(a.data, N_TRAIN, N_TRAIN + 200)
     trn_ds = Subset(EvalViews(a.data, 0, N_TRAIN), list(range(0, N_TRAIN, 12)))
@@ -298,7 +322,7 @@ def main():
         w_ = (1 / 3, 1 / 3, 1 / 3) if a.arm == "off" else PREFS[a.lam]
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
-    assert not a.cwes or a.exp in ("exp11",), "--cwes belongs to --exp exp11"
+    assert not a.cwes or a.exp in ("exp11", "exp14"), "--cwes belongs to --exp exp11 / exp14"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         negstat = []
@@ -373,6 +397,9 @@ def main():
                 for k, v in m.items():
                     torch.save(v.state_dict(), ck / f"cwes_{k}.pth")
             row["cwes"] = {"epoch": cw_ep, "component_min_epoch": dict(cw_on)}
+        if ep in a.save_epochs:
+            for k, v in m.items():
+                torch.save(v.state_dict(), ck / f"ep{ep:03d}_{k}.pth")
         if ep % 10 == 0 or ep == 1:
             print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
                   f"train-eval {row['train_eval']['total']:.4f} best@{best[1]}  {time.time()-t0:.0f}s", flush=True)
@@ -386,6 +413,10 @@ def main():
     for v in m.values():
         v.eval()
     torch.save(reference_embeddings(m, x1, x2), ck / "ref_final.pt")
+    for e_ in a.save_epochs:
+        for k in m:
+            m[k].load_state_dict(torch.load(ck / f"ep{e_:03d}_{k}.pth", map_location=a.device, weights_only=True))
+        torch.save(reference_embeddings(m, x1, x2), ck / f"ref_ep{e_:03d}.pt")
     for k in m:
         m[k].load_state_dict(torch.load(ck / f"best_{k}.pth", map_location=a.device, weights_only=True))
     torch.save(reference_embeddings(m, x1, x2), ck / "ref_best.pt")
