@@ -45,8 +45,13 @@ COLORSAFE = T.Compose([T.RandomResizedCrop(224, scale=(0.5, 1.0)), T.RandomHoriz
                        T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)] + _TT)
 AUGS["nocolor"] = NOCOLOR
 AUGS["colorsafe"] = COLORSAFE
+# exp15 follow-up: the same colour-safe pipeline with a less aggressive crop (minimum area 0.8), and that crop alone
+COLORSAFE08 = T.Compose([T.RandomResizedCrop(224, scale=(0.8, 1.0)), T.RandomHorizontalFlip(),
+                         T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)] + _TT)
+AUGS["colorsafe08"] = COLORSAFE08
+AUGS["crop08"] = T.Compose([T.RandomResizedCrop(224, scale=(0.8, 1.0))] + _TT)
 PASSES = {"clean": 1, "flip": 1, "grey": 1}
-TRAIN_AUGS = {"none": _EVAL, "simclr": _AUG, "m1safe": M1SAFE, "nocolor": NOCOLOR, "colorsafe": COLORSAFE}
+TRAIN_AUGS = {"none": _EVAL, "simclr": _AUG, "m1safe": M1SAFE, "nocolor": NOCOLOR, "colorsafe": COLORSAFE, "colorsafe08": COLORSAFE08}
 
 
 @torch.no_grad()
@@ -82,7 +87,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     name = f"{a.arch}_{a.train_aug}_{a.mod}_{a.target}"
     te = {k: DS(te_recs, tf) for k, tf in AUGS.items()}
-    he = {k: DS(held, AUGS[k]) for k in ("clean", "simclr")}
+    he = {k: DS(held, AUGS[k]) for k in ("clean", "simclr", "colorsafe", "colorsafe08")}   # held-out: clean + full pipelines
     y_he = np.array([r[a.target] for r in held])
     res, preds = [], {}
     for seed in [int(s) for s in a.seeds.split(",")]:

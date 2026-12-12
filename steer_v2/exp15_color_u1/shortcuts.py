@@ -49,7 +49,10 @@ AUGS = {"crop": T.RandomResizedCrop(224, scale=(0.5, 1.0)), "flip": T.Compose([T
         "simclr": T.Compose(_AUG.transforms[:4]),
         "nocolor": T.Compose([T.RandomResizedCrop(224, scale=(0.5, 1.0)), T.RandomHorizontalFlip()]),
         "colorsafe": T.Compose([T.RandomResizedCrop(224, scale=(0.5, 1.0)), T.RandomHorizontalFlip(),
-                                T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)])}
+                                T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)]),
+        "crop08": T.RandomResizedCrop(224, scale=(0.8, 1.0)),
+        "colorsafe08": T.Compose([T.RandomResizedCrop(224, scale=(0.8, 1.0)), T.RandomHorizontalFlip(),
+                                  T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)])}
 
 
 def load(ds, recs, key):
@@ -123,6 +126,7 @@ def main():
     ap.add_argument("--part", choices=["probes", "augs"], required=True)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None)
+    ap.add_argument("--augs", nargs="*", default=None, help="subset of the augmentation checks")
     a = ap.parse_args()
     out = out_dir("exp15", "shortcuts", date=a.date)
     fp = out / f"{a.part}.json"
@@ -156,6 +160,8 @@ def main():
             clean = {s: stats_feats(ims[s]) for s in S}
             ca = {s: alex(ims[s], 42, a.device) for s in S}
             for an, aug in AUGS.items():
+                if a.augs and an not in a.augs:
+                    continue
                 A_tr, A_he = augmented(ims["train"], aug, 1), augmented(ims["heldout"], aug, 2)
                 st_tr, st_he = stats_feats(A_tr), stats_feats(A_he)
                 al_tr = alex(A_tr, 42, a.device, tf=T.Compose([T.Resize(224)] + _TT)); al_he = alex(A_he, 42, a.device, tf=T.Compose([T.Resize(224)] + _TT))
