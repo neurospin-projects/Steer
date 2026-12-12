@@ -38,8 +38,15 @@ M1SAFE = T.Compose([T.RandomAffine(0, translate=(0.08, 0.08), scale=(0.75, 1.0),
                     T.RandomHorizontalFlip(),
                     T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.1)], p=0.8), T.RandomGrayscale(p=0.2)] + _TT)
 AUGS["m1safe"] = M1SAFE
+# exp15 (colour U1): geometry-only and a PROPOSED colour-preserving variant of the SSL pipeline (no greyscale, no hue
+# jitter); evaluated next to the STEER pipeline, never substituted for it.
+NOCOLOR = T.Compose([T.RandomResizedCrop(224, scale=(0.5, 1.0)), T.RandomHorizontalFlip()] + _TT)
+COLORSAFE = T.Compose([T.RandomResizedCrop(224, scale=(0.5, 1.0)), T.RandomHorizontalFlip(),
+                       T.RandomApply([T.ColorJitter(0.4, 0.4, 0.4, 0.0)], p=0.8)] + _TT)
+AUGS["nocolor"] = NOCOLOR
+AUGS["colorsafe"] = COLORSAFE
 PASSES = {"clean": 1, "flip": 1, "grey": 1}
-TRAIN_AUGS = {"none": _EVAL, "simclr": _AUG, "m1safe": M1SAFE}
+TRAIN_AUGS = {"none": _EVAL, "simclr": _AUG, "m1safe": M1SAFE, "nocolor": NOCOLOR, "colorsafe": COLORSAFE}
 
 
 @torch.no_grad()
