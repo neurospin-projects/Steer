@@ -127,6 +127,8 @@ def main():
         for fp in glob.glob(os.path.join(p, "*", "probes.json")):
             rows += json.load(open(fp))
     D = pd.DataFrame(rows)
+    if len(D) == 0:
+        sys.exit("no Exp14 probe rows found -- did training and probing run?")
     D["readout"] = D["readout"].fillna("enc"); D["draw"] = D["draw"].fillna(-1).astype(int)
     D["probe_train"] = D.get("probe_train", pd.Series(["orig"] * len(D))).fillna("orig")
     D["fam"] = D.tag.map(lambda t: next((f for f, p in FAM.items() if t.startswith(p.replace("{}", "")) and t[len(p) - 2:].isdigit()), None))

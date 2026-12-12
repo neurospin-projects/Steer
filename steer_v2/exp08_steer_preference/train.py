@@ -236,7 +236,7 @@ def main():
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
-    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11")), "--schedule / --diag belong to --exp exp10a/exp11 --arm cond"
+    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14")), "--schedule / --diag belong to --exp exp10a/exp11/exp14 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
     assert not custom or a.exp in ("exp11", "exp14"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
     assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp == "exp14", "data-size options belong to --exp exp14"
