@@ -213,7 +213,9 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17"], default="exp08")
+    ap.add_argument("--encoder", choices=["lora_alexnet", "alexnet", "resnet18"], default="lora_alexnet",
+                    help="exp17: plain AlexNet / ResNet-18 encoders for the fixed-preference diagnostic (no LoRA)")
     ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
     ap.add_argument("--lora-alpha", type=float, default=LORA_ALPHA)
     ap.add_argument("--lora-lr-mult", type=float, default=LORA_LR_MULT)
@@ -244,6 +246,8 @@ def main():
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss == "ntxent" or a.exp == "exp13", "--u1-loss shapeneg belongs to --exp exp13"
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
+    assert (a.encoder == "lora_alexnet") == (a.exp != "exp17") and (a.exp != "exp17" or a.arm == "fixed"), \
+        "exp17 = --arm fixed with --encoder alexnet | resnet18 (and only exp17 changes the encoder)"
     set_seed(a.seed)
     if a.head_hidden == a.latent:
         a.head_hidden = None
@@ -256,10 +260,12 @@ def main():
         regime = f"_{a.u1_loss}"
     if a.exp in ("exp11", "exp14"):
         regime = f"_{a.variant}"
+    if a.exp == "exp17":
+        regime = f"_{a.encoder}"
     name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden, placement=a.placement, lora_alpha=a.lora_alpha,
-              adapter_init=a.adapter_init, seed=a.seed)
+              adapter_init=a.adapter_init, seed=a.seed, encoder=a.encoder)
     uniform = a.arm == "off"
     if a.arm == "fixed":
         train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731

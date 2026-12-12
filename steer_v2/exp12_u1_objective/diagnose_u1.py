@@ -156,7 +156,9 @@ def main():
     ap.add_argument("--arms", nargs="+", default=["random"] + ARMS, help="subset to run (results merge into diagnosis.json)")
     ap.add_argument("--geometry", action="store_true", help="also run the model-free augmentation geometry")
     ap.add_argument("--extra", nargs="*", default=[], help="LABEL=CKPT_PREFIX: extra checkpoints <prefix>_s<seed> (e.g. Exp13)")
-    ap.add_argument("--exp", default="exp12", help="output phase (exp12 | exp13)")
+    ap.add_argument("--exp", default="exp12", help="output phase (exp12 | exp13 | exp17)")
+    ap.add_argument("--random-arch", nargs="+", default=["alexnet"], choices=["alexnet", "resnet18"],
+                    help="architectures of the random-init reference (exp17 adds resnet18)")
     a = ap.parse_args()
     out = out_dir(a.exp, "diagnosis", date=a.date)
     recs = json.load(open(os.path.join(DATA, "metadata.json")))
@@ -178,7 +180,8 @@ def main():
             pil(os.path.join(DATA, r["M1_path"]))
     fp = out / "diagnosis.json"
     res = json.load(open(fp)) if fp.exists() else {"models": {}}
-    jobs = [(f"random_s{s}", None, s) for s in a.seeds] if "random" in a.arms else []
+    jobs = [((f"random_s{s}" if ra == "alexnet" else f"random_{ra}_s{s}"), ra, s) for ra in a.random_arch for s in a.seeds] \
+        if "random" in a.arms else []
     for arm in [x for x in ARMS if x in a.arms]:
         for s in a.seeds:
             ck = os.path.join(a.ckpts, f"exp08_{arm}_s{s}")
@@ -191,9 +194,10 @@ def main():
             if os.path.exists(os.path.join(ck, "config.json")):
                 jobs.append((f"{label}_s{s}", ck, s))
     for name, ck, s in jobs:
-        if ck is None:
+        if ck in ("alexnet", "resnet18"):
             torch.manual_seed(s)
-            m = {"enc_m1": AlexNetEncoder(512).to(a.device).eval()}
+            from common import ResNet18Encoder
+            m = {"enc_m1": (AlexNetEncoder(512) if ck == "alexnet" else ResNet18Encoder(512)).to(a.device).eval()}
             lam = None
         else:
             m, cfg = load(ck, "best", a.device)

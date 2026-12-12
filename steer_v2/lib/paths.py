@@ -39,6 +39,7 @@ PHASES = {
     "exp14": ICML / "exp14_datascale",
     "exp15": ICML / "exp15_color_u1",
     "exp16": ICML / "exp16_motion_u1",
+    "exp17": ICML / "exp17_resnet18_u1",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",

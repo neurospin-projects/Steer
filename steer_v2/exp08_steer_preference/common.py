@@ -72,8 +72,22 @@ def eval_lams():
     return out
 
 
+class ResNet18Encoder(torch.nn.Module):
+    """Exp17: torchvision ResNet-18 (random init, BatchNorm) -> Linear(512, latent) -> L2-normalise; the drop-in
+    counterpart of AlexNetEncoder (same 224 px input, same normalised latent output)."""
+
+    def __init__(self, latent=LATENT):
+        super().__init__()
+        import torchvision
+        self.net = torchvision.models.resnet18(weights=None)
+        self.net.fc = torch.nn.Linear(512, latent)
+
+    def forward(self, x):
+        return F.normalize(self.net(x), dim=-1)
+
+
 def build(arm, device, latent=LATENT, proj=PROJ, hidden=None, placement="final", lora_alpha=LORA_ALPHA,
-          adapter_init="steer", seed=0):
+          adapter_init="steer", seed=0, encoder="lora_alexnet"):
     """arm: cond / fixed (LoRA encoder, as reported STEER) or off (plain encoder = V1 `neither`).
     latent / proj = encoder output and head dimensions (Exp09 capacity; defaults = V1 512 / 256).
     The CLUB critic hidden width stays 512 at every size, as in V1 (benchmark.py:1334).
@@ -82,9 +96,12 @@ def build(arm, device, latent=LATENT, proj=PROJ, hidden=None, placement="final",
     Exp11: placement late | all adds preference adapters to AlexNet conv layers (exp11_adapter_placement/multilora.py),
     lora_alpha sets the adapter scale alpha / rank of every adapter, adapter_init steer | palora; the defaults build
     exactly the original model (no extra RNG draw)."""
-    lora = arm in ("cond", "fixed")
-    mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=lora_alpha)) if lora \
-        else (lambda: AlexNetEncoder(latent))
+    lora = arm in ("cond", "fixed") and encoder == "lora_alexnet"
+    if encoder == "resnet18":                       # Exp17: plain encoders (fixed-preference diagnostic only)
+        mk = lambda: ResNet18Encoder(latent)        # noqa: E731
+    else:
+        mk = (lambda: LoRAAlexNetEncoder(latent, branches=2, rank=LORA_RANK, alpha=lora_alpha)) if lora \
+            else (lambda: AlexNetEncoder(latent))
     m = {"enc_m1": mk(), "enc_m2": mk()}
     for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2"):
         m[k] = ProjectionHead(latent, proj)
@@ -138,7 +155,7 @@ def load(ck, which, device):
     cfg = json.load(open(os.path.join(ck, "config.json")))
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
-              adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0))
+              adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0), encoder=cfg.get("encoder", "lora_alexnet"))
     pre = {"best": "best_", "final": "", "cwes": "cwes_"}.get(which, f"{which}_")       # epNNN -> epNNN_ (exp14 milestones)
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")
