@@ -52,6 +52,20 @@ L_U2, critic, optimiser and data are unchanged; the validation objective (checkp
 Generator labels are read only to log, per epoch, where the negative weight falls (same R / same U1 share).
 Checkpoint exp13_fixed_<u1loss>_<lam>_s<seed>; --u1-loss ntxent (default) is the original loss.
 
+Exp18 (U1 objective follow-up; fixed arm, everything else as Exp13): --exp exp18 with
+  --u1-loss shapeneg --shape-temp T   the Exp13 shape-weighted NT-Xent at a softer weighting temperature T (Exp13 used 0.1;
+                                      0.3 / 1.0 put 33 % / 13 % of the negative weight on same-shape images vs 71 % / 6.6 %
+                                      uniform, calibrated on the frozen embeddings before any run)
+  --u1-loss nnpos --nn-weight A       NEW POSITIVES: L_U1 = NT-Xent + A * L_nn + CLUB. For every anchor view, the extra positive
+                                      is its nearest neighbour in the current u1 space (selection without gradient) among the
+                                      OTHER view of batch images whose label-free CLIP shape cosine is < --nn-thresh (0.5;
+                                      same shape 0.94, different 0.17), i.e. a cross-image positive with a DIFFERENT shape:
+                                      only what is shared across shapes (deformation, or nuisance) can make it close.
+                                      L_nn = cross-entropy over the other view's batch (own view excluded), cosine / 0.1,
+                                      symmetric. A ramps linearly from 0 over the first --nn-warmup (10) epochs.
+  The validation objective (checkpoint rule) keeps the ORIGINAL loss; generator labels are read only to LOG where the
+  negative weight / the chosen positives fall. Checkpoint exp18_fixed_<shapeneg_t<T> | nnpos_a<A>>_<lam>_s<seed>.
+
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
 epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
@@ -116,6 +130,7 @@ class EvalViews(TrifeatureTrainDataset):
 
 
 U1_SHAPE_SIM = None       # exp13: (B, B) shape-embedding cosine of the current training batch, else None (original loss)
+U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, NN_LAST = "shapeneg", 0.1, 0.0, 0.5, None   # exp18 (set in main)
 
 
 def shape_ntxent(z1, z2, S_img, temperature=0.1, w_temperature=0.1):
@@ -137,8 +152,27 @@ def shape_ntxent(z1, z2, S_img, temperature=0.1, w_temperature=0.1):
     return (torch.logaddexp(s_pos, log_den) - s_pos).mean()
 
 
+def nn_positive(z1, z2, S_img, thresh=0.5, temperature=0.1):
+    """exp18: cross-image positives with a different shape. z1, z2 = L2-normalised u1 projections of the two views (B, d);
+    S_img = (B, B) label-free shape cosine. Returns the symmetric loss and the chosen partner of each view-1 anchor."""
+    B = z1.shape[0]
+    eye = torch.eye(B, dtype=torch.bool, device=z1.device)
+    cand = (S_img < thresh) & ~eye
+    with torch.no_grad():
+        j_ab = (z1 @ z2.T).masked_fill(~cand, float("-inf")).argmax(1)
+        j_ba = (z2 @ z1.T).masked_fill(~cand, float("-inf")).argmax(1)
+        has = cand.any(1)
+    la = (z1 @ z2.T / temperature).masked_fill(eye, float("-inf"))
+    lb = (z2 @ z1.T / temperature).masked_fill(eye, float("-inf"))
+    if not bool(has.any()):
+        return z1.sum() * 0.0, j_ab
+    ce = torch.nn.functional.cross_entropy
+    return 0.5 * (ce(la[has], j_ab[has]) + ce(lb[has], j_ba[has])), j_ab
+
+
 def objective(m, views, prefs, uniform, device, comps=False):
     """Mean over prefs of the per-preference STEER loss (benchmark.py:1386-1441, verbatim maths)."""
+    global NN_LAST
     x = [views[0][0], views[0][1], views[1][0], views[1][1]]
     f1a, f1b, f2a, f2b = [trunk(m[e], v.to(device)) for e, v in zip(("enc_m1",) * 2 + ("enc_m2",) * 2, x)]
     tot, parts = 0.0, {}
@@ -149,8 +183,14 @@ def objective(m, views, prefs, uniform, device, comps=False):
         zr1, zu1, zu1b = m["proj_r1"](h1a), m["proj_u1"](h1a), m["proj_u1"](h1b)
         zr2, zu2, zu2b = m["proj_r2"](h2a), m["proj_u2"](h2a), m["proj_u2"](h2b)
         L_R = infonce_cross(zr1, zr2)
-        L_U1 = (nt_xent(zu1, zu1b) if U1_SHAPE_SIM is None else shape_ntxent(zu1, zu1b, U1_SHAPE_SIM)) \
-            + LAM_CLUB * torch.clamp(m["club_1"](zu1, zr1.detach()), min=0.0)
+        if U1_SHAPE_SIM is None:
+            nt = nt_xent(zu1, zu1b)
+        elif U1_MODE == "shapeneg":
+            nt = shape_ntxent(zu1, zu1b, U1_SHAPE_SIM, w_temperature=SHAPE_TEMP)
+        else:                                            # exp18 nnpos
+            l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH)
+            nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
+        L_U1 = nt + LAM_CLUB * torch.clamp(m["club_1"](zu1, zr1.detach()), min=0.0)
         L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(m["club_2"](zu2, zr2.detach()), min=0.0)
         pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
         tot = tot + pl
@@ -203,7 +243,7 @@ def dw_ratio(enc):
 
 
 def main():
-    global U1_SHAPE_SIM
+    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
@@ -213,7 +253,7 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18"], default="exp08")
     ap.add_argument("--encoder", choices=["lora_alexnet", "alexnet", "resnet18"], default="lora_alexnet",
                     help="exp17: plain AlexNet / ResNet-18 encoders for the fixed-preference diagnostic (no LoRA)")
     ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
@@ -223,7 +263,11 @@ def main():
     ap.add_argument("--pref-agg", choices=["mean", "sum"], default="mean")
     ap.add_argument("--variant", default=None, help="exp11 run tag, e.g. B_all")
     ap.add_argument("--cwes", action="store_true", help="also save the component-wise early-stopping checkpoint (cond)")
-    ap.add_argument("--u1-loss", choices=["ntxent", "shapeneg"], default="ntxent", help="exp13: U1 NT-Xent variant")
+    ap.add_argument("--u1-loss", choices=["ntxent", "shapeneg", "nnpos"], default="ntxent", help="exp13 / exp18: U1 NT-Xent variant")
+    ap.add_argument("--shape-temp", type=float, default=0.1, help="exp18: shape-weighting temperature of shapeneg (Exp13: 0.1)")
+    ap.add_argument("--nn-weight", type=float, default=1.0, help="exp18 nnpos: weight A of the cross-shape positive term")
+    ap.add_argument("--nn-thresh", type=float, default=0.5, help="exp18 nnpos: shape cosine below which a batch image is a candidate")
+    ap.add_argument("--nn-warmup", type=int, default=10, help="exp18 nnpos: epochs of linear ramp of A from 0")
     ap.add_argument("--extra-train", default=None, help="exp14: directory with metadata_train_extra.json")
     ap.add_argument("--samples-per-epoch", type=int, default=None, help="exp14: training pairs drawn per epoch")
     ap.add_argument("--save-epochs", nargs="*", type=int, default=[], help="exp14: also save weights at these epochs")
@@ -244,7 +288,11 @@ def main():
     assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp == "exp14", "data-size options belong to --exp exp14"
     assert a.exp != "exp14" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp14: --arm cond --schedule palora --variant <tag>"
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
-    assert a.u1_loss == "ntxent" or a.exp == "exp13", "--u1-loss shapeneg belongs to --exp exp13"
+    assert a.u1_loss in ("ntxent", "shapeneg") or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
+    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
+    assert a.exp != "exp18" or (a.arm == "fixed" and a.u1_loss != "ntxent"), "exp18 = --arm fixed with --u1-loss shapeneg | nnpos"
+    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp == "exp18", "loss doses belong to --exp exp18"
+    U1_MODE, SHAPE_TEMP, NN_THRESH = a.u1_loss, a.shape_temp, a.nn_thresh
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
     assert (a.encoder == "lora_alexnet") == (a.exp != "exp17") and (a.exp != "exp17" or a.arm == "fixed"), \
         "exp17 = --arm fixed with --encoder alexnet | resnet18 (and only exp17 changes the encoder)"
@@ -258,6 +306,8 @@ def main():
     regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else (f"_{a.schedule}" if a.exp == "exp10a" and a.arm == "cond" else "")
     if a.exp == "exp13":
         regime = f"_{a.u1_loss}"
+    if a.exp == "exp18":
+        regime = f"_{a.u1_loss}_" + (f"t{a.shape_temp:g}" if a.u1_loss == "shapeneg" else f"a{a.nn_weight:g}")
     if a.exp in ("exp11", "exp14"):
         regime = f"_{a.variant}"
     if a.exp == "exp17":
@@ -289,13 +339,13 @@ def main():
     opt = optim.AdamW(groups, weight_decay=1e-4)
     opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
     sch, sch_c = (optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
-    if a.u1_loss == "shapeneg":
+    if a.u1_loss != "ntxent":
         emb = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp13_u1_hard_negatives", "assets",
                                    f"clip_m1_train_s{a.seed}.npy")).astype(np.float32)
         emb = torch.tensor(emb, device=a.device)
         _tr = json.load(open(os.path.join(a.data, "metadata.json")))[:N_TRAIN]
         lab_R = torch.tensor([r["R"] for r in _tr], device=a.device); lab_U = torch.tensor([r["U1"] for r in _tr], device=a.device)
-    train_ds = ExpandedTrain(a.data, a.extra_train) if a.extra_train else (IndexedViews if a.exp == "exp13" else TrifeatureTrainDataset)(a.data)
+    train_ds = ExpandedTrain(a.data, a.extra_train) if a.extra_train else (IndexedViews if a.exp in ("exp13", "exp18") else TrifeatureTrainDataset)(a.data)
     sampler = torch.utils.data.RandomSampler(train_ds, replacement=False, num_samples=a.samples_per_epoch) if a.samples_per_epoch else None
     loader = DataLoader(train_ds, batch_size=a.batch_size, shuffle=sampler is None, sampler=sampler,
                         num_workers=4, pin_memory=True, drop_last=True)
@@ -331,9 +381,10 @@ def main():
     assert not a.cwes or a.exp in ("exp11", "exp14"), "--cwes belongs to --exp exp11 / exp14"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
-        negstat = []
+        negstat, nnstat = [], []
+        NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
         for batch in loader:
-            views, bidx = batch if a.exp == "exp13" else (batch, None)
+            views, bidx = batch if a.exp in ("exp13", "exp18") else (batch, None)
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
             prefs = train_prefs(tau) if train_prefs is not None else schedule_prefs(a.schedule, GRID, step - 1, total_steps)
             if (step - 1) in diag_steps:
@@ -358,17 +409,22 @@ def main():
             head_evals += len(prefs)
             crit += critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
-            if a.u1_loss == "shapeneg":
+            if a.u1_loss != "ntxent":
                 e_ = emb[bidx.to(a.device)]
                 U1_SHAPE_SIM = e_ @ e_.T
                 with torch.no_grad():                    # labels only to LOG where the negative weight falls
                     b_ = len(bidx); off = ~torch.eye(b_, dtype=torch.bool, device=a.device)
-                    w_ = torch.softmax((U1_SHAPE_SIM / 0.1).masked_fill(~off, float("-inf")), 1)
+                    w_ = torch.softmax((U1_SHAPE_SIM / SHAPE_TEMP).masked_fill(~off, float("-inf")), 1)
                     r_, u_ = lab_R[bidx.to(a.device)], lab_U[bidx.to(a.device)]
                     negstat.append([float((w_ * (r_[:, None] == r_[None])).sum(1).mean()), float((w_ * (u_[:, None] == u_[None])).sum(1).mean()),
                                     float(((r_[:, None] == r_[None]) & off).float().sum(1).mean() / (b_ - 1)),
                                     float((1.0 / (w_ ** 2).sum(1)).mean() / (b_ - 1))])
             loss, _ = objective(m, views, prefs, uniform, a.device)
+            if a.u1_loss == "nnpos" and NN_LAST is not None:
+                with torch.no_grad():                    # labels only to LOG what the chosen cross-shape positives share
+                    r_, u_ = lab_R[bidx.to(a.device)], lab_U[bidx.to(a.device)]
+                    nnstat.append([float((u_[NN_LAST] == u_).float().mean()), float((r_[NN_LAST] == r_).float().mean()),
+                                   float((U1_SHAPE_SIM < NN_THRESH).float().sum(1).mean())])
             U1_SHAPE_SIM = None
             if a.pref_agg == "sum":
                 loss = loss * len(prefs)
@@ -383,8 +439,11 @@ def main():
                "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device),
                "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device),
                "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
-        if negstat:
+        if negstat and a.u1_loss == "shapeneg":
             row["u1_negatives"] = neg_row
+        if nnstat:
+            q = np.mean(nnstat, 0)
+            row["u1_nn_positives"] = {"same_U1": q[0], "same_R": q[1], "n_candidates": q[2], "alpha": NN_ALPHA}
         torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
         log.append(row)
         if row["val"]["total"] < best[0]:

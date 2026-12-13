@@ -20,6 +20,11 @@ DECISION RULE (fixed before any Exp13 result; held-out, encoder h, full supervis
   If (b) holds -> recommend a conditional B_all experiment with this loss; otherwise identify the next loss change.
 
     python3 steer_v2/exp13_u1_hard_negatives/analyze_hardneg.py --probes <exp09 20261127_probes> <exp13 probes> --diag <exp13 diagnosis dir> --ckpts <ckpts> --out <dir>
+
+Exp18 reuses this analysis with --variants LABEL=STEM ... (families U1_LABEL = STEM_U1_s*, C_LABEL = STEM_C_s*; the
+diagnosis labels must be U1_LABEL / C_LABEL) and --exp18: the SAME rules (a)-(d) per variant, plus the promotion rule
+fixed before any Exp18 run: PROMOTE to a conditional B_all experiment iff (a) AND (b) hold AND the C-arm R cost at
+k = 25 is >= -5.0 points.
 """
 import argparse
 import glob
@@ -66,12 +71,22 @@ def efmt(e):
 
 
 def main():
+    global FAMS, CKPT, DIAG
     ap = argparse.ArgumentParser()
+    ap.add_argument("--variants", nargs="*", default=["shape=exp13_fixed_shapeneg"], help="LABEL=checkpoint stem (before _U1_s / _C_s)")
+    ap.add_argument("--exp18", action="store_true", help="Exp18 title, file name and promotion rule")
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--diag", default=None)
     ap.add_argument("--ckpts", default=None)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    V = [v.split("=", 1) for v in a.variants]
+    FAMS = {"U1_orig": "exp08_fixed_U1_s", "C_orig": "exp08_fixed_C_s"}
+    CKPT = {"U1_orig": "exp08_fixed_U1_s{}", "C_orig": "exp08_fixed_C_s{}"}
+    DIAG = {"U1_orig": "fixed_U1", "C_orig": "fixed_C"}
+    for lab, stem in V:
+        for arm in ("U1", "C"):
+            FAMS[f"{arm}_{lab}"] = f"{stem}_{arm}_s"; CKPT[f"{arm}_{lab}"] = f"{stem}_{arm}_s{{}}"; DIAG[f"{arm}_{lab}"] = f"{arm}_{lab}"
     rows = []
     for p in a.probes:
         for f in glob.glob(os.path.join(p, "*_best", "probes.json")):
@@ -91,7 +106,9 @@ def main():
             q = q[q.readout == "none"]
         return None if len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
 
-    L = ["# EXP13 tables — shape-weighted negatives for the U1 objective, fixed-preference models", "",
+    L = ["# EXP18 tables — U1 objective variants (softer shape weighting, cross-shape positives), fixed-preference models" if a.exp18 else
+         "# EXP13 tables — shape-weighted negatives for the U1 objective, fixed-preference models", "",
+         "Variants: " + ", ".join(f"{lab} = {stem}" for lab, stem in V), "",
          "orig = Exp08 fixed models (original U1 NT-Xent); shape = shape-weighted NT-Xent (Exp13). Cells: mean (s = seed sd, d = draw sd). "
          "Differences unpaired over seeds, matched label draws, 95 % bootstrap CI.", ""]
     J = {}
@@ -102,8 +119,9 @@ def main():
             for fam in FAMS:
                 L.append(f"| {fam} | " + " | ".join(fmt_abs(stats(M(fam, level, f, k, split))) for f, k in MET) + " |")
             L += ["", f"## Comparisons — {lname}", "", "| comparison | " + " | ".join(f"{f} {kl(k)}" for f, k in MET) + " |", "|---|" + "---|" * len(MET)]
-            for x, y, nm in (("U1_shape", "U1_orig", "U1: shape − orig"), ("C_shape", "C_orig", "C: shape − orig"),
-                             ("U1_shape", "C_shape", "shape: U1 − C (specialisation)"), ("U1_orig", "C_orig", "orig: U1 − C (specialisation)")):
+            comps = [c_ for lab, _ in V for c_ in ((f"U1_{lab}", "U1_orig", f"U1: {lab} − orig"), (f"C_{lab}", "C_orig", f"C: {lab} − orig"),
+                                                     (f"U1_{lab}", f"C_{lab}", f"{lab}: U1 − C (specialisation)"))] + [("U1_orig", "C_orig", "orig: U1 − C (specialisation)")]
+            for x, y, nm in comps:
                 cells = []
                 for f, k in MET:
                     e = unpaired(M(x, level, f, k, split), M(y, level, f, k, split), rng)
@@ -139,41 +157,49 @@ def main():
     # training logs
     if a.ckpts:
         L += ["# Training (validation uses the ORIGINAL U1 loss for every model)", "",
-              "| model | seed | best epoch | val objective at best | negative weight on same-R (uniform) | on same-U1 | effective negatives (share) |",
-              "|---|---|---|---|---|---|---|"]
+              "| model | seed | best epoch | val objective at best | negative weight on same-R (uniform) | on same-U1 | effective negatives (share) | cross-shape positive shares U1 / R (candidates) |",
+              "|---|---|---|---|---|---|---|---|"]
         for fam in FAMS:
             for s in (42, 43, 44):
                 ck = os.path.join(a.ckpts, CKPT[fam].format(s))
                 if not os.path.exists(os.path.join(ck, "config.json")):
                     continue
                 c = json.load(open(os.path.join(ck, "config.json"))); lg = json.load(open(os.path.join(ck, "train_log.json")))
-                ng = lg[-1].get("u1_negatives")
+                ng = lg[-1].get("u1_negatives"); nn = lg[-1].get("u1_nn_positives")
                 L.append(f"| {fam} | {s} | {c['best_epoch']} | {c['best_val']:.3f} | " + ("– | – | –" if not ng else
-                         f"{ng['w_same_R']:.3f} ({ng['uniform_same_R']:.3f}) | {ng['w_same_U1']:.3f} | {ng['eff_neg_frac']:.3f}") + " |")
+                         f"{ng['w_same_R']:.3f} ({ng['uniform_same_R']:.3f}) | {ng['w_same_U1']:.3f} | {ng['eff_neg_frac']:.3f}") + " | "
+                         + ("–" if not nn else f"{nn['same_U1']:.3f} / {nn['same_R']:.3f} ({nn['n_candidates']:.0f})") + " |")
         L.append("")
     # decision
     H = lambda k_: J.get(k_)                                                                          # noqa: E731
-    acc = H("heldout|enc|U1_shape-U1_orig|U1|all"); acc_t = H("test|enc|U1_shape-U1_orig|U1|all")
-    spec = H("heldout|enc|U1_shape-C_shape|U1|all")
     L += ["# Decision (prespecified rule)", ""]
-    if acc and spec and acc_t:
+    for lab, _ in V:
+        U, C_ = f"U1_{lab}", f"C_{lab}"
+        acc = H(f"heldout|enc|{U}-U1_orig|U1|all"); acc_t = H(f"test|enc|{U}-U1_orig|U1|all")
+        spec = H(f"heldout|enc|{U}-{C_}|U1|all")
+        if not (acc and spec and acc_t):
+            L.append(f"- {lab}: incomplete — no decision"); continue
         ca = acc["mean"] >= 2 and acc["lo"] > 0 and acc_t["mean"] > 0
         cb = spec["mean"] >= 2 and spec["lo"] > 0
         dg = J.get("diag", {})
         cc = None
-        if dg.get("U1_shape") and dg.get("U1_orig") and None not in list(dg["U1_shape"].values()) + list(dg["U1_orig"].values()):
-            du = dg["U1_shape"]["U1_margin"] - dg["U1_orig"]["U1_margin"]
-            dn = max(dg["U1_shape"][k] - dg["U1_orig"][k] for k in ("rot", "s", "tx", "ty", "c"))
+        if dg.get(U) and dg.get("U1_orig") and None not in list(dg[U].values()) + list(dg["U1_orig"].values()):
+            du = dg[U]["U1_margin"] - dg["U1_orig"]["U1_margin"]
+            dn = max(dg[U][k] - dg["U1_orig"][k] for k in ("rot", "s", "tx", "ty", "c"))
             cc = du > 0 and dn <= 0.05
-        rc = [H(f"heldout|enc|{x}|R|{k}") for x in ("U1_shape-U1_orig", "C_shape-C_orig") for k in ("all", "k=25")]
-        L += [f"- (a) U1 accessibility, fixed U1 shape − orig: {efmt(acc)} (test {efmt(acc_t)}) → {'YES' if ca else 'NO'}",
-              f"- (b) specialisation, shape: U1 − C: {efmt(spec)} (orig: {efmt(H('heldout|enc|U1_orig-C_orig|U1|all'))}) → {'YES' if cb else 'NO'}",
+        rc = [H(f"heldout|enc|{x}|R|{k}") for x in (f"{U}-U1_orig", f"{C_}-C_orig") for k in ("all", "k=25")]
+        L += [f"## {lab}", f"- (a) U1 accessibility, fixed U1 {lab} − orig: {efmt(acc)} (test {efmt(acc_t)}) → {'YES' if ca else 'NO'}",
+              f"- (b) specialisation, {lab}: U1 − C: {efmt(spec)} (orig: {efmt(H('heldout|enc|U1_orig-C_orig|U1|all'))}) → {'YES' if cb else 'NO'}",
               f"- (c) deformation-specific: {'–' if cc is None else ('YES' if cc else 'NO')}",
-              f"- (d) R cost (U1 arm full / k25, C arm full / k25): {', '.join(efmt(x) for x in rc)}",
-              f"- **{'Recommend a conditional B_all experiment with the shape-weighted U1 loss' if cb else 'No U1 specialisation: do not move to conditional STEER with this loss'}**"]
-    else:
-        L.append("- incomplete — no decision")
-    open(out / "EXP13_tables_shape_weighted_negatives_fixed_models_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+              f"- (d) R cost (U1 arm full / k25, C arm full / k25): {', '.join(efmt(x) for x in rc)}"]
+        if a.exp18:
+            ok = ca and cb and rc[3] is not None and rc[3]["mean"] >= -5
+            L.append(f"- **{'PROMOTE: run a conditional B_all experiment with this U1 loss' if ok else 'do not promote'}**")
+        else:
+            L.append(f"- **{'Recommend a conditional B_all experiment with the shape-weighted U1 loss' if cb else 'No U1 specialisation: do not move to conditional STEER with this loss'}**")
+        L.append("")
+    open(out / ("EXP18_tables_U1_objective_variants_fixed_models_heldout_and_test.md" if a.exp18 else
+                "EXP13_tables_shape_weighted_negatives_fixed_models_heldout_and_test.md"), "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-7:])); print("->", out)
 
