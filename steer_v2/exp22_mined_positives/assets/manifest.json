@@ -1,0 +1,23 @@
+{
+ "42": {
+  "full_precision": 0.75375,
+  "mutual_precision": 0.8995215311004785,
+  "mutual_coverage": 0.17416666666666666,
+  "fullsub_precision": 0.7559808612440191,
+  "fullsub_coverage": 0.17416666666666666
+ },
+ "43": {
+  "full_precision": 0.575,
+  "mutual_precision": 0.8154761904761905,
+  "mutual_coverage": 0.14,
+  "fullsub_precision": 0.5744047619047619,
+  "fullsub_coverage": 0.14
+ },
+ "44": {
+  "full_precision": 0.7429166666666667,
+  "mutual_precision": 0.8755555555555555,
+  "mutual_coverage": 0.1875,
+  "fullsub_precision": 0.76,
+  "fullsub_coverage": 0.1875
+ }
+}

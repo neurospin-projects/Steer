@@ -21,6 +21,16 @@ DECISION RULE (fixed before any Exp13 result; held-out, encoder h, full supervis
 
     python3 steer_v2/exp13_u1_hard_negatives/analyze_hardneg.py --probes <exp09 20261127_probes> <exp13 probes> --diag <exp13 diagnosis dir> --ckpts <ckpts> --out <dir>
 
+Exp22 (--exp22; variants bat / full / mut / sub = label-free residual-profile partners within batch / full set / mutual-NN /
+coverage-matched random subset, orm = label oracle at the batch miner's precision, or1 = Exp19 perfect oracle). Rules fixed
+2026-12-13 before any Exp22 run (fixed U1 arm, held-out, encoder h, full labels unless stated):
+  recovery       (U1_v - U1_orig) / (U1_or1 - U1_orig) per label-free variant (fraction of the oracle gain recovered)
+  precision      bat - orm within +-2.0 -> partner precision explains the gain; bat < orm - 2 (CI < 0) -> the miner's
+                 errors cost more than random errors
+  coverage       mut - sub: precision at matched coverage; full - sub: coverage at matched precision (CI reported)
+  specialisation rule (b) per variant (U1 - C >= +2, CI > 0)
+  PROMOTE a label-free variant to a conditional B_all experiment iff (a) and (b) hold and the C-arm R cost at k = 25 >= -5.
+
 Exp18 reuses this analysis with --variants LABEL=STEM ... (families U1_LABEL = STEM_U1_s*, C_LABEL = STEM_C_s*; the
 diagnosis labels must be U1_LABEL / C_LABEL) and --exp18: the SAME rules (a)-(d) per variant, plus the promotion rule
 fixed before any Exp18 run: PROMOTE to a conditional B_all experiment iff (a) AND (b) hold AND the C-arm R cost at
@@ -76,6 +86,7 @@ def main():
     ap.add_argument("--variants", nargs="*", default=["shape=exp13_fixed_shapeneg"], help="LABEL=checkpoint stem (before _U1_s / _C_s)")
     ap.add_argument("--exp18", action="store_true", help="Exp18 title, file name and promotion rule")
     ap.add_argument("--exp19", action="store_true", help="Exp19 oracle title, file name and decision rule")
+    ap.add_argument("--exp22", action="store_true", help="Exp22 mined-positive title, file name and decision rules")
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--diag", default=None)
     ap.add_argument("--ckpts", default=None)
@@ -107,7 +118,8 @@ def main():
             q = q[q.readout == "none"]
         return None if len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
 
-    L = ["# EXP19 tables — ORACLE cross-shape positives (labels; upper bound) vs label-free variants, fixed-preference models" if a.exp19 else
+    L = ["# EXP22 tables — label-free mined U1 positives (residual profile) vs matched and perfect oracles, fixed-preference models" if a.exp22 else
+         "# EXP19 tables — ORACLE cross-shape positives (labels; upper bound) vs label-free variants, fixed-preference models" if a.exp19 else
          "# EXP18 tables — U1 objective variants (softer shape weighting, cross-shape positives), fixed-preference models" if a.exp18 else
          "# EXP13 tables — shape-weighted negatives for the U1 objective, fixed-preference models", "",
          "Variants: " + ", ".join(f"{lab} = {stem}" for lab, stem in V), "",
@@ -170,7 +182,8 @@ def main():
                 ng = lg[-1].get("u1_negatives"); nn = lg[-1].get("u1_nn_positives")
                 L.append(f"| {fam} | {s} | {c['best_epoch']} | {c['best_val']:.3f} | " + ("– | – | –" if not ng else
                          f"{ng['w_same_R']:.3f} ({ng['uniform_same_R']:.3f}) | {ng['w_same_U1']:.3f} | {ng['eff_neg_frac']:.3f}") + " | "
-                         + ("–" if not nn else f"{nn['same_U1']:.3f} / {nn['same_R']:.3f} ({nn['n_candidates']:.0f})") + " |")
+                         + ("–" if not nn else f"{nn['same_U1']:.3f} / {nn['same_R']:.3f} ({nn['n_candidates']:.0f})"
+                            + (f"; coverage {nn['coverage']:.2f}, extra-positive mass {nn['effective_mass']:.2f}" if "coverage" in nn else "")) + " |")
         L.append("")
     # decision
     H = lambda k_: J.get(k_)                                                                          # noqa: E731
@@ -194,7 +207,9 @@ def main():
               f"- (b) specialisation, {lab}: U1 − C: {efmt(spec)} (orig: {efmt(H('heldout|enc|U1_orig-C_orig|U1|all'))}) → {'YES' if cb else 'NO'}",
               f"- (c) deformation-specific: {'–' if cc is None else ('YES' if cc else 'NO')}",
               f"- (d) R cost (U1 arm full / k25, C arm full / k25): {', '.join(efmt(x) for x in rc)}"]
-        if a.exp19 and lab.startswith("or"):
+        if a.exp22:
+            pass
+        elif a.exp19 and lab.startswith("or"):
             g = acc["mean"]
             v = ("POSITIVE QUALITY IS THE BOTTLENECK (correct cross-shape positives lift U1)" if g >= 5 and acc["lo"] > 0 else
                  "OBJECTIVE FORM CANNOT SPECIALISE DEFORMATION (even correct positives do not lift U1)" if g < 2 else "PARTIAL")
@@ -205,7 +220,38 @@ def main():
         else:
             L.append(f"- **{'Recommend a conditional B_all experiment with the shape-weighted U1 loss' if cb else 'No U1 specialisation: do not move to conditional STEER with this loss'}**")
         L.append("")
-    open(out / ("EXP19_tables_oracle_cross_shape_positives_fixed_models_heldout_and_test.md" if a.exp19 else
+    if a.exp22:
+        L += ["## Exp22 rules", ""]
+        o = H("heldout|enc|U1_or1-U1_orig|U1|all")
+        for lab in ("bat", "full", "mut", "sub"):
+            e = H(f"heldout|enc|U1_{lab}-U1_orig|U1|all")
+            if e and o:
+                L.append(f"- recovery {lab}: {efmt(e)} of the oracle's {efmt(o)} → **{e['mean'] / o['mean'] * 100:.0f} %**")
+        pairs = [("bat", "orm", "precision: label-free batch miner vs matched-precision oracle"),
+                 ("mut", "sub", "precision at matched coverage (mutual vs random subset)"),
+                 ("full", "sub", "coverage at matched precision (full vs random subset)")]
+        for x, y, nm in pairs:
+            for arm in ("U1", "C"):
+                A_, B_ = M(f"{arm}_{x}", "enc", "U1", 0, "heldout"), M(f"{arm}_{y}", "enc", "U1", 0, "heldout")
+                e = unpaired(A_, B_, rng)
+                if e:
+                    tag = ""
+                    if (x, y) == ("bat", "orm") and arm == "U1":
+                        tag = " → **precision explains the gain**" if abs(e["mean"]) < 2 else (" → **miner errors cost more than random errors**" if e["hi"] < 0 else " → **label-free miner better than matched oracle**" if e["lo"] > 0 else " → inconclusive")
+                    L.append(f"- {nm}, fixed {arm}: {x} − {y} {efmt(e)}{tag}")
+        prom, seen = [], False
+        for lab in ("bat", "full", "mut", "sub"):
+            acc = H(f"heldout|enc|U1_{lab}-U1_orig|U1|all"); acc_t = H(f"test|enc|U1_{lab}-U1_orig|U1|all")
+            spec = H(f"heldout|enc|U1_{lab}-C_{lab}|U1|all"); rc = H(f"heldout|enc|C_{lab}-C_orig|R|k=25")
+            if acc and spec and acc_t and rc:
+                seen = True
+                ok = acc["mean"] >= 2 and acc["lo"] > 0 and acc_t["mean"] > 0 and spec["mean"] >= 2 and spec["lo"] > 0 and rc["mean"] >= -5
+                if ok:
+                    prom.append(lab)
+        L.append("- incomplete — no decision" if not seen else
+                 f"- **{'PROMOTE to conditional B_all: ' + ', '.join(prom) if prom else 'no label-free variant meets (a) + (b) + R cost: do not launch conditional STEER'}**")
+    open(out / ("EXP22_tables_mined_U1_positives_fixed_models_heldout_and_test.md" if a.exp22 else
+                "EXP19_tables_oracle_cross_shape_positives_fixed_models_heldout_and_test.md" if a.exp19 else
                 "EXP18_tables_U1_objective_variants_fixed_models_heldout_and_test.md" if a.exp18 else
                 "EXP13_tables_shape_weighted_negatives_fixed_models_heldout_and_test.md"), "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)

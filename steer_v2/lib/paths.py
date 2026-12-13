@@ -44,6 +44,8 @@ PHASES = {
     "exp19": ICML / "exp19_u1_oracle_positives",
     "exp20": ICML / "exp20_club_strength",
     "exp21": ICML / "exp21_u1_positives_and_fresh_renderings",
+    "exp22": ICML / "exp22_mined_positives",
+    "exp23": ICML / "exp23_r_memorisation",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",
