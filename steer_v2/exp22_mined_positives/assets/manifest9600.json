@@ -1,0 +1,23 @@
+{
+ "42": {
+  "n": 9600,
+  "full_precision": 0.773125,
+  "diffR": 0.999375,
+  "ari": 0.8934531041301764,
+  "clip_checkpoint": "icml_outputs/checkpoints/exp07_clip_s42/enc_m1.pth"
+ },
+ "43": {
+  "n": 9600,
+  "full_precision": 0.6375,
+  "diffR": 0.9998958333333333,
+  "ari": 0.6172465102595402,
+  "clip_checkpoint": "icml_outputs/checkpoints/exp07_clip_s43/enc_m1.pth"
+ },
+ "44": {
+  "n": 9600,
+  "full_precision": 0.7617708333333333,
+  "diffR": 0.99875,
+  "ari": 0.8044264431886753,
+  "clip_checkpoint": "icml_outputs/checkpoints/exp07_clip_s44/enc_m1.pth"
+ }
+}

@@ -21,6 +21,12 @@ Partner rules (always a DIFFERENT-shape candidate: CLIP cosine < 0.5):
 
     python3 steer_v2/exp22_mined_positives/residual_mining.py --sensitivity     # audit (writes icml_outputs/exp22...)
     python3 steer_v2/exp22_mined_positives/residual_mining.py --assets          # per-seed assets for train.py
+    python3 steer_v2/exp22_mined_positives/residual_mining.py --assets-9600     # Exp24: the 9,600 training pairs
+
+--assets-9600 (Exp24): the same recipe on the 9,600 TRAINING pairs of Exp14 (original 2,400 + the 7,200 extra pairs, in
+train.py ExpandedTrain order). The extra images are encoded with the SAME frozen Exp07 CLIP encoder (seed-matched; trained
+on the original 2,400 pairs, no labels); KMeans(15) clusters, templates and full-set partners over all 9,600. No
+validation / test / held-out / sealed image is read.
 """
 import argparse
 import json
@@ -132,6 +138,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sensitivity", action="store_true")
     ap.add_argument("--assets", action="store_true")
+    ap.add_argument("--assets-9600", action="store_true", help="Exp24: full-set partners over the 9,600 training pairs")
     ap.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44])
     ap.add_argument("--modes", nargs="*", default=None, help="audit only these template rules (results accumulate)")
     a = ap.parse_args()
@@ -172,6 +179,8 @@ def main():
                      f"{r_['full'] * 100:.1f} | {r_['mutual'] * 100:.1f} ({r_['mutual_cov'] * 100:.0f} %) | {r_['diffR'] * 100:.1f} |")
         open(out / "EXP22_mining_audit_template_rule_sensitivity.md", "w").write("\n".join(L) + "\n")
         print("\n".join(L))
+    if a.assets_9600:
+        assets_9600()
     if a.assets:
         os.makedirs(ASSETS, exist_ok=True)
         man = {}
@@ -191,6 +200,45 @@ def main():
                              fullsub_coverage=float((sub >= 0).mean()))
             print(seed, man[seed], flush=True)
         json.dump(man, open(os.path.join(ASSETS, "manifest.json"), "w"), indent=1)
+
+
+def assets_9600():
+    import torch
+    sys.path.insert(0, os.path.join(HERE, "..", "exp07_final_benchmark"))
+    from probe_encoders import feats
+    from pareto_ssl.networks import AlexNetEncoder
+    from lib.paths import PHASES
+    xd = PHASES["exp14"] / "dataset" / "trifeature_v2_A_C_train_extra7200"
+    recs = train_recs() + [dict(r, M1_path=str(xd / r["M1_path"]), M2_path=str(xd / r["M2_path"]))
+                           for r in json.load(open(xd / "metadata_train_extra.json"))]
+    assert len(recs) == 9600
+    R = np.array([r["R"] for r in recs]); U = np.array([r["U1"] for r in recs])            # scoring only
+    cache = os.path.join(ASSETS, "polar_train9600.npy")
+    if os.path.exists(cache):
+        rs = np.load(cache)
+    else:
+        rs = np.concatenate([polar_all(recs[:N_TRAIN]),
+                             np.array([polar(*contour_of(Image.open(os.path.join(DATA, r["M1_path"])))) for r in recs[N_TRAIN:]])])
+        np.save(cache, rs)
+    man = {}
+    root = os.path.abspath(os.path.join(HERE, "..", ".."))
+    for seed in (42, 43, 44):
+        enc = AlexNetEncoder(512)
+        ck = os.path.join(root, "icml_outputs", "checkpoints", f"exp07_clip_s{seed}", "enc_m1.pth")
+        enc.load_state_dict(torch.load(ck, map_location="cpu", weights_only=True))
+        E = feats(enc.to("cuda" if torch.cuda.is_available() else "cpu"), DATA, recs, "M1_path", "cuda" if torch.cuda.is_available() else "cpu")
+        E = E / np.linalg.norm(E, axis=1, keepdims=True)
+        e0 = clip_emb(seed)
+        assert np.abs(E[:N_TRAIN] - e0).max() < 5e-3, "re-encoded originals differ from the Exp13 asset"
+        cand = (E @ E.T) < 0.5; np.fill_diagonal(cand, False)
+        res, cl = residuals(rs, E.astype(np.float64), "kmeans:15")
+        D = descriptor(res)
+        p, mu = partners(D, cand)
+        np.savez_compressed(os.path.join(ASSETS, f"mining9600_s{seed}.npz"), full=p, clusters=cl)
+        man[seed] = dict(n=len(p), full_precision=float((U[p] == U)[p >= 0].mean()), diffR=float((R[p] != R)[p >= 0].mean()),
+                         ari=float(adjusted_rand_score(R, cl)), clip_checkpoint=os.path.relpath(ck, root))
+        print(seed, man[seed], flush=True)
+    json.dump(man, open(os.path.join(ASSETS, "manifest9600.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

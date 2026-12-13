@@ -39,6 +39,15 @@ factor's own vertex, probes on the original 2,400 labels; small test reported al
                         200 <= 1 % in every seed = converged.
   P4 U2 steering        U2 vertex - C (full) in B4 >= +2.0, CI > 0, 3/3 seeds (Exp11 criterion), and B4 - B reported.
   P5 U1                 U1@U1 full B4 - B and U1 vertex - C in B4 (Exp14 Q5 criterion) reported; no U1 change expected.
+
+Exp24 (--decisions exp24): conditional B_all with full-set mined U1 positives (M = exp24_cond_d9600full_s*) vs the identical
+recipe without them (B = exp14_cond_d9600_s*, the Exp14 9,600-pair reference). PRESPECIFIED (2026-12-13, before any Exp24
+run; cwes checkpoint, held-out 3000, encoder h at the factor's own vertex, probes on the original 2,400 labels):
+  Q1 U1 accessibility   M - B on U1@U1 full >= +5.0 with CI > 0 and positive on the small test
+  Q2 U1 STEERING        U1 preference response in M (U1 vertex - C, full) >= +2.0, CI > 0, 3/3 seeds (Exp11 criterion;
+                        B: -0.9) -- the question the whole U1 line has been asking
+  Q3 U2 steering kept   U2 response in M >= +2.0, CI > 0, 3/3 seeds and >= B's response - 1.0
+  Q4 R not hurt         M - B on R@R k=1 >= -3.0 and on R@R full >= -1.0
 """
 import argparse
 import glob
@@ -60,6 +69,7 @@ from analyze_dynamics import curves, ma, rules, K              # noqa: E402
 from common import PREFS, lam_key                              # noqa: E402
 
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
+FAM_24 = {"B": "exp14_cond_d9600_s{}", "M": "exp24_cond_d9600full_s{}"}
 FAM_14B = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}", "B2": "exp14_cond_d9600u2_s{}", "B4": "exp14_cond_d9600u4_s{}"}
 SEEDS = (42, 43, 44)
 ENC = {"R": ("m1", "R"), "U1": ("m1", "U1"), "U2": ("m2", "U2")}
@@ -89,12 +99,14 @@ def main():
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--pairs", nargs="*", default=[])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--decisions", choices=["exp14", "exp14b"], default="exp14")
+    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24"], default="exp14")
     a = ap.parse_args()
     global FAM
     if a.decisions == "exp14b":
         FAM = FAM_14B
-    contrasts = [("B", "A")] if a.decisions == "exp14" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
+    if a.decisions == "exp24":
+        FAM = FAM_24
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
@@ -103,6 +115,9 @@ def main():
     L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
           "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
+         ["# EXP24 tables — conditional B_all on 9,600 pairs with full-set mined U1 positives (M) vs without (B)", "",
+          "Identical Exp14 B recipe (PaLoRA, 200 epochs, 2,400 of 9,600 pairs per epoch, cwes); M adds the Exp22 full-set partner term inside L_U1 "
+          "(weighted by lambda_U1). Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp24" else
          ["# EXP14b tables — 9,600 training pairs at 1× / 2× / 4× optimiser updates (same 200-epoch schedule)", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs; B / B2 / B4 draw 2,400 / 4,800 / 9,600 of the 9,600 pairs per epoch "
           "(18 / 37 / 75 updates of 128). A (2,400 pairs) = reference row. Held-out 3000 | small test 200. Probes fit on the original "
@@ -139,7 +154,7 @@ def main():
                 L.append(f"| {f} | L_{comp} | {m[0]:.0f} | {m[1]:.3f} | {m[2]:.3f} | {m[3]:.3f} | {m[4]:+.3f} → {m[5]:+.3f} |")
             ax[j].set_title(f"L_{comp} at its own vertex (solid val, dotted train)"); ax[j].set_xlabel("epoch")
     ax[0].legend(fontsize=7); fig.tight_layout()
-    fig.savefig(out / ("loss_dynamics_A_vs_B.png" if a.decisions == "exp14" else "loss_dynamics_B_B2_B4.png"), dpi=130); plt.close(fig)
+    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png"}[a.decisions], dpi=130); plt.close(fig)
     L.append("")
     L += ["## Convergence: relative validation-loss improvement, epoch 175 → 200 (5-epoch mean; ≤ 1 % = converged)", "",
           "| family | " + " | ".join(f"L_{c}" for c in K) + " |", "|---|" + "---|" * len(K)]
@@ -268,6 +283,12 @@ def main():
         L.append("")
     # decisions
     L += ["# Decision (prespecified)", ""]
+    if a.decisions == "exp24":
+        decide_24(L, J)
+        open(out / "EXP24_tables_conditional_mined_U1_positives_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+        json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
+        print("\n".join(L[-8:])); print("->", out)
+        return
     if a.decisions == "exp14b":
         decide_14b(L, J, contrasts)
         open(out / "EXP14b_tables_more_updates_on_9600_pairs_heldout_and_test.md", "w").write("\n".join(L) + "\n")
@@ -296,6 +317,25 @@ def main():
     open(out / "EXP14_tables_training_set_size_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-8:])); print("->", out)
+
+
+def decide_24(L, J):
+    e, t = J.get("heldout|M-B|cwes|U1@U1|0"), J.get("test|M-B|cwes|U1@U1|0")
+    if e and t:
+        L.append(f"- Q1 U1 accessibility M − B: {efmt(e)} (test {efmt(t)}) → **{'YES' if e['mean'] >= 5 and e['lo'] > 0 and t['mean'] > 0 else 'NO'}**")
+    u, ub = J.get("heldout|resp|M|U1|0"), J.get("heldout|resp|B|U1|0")
+    if u:
+        ok = u["mean"] >= 2 and u["lo"] > 0 and u["pos_seeds"] == u["n_seeds"]
+        L.append(f"- Q2 U1 STEERING (U1 vertex − C) in M: {fmt_eff(u)} (B {fmt_eff(ub) if ub else '–'}) → **{'YES' if ok else 'NO'}**")
+    r, rb = J.get("heldout|resp|M|U2|0"), J.get("heldout|resp|B|U2|0")
+    if r and rb:
+        ok = r["mean"] >= 2 and r["lo"] > 0 and r["pos_seeds"] == r["n_seeds"] and r["mean"] >= rb["mean"] - 1
+        L.append(f"- Q3 U2 steering kept: M {fmt_eff(r)} vs B {fmt_eff(rb)} → **{'YES' if ok else 'NO'}**")
+    r1, ra = J.get("heldout|M-B|cwes|R@R|1"), J.get("heldout|M-B|cwes|R@R|0")
+    if r1 and ra:
+        L.append(f"- Q4 R not hurt: R k=1 M − B {efmt(r1)}, R full {efmt(ra)} → **{'YES' if r1['mean'] >= -3 and ra['mean'] >= -1 else 'NO'}**")
+    if not (e and u):
+        L.append("- incomplete — no decision")
 
 
 def decide_14b(L, J, contrasts):
