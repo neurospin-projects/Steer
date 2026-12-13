@@ -66,6 +66,12 @@ Exp18 (U1 objective follow-up; fixed arm, everything else as Exp13): --exp exp18
   The validation objective (checkpoint rule) keeps the ORIGINAL loss; generator labels are read only to LOG where the
   negative weight / the chosen positives fall. Checkpoint exp18_fixed_<shapeneg_t<T> | nnpos_a<A>>_<lam>_s<seed>.
 
+Exp19 (ORACLE diagnostic, uses labels during training -- an upper bound, never a method): --exp exp19 --u1-loss oracle
+  --nn-weight A: exactly the Exp18 nnpos term, but each anchor's extra positive is a RANDOM batch image with the SAME U1
+  class and a DIFFERENT shape class (generator labels), drawn independently per direction and step; anchors without
+  such an image get no extra term. Everything else (NT-Xent, CLUB, warm-up, validation with the original loss) as Exp18.
+  Checkpoint exp19_fixed_oracle_a<A>_<lam>_s<seed>.
+
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
 epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
@@ -131,6 +137,7 @@ class EvalViews(TrifeatureTrainDataset):
 
 U1_SHAPE_SIM = None       # exp13: (B, B) shape-embedding cosine of the current training batch, else None (original loss)
 U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, NN_LAST = "shapeneg", 0.1, 0.0, 0.5, None   # exp18 (set in main)
+ORACLE_J = None           # exp19: (j_ab, j_ba, has) label-chosen cross-shape same-U1 partners of the current batch
 
 
 def shape_ntxent(z1, z2, S_img, temperature=0.1, w_temperature=0.1):
@@ -152,16 +159,31 @@ def shape_ntxent(z1, z2, S_img, temperature=0.1, w_temperature=0.1):
     return (torch.logaddexp(s_pos, log_den) - s_pos).mean()
 
 
-def nn_positive(z1, z2, S_img, thresh=0.5, temperature=0.1):
+def oracle_partners(lab_u, lab_r, gen):
+    """exp19: for every anchor, a random batch index with the same U1 and a different R (two independent draws)."""
+    B = len(lab_u)
+    cand = (lab_u[:, None] == lab_u[None]) & (lab_r[:, None] != lab_r[None])
+    has = cand.any(1)
+    out = []
+    for _ in range(2):
+        u = torch.rand(B, B, generator=gen, device="cpu").to(lab_u.device)
+        out.append(u.masked_fill(~cand, -1.0).argmax(1))
+    return out[0], out[1], has
+
+
+def nn_positive(z1, z2, S_img, thresh=0.5, temperature=0.1, oracle=None):
     """exp18: cross-image positives with a different shape. z1, z2 = L2-normalised u1 projections of the two views (B, d);
     S_img = (B, B) label-free shape cosine. Returns the symmetric loss and the chosen partner of each view-1 anchor."""
     B = z1.shape[0]
     eye = torch.eye(B, dtype=torch.bool, device=z1.device)
     cand = (S_img < thresh) & ~eye
     with torch.no_grad():
-        j_ab = (z1 @ z2.T).masked_fill(~cand, float("-inf")).argmax(1)
-        j_ba = (z2 @ z1.T).masked_fill(~cand, float("-inf")).argmax(1)
-        has = cand.any(1)
+        if oracle is not None:
+            j_ab, j_ba, has = oracle
+        else:
+            j_ab = (z1 @ z2.T).masked_fill(~cand, float("-inf")).argmax(1)
+            j_ba = (z2 @ z1.T).masked_fill(~cand, float("-inf")).argmax(1)
+            has = cand.any(1)
     la = (z1 @ z2.T / temperature).masked_fill(eye, float("-inf"))
     lb = (z2 @ z1.T / temperature).masked_fill(eye, float("-inf"))
     if not bool(has.any()):
@@ -187,8 +209,8 @@ def objective(m, views, prefs, uniform, device, comps=False):
             nt = nt_xent(zu1, zu1b)
         elif U1_MODE == "shapeneg":
             nt = shape_ntxent(zu1, zu1b, U1_SHAPE_SIM, w_temperature=SHAPE_TEMP)
-        else:                                            # exp18 nnpos
-            l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH)
+        else:                                            # exp18 nnpos / exp19 oracle
+            l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH, oracle=ORACLE_J if U1_MODE == "oracle" else None)
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
         L_U1 = nt + LAM_CLUB * torch.clamp(m["club_1"](zu1, zr1.detach()), min=0.0)
         L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(m["club_2"](zu2, zr2.detach()), min=0.0)
@@ -243,7 +265,7 @@ def dw_ratio(enc):
 
 
 def main():
-    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH
+    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
@@ -253,7 +275,7 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19"], default="exp08")
     ap.add_argument("--encoder", choices=["lora_alexnet", "alexnet", "resnet18"], default="lora_alexnet",
                     help="exp17: plain AlexNet / ResNet-18 encoders for the fixed-preference diagnostic (no LoRA)")
     ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
@@ -263,7 +285,7 @@ def main():
     ap.add_argument("--pref-agg", choices=["mean", "sum"], default="mean")
     ap.add_argument("--variant", default=None, help="exp11 run tag, e.g. B_all")
     ap.add_argument("--cwes", action="store_true", help="also save the component-wise early-stopping checkpoint (cond)")
-    ap.add_argument("--u1-loss", choices=["ntxent", "shapeneg", "nnpos"], default="ntxent", help="exp13 / exp18: U1 NT-Xent variant")
+    ap.add_argument("--u1-loss", choices=["ntxent", "shapeneg", "nnpos", "oracle"], default="ntxent", help="exp13 / exp18 / exp19: U1 NT-Xent variant")
     ap.add_argument("--shape-temp", type=float, default=0.1, help="exp18: shape-weighting temperature of shapeneg (Exp13: 0.1)")
     ap.add_argument("--nn-weight", type=float, default=1.0, help="exp18 nnpos: weight A of the cross-shape positive term")
     ap.add_argument("--nn-thresh", type=float, default=0.5, help="exp18 nnpos: shape cosine below which a batch image is a candidate")
@@ -288,10 +310,12 @@ def main():
     assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp == "exp14", "data-size options belong to --exp exp14"
     assert a.exp != "exp14" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp14: --arm cond --schedule palora --variant <tag>"
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
-    assert a.u1_loss in ("ntxent", "shapeneg") or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
-    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
+    assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
+    assert (a.u1_loss == "oracle") == (a.exp == "exp19") and (a.exp != "exp19" or a.arm == "fixed"), \
+        "exp19 = the label ORACLE diagnostic: --arm fixed --u1-loss oracle (and only exp19 uses labels in training)"
+    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18", "exp19"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
     assert a.exp != "exp18" or (a.arm == "fixed" and a.u1_loss != "ntxent"), "exp18 = --arm fixed with --u1-loss shapeneg | nnpos"
-    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp == "exp18", "loss doses belong to --exp exp18"
+    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp in ("exp18", "exp19"), "loss doses belong to --exp exp18 / exp19"
     U1_MODE, SHAPE_TEMP, NN_THRESH = a.u1_loss, a.shape_temp, a.nn_thresh
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
     assert (a.encoder == "lora_alexnet") == (a.exp != "exp17") and (a.exp != "exp17" or a.arm == "fixed"), \
@@ -306,7 +330,7 @@ def main():
     regime = f"_{a.regime}" if a.exp == "exp10" and a.arm == "cond" else (f"_{a.schedule}" if a.exp == "exp10a" and a.arm == "cond" else "")
     if a.exp == "exp13":
         regime = f"_{a.u1_loss}"
-    if a.exp == "exp18":
+    if a.exp in ("exp18", "exp19"):
         regime = f"_{a.u1_loss}_" + (f"t{a.shape_temp:g}" if a.u1_loss == "shapeneg" else f"a{a.nn_weight:g}")
     if a.exp in ("exp11", "exp14"):
         regime = f"_{a.variant}"
@@ -345,7 +369,8 @@ def main():
         emb = torch.tensor(emb, device=a.device)
         _tr = json.load(open(os.path.join(a.data, "metadata.json")))[:N_TRAIN]
         lab_R = torch.tensor([r["R"] for r in _tr], device=a.device); lab_U = torch.tensor([r["U1"] for r in _tr], device=a.device)
-    train_ds = ExpandedTrain(a.data, a.extra_train) if a.extra_train else (IndexedViews if a.exp in ("exp13", "exp18") else TrifeatureTrainDataset)(a.data)
+    oracle_gen = torch.Generator().manual_seed(int(a.seed) * 7 + 19)     # exp19: own stream, data order unchanged
+    train_ds = ExpandedTrain(a.data, a.extra_train) if a.extra_train else (IndexedViews if a.exp in ("exp13", "exp18", "exp19") else TrifeatureTrainDataset)(a.data)
     sampler = torch.utils.data.RandomSampler(train_ds, replacement=False, num_samples=a.samples_per_epoch) if a.samples_per_epoch else None
     loader = DataLoader(train_ds, batch_size=a.batch_size, shuffle=sampler is None, sampler=sampler,
                         num_workers=4, pin_memory=True, drop_last=True)
@@ -384,7 +409,7 @@ def main():
         negstat, nnstat = [], []
         NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
         for batch in loader:
-            views, bidx = batch if a.exp in ("exp13", "exp18") else (batch, None)
+            views, bidx = batch if a.exp in ("exp13", "exp18", "exp19") else (batch, None)
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
             prefs = train_prefs(tau) if train_prefs is not None else schedule_prefs(a.schedule, GRID, step - 1, total_steps)
             if (step - 1) in diag_steps:
@@ -419,8 +444,11 @@ def main():
                     negstat.append([float((w_ * (r_[:, None] == r_[None])).sum(1).mean()), float((w_ * (u_[:, None] == u_[None])).sum(1).mean()),
                                     float(((r_[:, None] == r_[None]) & off).float().sum(1).mean() / (b_ - 1)),
                                     float((1.0 / (w_ ** 2).sum(1)).mean() / (b_ - 1))])
+            if a.u1_loss == "oracle":
+                ORACLE_J = oracle_partners(lab_U[bidx.to(a.device)], lab_R[bidx.to(a.device)], oracle_gen)
             loss, _ = objective(m, views, prefs, uniform, a.device)
-            if a.u1_loss == "nnpos" and NN_LAST is not None:
+            ORACLE_J = None
+            if a.u1_loss in ("nnpos", "oracle") and NN_LAST is not None:
                 with torch.no_grad():                    # labels only to LOG what the chosen cross-shape positives share
                     r_, u_ = lab_R[bidx.to(a.device)], lab_U[bidx.to(a.device)]
                     nnstat.append([float((u_[NN_LAST] == u_).float().mean()), float((r_[NN_LAST] == r_).float().mean()),

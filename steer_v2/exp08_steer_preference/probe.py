@@ -127,13 +127,13 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19"], default="exp08",
                     help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/; exp10a = the same "
                          "protocol over the 7 named preferences and the R-U1 / R-U2 / U1-U2 path points (encoder h and "
                          "the fixed fused heads `none` only), written to exp10a_annealing_gradients/")
     a = ap.parse_args()
     assert a.which in ("best", "final", "cwes") or (a.which.startswith("ep") and a.which[2:].isdigit()), a.which
-    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18")
+    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19")
     x10a = a.exp in ("exp10a", "exp11", "exp14")                     # exp11 = the Exp10a path protocol, written to exp11_adapter_placement/
     if x9:
         a.protocol = "exp09"

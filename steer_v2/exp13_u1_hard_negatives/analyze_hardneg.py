@@ -75,6 +75,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variants", nargs="*", default=["shape=exp13_fixed_shapeneg"], help="LABEL=checkpoint stem (before _U1_s / _C_s)")
     ap.add_argument("--exp18", action="store_true", help="Exp18 title, file name and promotion rule")
+    ap.add_argument("--exp19", action="store_true", help="Exp19 oracle title, file name and decision rule")
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--diag", default=None)
     ap.add_argument("--ckpts", default=None)
@@ -106,7 +107,8 @@ def main():
             q = q[q.readout == "none"]
         return None if len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
 
-    L = ["# EXP18 tables — U1 objective variants (softer shape weighting, cross-shape positives), fixed-preference models" if a.exp18 else
+    L = ["# EXP19 tables — ORACLE cross-shape positives (labels; upper bound) vs label-free variants, fixed-preference models" if a.exp19 else
+         "# EXP18 tables — U1 objective variants (softer shape weighting, cross-shape positives), fixed-preference models" if a.exp18 else
          "# EXP13 tables — shape-weighted negatives for the U1 objective, fixed-preference models", "",
          "Variants: " + ", ".join(f"{lab} = {stem}" for lab, stem in V), "",
          "orig = Exp08 fixed models (original U1 NT-Xent); shape = shape-weighted NT-Xent (Exp13). Cells: mean (s = seed sd, d = draw sd). "
@@ -192,13 +194,19 @@ def main():
               f"- (b) specialisation, {lab}: U1 − C: {efmt(spec)} (orig: {efmt(H('heldout|enc|U1_orig-C_orig|U1|all'))}) → {'YES' if cb else 'NO'}",
               f"- (c) deformation-specific: {'–' if cc is None else ('YES' if cc else 'NO')}",
               f"- (d) R cost (U1 arm full / k25, C arm full / k25): {', '.join(efmt(x) for x in rc)}"]
-        if a.exp18:
+        if a.exp19 and lab.startswith("or"):
+            g = acc["mean"]
+            v = ("POSITIVE QUALITY IS THE BOTTLENECK (correct cross-shape positives lift U1)" if g >= 5 and acc["lo"] > 0 else
+                 "OBJECTIVE FORM CANNOT SPECIALISE DEFORMATION (even correct positives do not lift U1)" if g < 2 else "PARTIAL")
+            L.append(f"- **Exp19 oracle rule (U1 − orig >= +5, CI > 0 / < +2): {v}**")
+        elif a.exp18:
             ok = ca and cb and rc[3] is not None and rc[3]["mean"] >= -5
             L.append(f"- **{'PROMOTE: run a conditional B_all experiment with this U1 loss' if ok else 'do not promote'}**")
         else:
             L.append(f"- **{'Recommend a conditional B_all experiment with the shape-weighted U1 loss' if cb else 'No U1 specialisation: do not move to conditional STEER with this loss'}**")
         L.append("")
-    open(out / ("EXP18_tables_U1_objective_variants_fixed_models_heldout_and_test.md" if a.exp18 else
+    open(out / ("EXP19_tables_oracle_cross_shape_positives_fixed_models_heldout_and_test.md" if a.exp19 else
+                "EXP18_tables_U1_objective_variants_fixed_models_heldout_and_test.md" if a.exp18 else
                 "EXP13_tables_shape_weighted_negatives_fixed_models_heldout_and_test.md"), "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-7:])); print("->", out)
