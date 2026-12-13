@@ -21,6 +21,24 @@ PRESPECIFIED (2026-12-12, before any Exp14 run; validation-only checkpoint rule 
   Q7 pair memorisation      reported from pair_identity.py: top-1 partner identification on seen vs unseen pairs.
 
     python3 steer_v2/exp14_datascale/analyze_datascale.py --root <icml_outputs root> --probes <exp14 probes> --pairs <pair_identity.json> --out <dir>
+
+Exp14b (optimisation follow-up; --decisions exp14b): the 9,600-pair arm at more optimiser updates, same 200-epoch schedule
+(cosine LR stepped per epoch over 200 epochs, PaLoRA preference schedule over the run's own total steps, per-epoch
+validation, cwes rule), only the pairs drawn per epoch change:
+    B   exp14_cond_d9600_s*     2,400 pairs / epoch   3,600 updates   48 exposures per pair   (Exp14 B, reference)
+    B2  exp14_cond_d9600u2_s*   4,800 pairs / epoch   7,200 updates   96 exposures per pair
+    B4  exp14_cond_d9600u4_s*   9,600 pairs / epoch  14,400 updates  192 exposures per pair  (= A's exposures)
+    A   exp14_cond_d2400_s*     reference row only (2,400 pairs, 3,600 updates, 192 exposures)
+PRESPECIFIED (2026-12-13, before any Exp14b run; primary contrast B4 - B, cwes checkpoint, held-out 3000, encoder h at the
+factor's own vertex, probes on the original 2,400 labels; small test reported alongside):
+  P1 U2 restored        RESTORED iff U2@U2 full B4 - B >= +3.0 with CI > 0 AND B4 >= A - 1.0;
+                        IMPROVED iff B4 - B CI > 0 but B4 < A - 1.0; otherwise NOT RESTORED.
+  P2 R not re-overfit   iff in every B4 seed the final L_R gap (val - train) <= +0.5, training-pair identification at cwes
+                        (original + extra pairs) <= 10 % (A: 66.5 %), and R k=1 B4 - B > -3.0.
+  P3 convergence        per arm and component: relative improvement of the 5-epoch-mean validation loss from epoch 175 to
+                        200 <= 1 % in every seed = converged.
+  P4 U2 steering        U2 vertex - C (full) in B4 >= +2.0, CI > 0, 3/3 seeds (Exp11 criterion), and B4 - B reported.
+  P5 U1                 U1@U1 full B4 - B and U1 vertex - C in B4 (Exp14 Q5 criterion) reported; no U1 change expected.
 """
 import argparse
 import glob
@@ -42,6 +60,7 @@ from analyze_dynamics import curves, ma, rules, K              # noqa: E402
 from common import PREFS, lam_key                              # noqa: E402
 
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
+FAM_14B = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}", "B2": "exp14_cond_d9600u2_s{}", "B4": "exp14_cond_d9600u4_s{}"}
 SEEDS = (42, 43, 44)
 ENC = {"R": ("m1", "R"), "U1": ("m1", "U1"), "U2": ("m2", "U2")}
 CKS = ["ep025", "ep050", "best", "ep100", "ep150", "cwes", "final"]
@@ -68,20 +87,30 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--probes", nargs="+", required=True)
-    ap.add_argument("--pairs", default=None)
+    ap.add_argument("--pairs", nargs="*", default=[])
     ap.add_argument("--out", required=True)
+    ap.add_argument("--decisions", choices=["exp14", "exp14b"], default="exp14")
     a = ap.parse_args()
+    global FAM
+    if a.decisions == "exp14b":
+        FAM = FAM_14B
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
                if os.path.exists(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))} for f, p in FAM.items()}
     logs = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", FAM[f].format(s), "train_log.json"))) for s in cfg[f]} for f in FAM}
-    L = ["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
-         "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
-         "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""]
+    L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
+          "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
+          "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
+         ["# EXP14b tables — 9,600 training pairs at 1× / 2× / 4× optimiser updates (same 200-epoch schedule)", "",
+          "B_all conditional STEER, PaLoRA schedule, 200 epochs; B / B2 / B4 draw 2,400 / 4,800 / 9,600 of the 9,600 pairs per epoch "
+          "(18 / 37 / 75 updates of 128). A (2,400 pairs) = reference row. Held-out 3000 | small test 200. Probes fit on the original "
+          "2,400 labels unless marked 9,600.", ""])
     # exposure / compute
     L += ["## Sample exposure and compute", "", "| family | unique training pairs | optimiser updates | pairs processed | exposures per pair | minutes |", "|---|---|---|---|---|---|"]
-    for f, n in (("A", 2400), ("B", 9600)):
+    for f in FAM:
+        n = 9600 if any(c.get("extra_train") for c in cfg[f].values()) else 2400
         if cfg[f]:
             st = np.mean([c.get("steps", 3600) for c in cfg[f].values()]); mi = np.mean([c["minutes"] for c in cfg[f].values()])
             L.append(f"| {f} | {n} | {st:.0f} | {st * 128:,.0f} | {st * 128 / n:.0f} | {mi:.0f} |")
@@ -89,7 +118,8 @@ def main():
     # dynamics
     L += ["## Loss dynamics (each component at its own vertex; mean over seeds)", "",
           "| family | component | best val epoch (5-ep mean) | val at min | val at end | train at end | gap at min → end |", "|---|---|---|---|---|---|---|"]
-    J = {"gap_end": {}, "best_ep": {}}
+    J = {"gap_end": {}, "best_ep": {}, "conv": {}}
+    colour = {f: f"C{i}" for i, f in enumerate(FAM)}
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.5))
     for f in FAM:
         for j, comp in enumerate(K):
@@ -98,14 +128,25 @@ def main():
                 v, t = curves(lg, "val")[comp], curves(lg, "train_eval")[comp]
                 e = int(np.argmin(ma(v)))
                 rows.append((e + 1, ma(v)[e], v[-1], t[-1], v[e] - t[e], v[-1] - t[-1]))
-                ax[j].plot(np.arange(1, len(v) + 1), v, color="C3" if f == "B" else "C0", lw=0.8, ls="-", alpha=0.8, label=f"{f} val" if s == 42 else None)
-                ax[j].plot(np.arange(1, len(t) + 1), t, color="C3" if f == "B" else "C0", lw=0.8, ls=":", alpha=0.8, label=f"{f} train" if s == 42 else None)
+                sm = ma(v)
+                if len(sm) >= 200:
+                    J["conv"].setdefault(f"{f}|{comp}", []).append(float((sm[174] - sm[199]) / abs(sm[199])))
+                ax[j].plot(np.arange(1, len(v) + 1), v, color=colour[f], lw=0.8, ls="-", alpha=0.8, label=f"{f} val" if s == 42 else None)
+                ax[j].plot(np.arange(1, len(t) + 1), t, color=colour[f], lw=0.8, ls=":", alpha=0.8, label=f"{f} train" if s == 42 else None)
                 J["gap_end"].setdefault(f"{f}|{comp}", []).append(v[-1] - t[-1]); J["best_ep"].setdefault(f"{f}|{comp}", []).append(e + 1)
             if rows:
                 m = np.array(rows).mean(0)
                 L.append(f"| {f} | L_{comp} | {m[0]:.0f} | {m[1]:.3f} | {m[2]:.3f} | {m[3]:.3f} | {m[4]:+.3f} → {m[5]:+.3f} |")
-            ax[j].set_title(f"L_{comp} at its own vertex (A blue, B red; solid val, dotted train)"); ax[j].set_xlabel("epoch")
-    ax[0].legend(fontsize=7); fig.tight_layout(); fig.savefig(out / "loss_dynamics_A_vs_B.png", dpi=130); plt.close(fig)
+            ax[j].set_title(f"L_{comp} at its own vertex (solid val, dotted train)"); ax[j].set_xlabel("epoch")
+    ax[0].legend(fontsize=7); fig.tight_layout()
+    fig.savefig(out / ("loss_dynamics_A_vs_B.png" if a.decisions == "exp14" else "loss_dynamics_B_B2_B4.png"), dpi=130); plt.close(fig)
+    L.append("")
+    L += ["## Convergence: relative validation-loss improvement, epoch 175 → 200 (5-epoch mean; ≤ 1 % = converged)", "",
+          "| family | " + " | ".join(f"L_{c}" for c in K) + " |", "|---|" + "---|" * len(K)]
+    for f in FAM:
+        if any(f"{f}|{c}" in J["conv"] for c in K):
+            L.append(f"| {f} | " + " | ".join(("–" if f"{f}|{c}" not in J["conv"] else
+                     f"{np.mean(J['conv'][f'{f}|{c}']) * 100:.2f} % (max {np.max(J['conv'][f'{f}|{c}']) * 100:.2f})") for c in K) + " |")
     L.append("")
     # checkpoint rules
     L += ["## Checkpoint rules (validation only): selected epoch per seed and normalised regret at it", "",
@@ -148,16 +189,17 @@ def main():
                 cells = [fmt_abs(stats(M(f, w, lam, fac, k, split))) for lam, fac, k in cols]
                 if any(c != "–" for c in cells):
                     L.append(f"| {f} | {w} | " + " | ".join(cells) + " |")
-        L += ["", f"## B − A at matched checkpoints ({title})", "", "| checkpoint | " + " | ".join(f"{fac}@{lam} {'all' if k == 0 else f'k={k}'}" for lam, fac, k in cols) + " |",
-              "|---|" + "---|" * len(cols)]
-        for w in CKS:
-            cells = []
-            for lam, fac, k in cols:
-                e = unpaired(M("B", w, lam, fac, k, split), M("A", w, lam, fac, k, split), rng)
-                J[f"{split}|{w}|{fac}@{lam}|{k}"] = e
-                cells.append(efmt(e))
-            if any(c != "–" for c in cells):
-                L.append(f"| {w} | " + " | ".join(cells) + " |")
+        for hi_, lo_ in contrasts:
+            L += ["", f"## {hi_} − {lo_} at matched checkpoints ({title})", "", "| checkpoint | " + " | ".join(f"{fac}@{lam} {'all' if k == 0 else f'k={k}'}" for lam, fac, k in cols) + " |",
+                  "|---|" + "---|" * len(cols)]
+            for w in CKS:
+                cells = []
+                for lam, fac, k in cols:
+                    e = unpaired(M(hi_, w, lam, fac, k, split), M(lo_, w, lam, fac, k, split), rng)
+                    J[f"{split}|{w}|{fac}@{lam}|{k}" if (hi_, lo_) == ("B", "A") else f"{split}|{hi_}-{lo_}|{w}|{fac}@{lam}|{k}"] = e
+                    cells.append(efmt(e))
+                if any(c != "–" for c in cells):
+                    L.append(f"| {w} | " + " | ".join(cells) + " |")
         L.append("")
         # steering at cwes: responses, vs adapter-off, paths
         L += [f"## Preference response at the cwes checkpoint ({title}; vertex − C and vertex − adapters off, paired)", "",
@@ -209,19 +251,29 @@ def main():
                 m = np.mean(vals, 0); L.append(f"| {f} | {w} | {m[0]:+.3f} | {m[1]:.3f} |")
     L.append("")
     # pair identity
-    if a.pairs and os.path.exists(a.pairs):
-        P = json.load(open(a.pairs))
+    P = {}
+    for pp in a.pairs:
+        if os.path.exists(pp):
+            P.update(json.load(open(pp)))
+    if P:
         L += ["## Pair-identity memorisation of the R objective (top-1 true-partner identification among same-shape M2; chance in brackets)", "",
-              "| family | checkpoint | original training pairs (seen by A and B) | extra pairs (seen only by B) | held-out pairs (unseen) |", "|---|---|---|---|---|"]
+              "| family | checkpoint | original 2,400 training pairs | extra 7,200 pairs (trained on by the 9,600-pair arms only) | held-out pairs (unseen) |", "|---|---|---|---|---|"]
         for f in FAM:
             for w in ("ep050", "best", "cwes", "final"):
                 vs = [P[k] for k in P if k.split("|")[1] == w and k.split("|")[0].startswith(FAM[f].replace("{}", "")) and k.split("|")[0][len(FAM[f]) - 2:].isdigit()]
                 if vs:
                     c = lambda nm: f"{np.mean([v[nm]['top1'] for v in vs]) * 100:.1f} % ({np.mean([v[nm]['chance'] for v in vs]) * 100:.1f}) rank {np.mean([v[nm]['mean_pct_rank'] for v in vs]):.2f}"   # noqa: E731
                     L.append(f"| {f} | {w} | {c('orig_train')} | {c('extra_train')} | {c('heldout')} |")
+                    J[f"pairs|{f}|{w}"] = [max(v["orig_train"]["top1"], v["extra_train"]["top1"]) for v in vs]
         L.append("")
     # decisions
     L += ["# Decision (prespecified)", ""]
+    if a.decisions == "exp14b":
+        decide_14b(L, J, contrasts)
+        open(out / "EXP14b_tables_more_updates_on_9600_pairs_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+        json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
+        print("\n".join(L[-12:])); print("->", out)
+        return
     gA, gB = J["gap_end"].get("A|R"), J["gap_end"].get("B|R")
     eA, eB = J["best_ep"].get("A|R"), J["best_ep"].get("B|R")
     if gA and gB and len(gA) == len(gB):
@@ -244,6 +296,30 @@ def main():
     open(out / "EXP14_tables_training_set_size_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-8:])); print("->", out)
+
+
+def decide_14b(L, J, contrasts):
+    e = J.get("heldout|B4-B|cwes|U2@U2|0"); t = J.get("test|B4-B|cwes|U2@U2|0"); ea = J.get("heldout|B4-A|cwes|U2@U2|0")
+    if e and ea:
+        v = "RESTORED" if e["mean"] >= 3 and e["lo"] > 0 and ea["mean"] >= -1 else ("IMPROVED" if e["lo"] > 0 else "NOT RESTORED")
+        L.append(f"- P1 U2@U2 full at cwes: B4 − B {efmt(e)} (test {efmt(t)}); B4 − A {efmt(ea)} → **{v}**")
+    g = J["gap_end"].get("B4|R"); pr = J.get("pairs|B4|cwes"); r1 = J.get("heldout|B4-B|cwes|R@R|1")
+    if g and r1:
+        ok = all(x <= 0.5 for x in g) and (pr is None or all(x <= 0.10 for x in pr)) and r1["mean"] > -3
+        L.append(f"- P2 R not re-overfit: B4 final L_R gaps {[round(x, 2) for x in g]}, training-pair identification at cwes "
+                 f"{'–' if pr is None else [f'{x * 100:.1f} %' for x in pr]}, R k=1 B4 − B {efmt(r1)} → **{'YES' if ok else 'NO'}**")
+    for f in ("B", "B2", "B4"):
+        cv = {c: J["conv"].get(f"{f}|{c}") for c in K}
+        if all(cv.values()):
+            L.append(f"- P3 convergence {f}: " + ", ".join(f"L_{c} {np.mean(v) * 100:.2f} % (max {np.max(v) * 100:.2f})" for c, v in cv.items())
+                     + f" → **{'converged' if all(np.max(v) <= 0.01 for v in cv.values()) else 'not converged'}**")
+    r = J.get("heldout|resp|B4|U2|0"); rb = J.get("heldout|resp|B|U2|0")
+    if r:
+        L.append(f"- P4 U2 steering B4: {fmt_eff(r)} (B {fmt_eff(rb) if rb else '–'}) → **{'YES' if r['mean'] >= 2 and r['lo'] > 0 and r['pos_seeds'] == r['n_seeds'] else 'NO'}**")
+    u = J.get("heldout|B4-B|cwes|U1@U1|0"); ur = J.get("heldout|resp|B4|U1|0")
+    if u and ur:
+        L.append(f"- P5 U1: U1@U1 full B4 − B {efmt(u)}; U1 response in B4 {fmt_eff(ur)} → "
+                 f"**{'YES' if ur['mean'] >= 2 and ur['lo'] > 0 and ur['pos_seeds'] == ur['n_seeds'] else 'NO'}**")
 
 
 if __name__ == "__main__":
