@@ -523,7 +523,7 @@ def main():
         w_ = (1 / 3, 1 / 3, 1 / 3) if a.arm == "off" else PREFS[a.lam]
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
-    assert not a.cwes or a.exp in ("exp11", "exp14", "exp20"), "--cwes belongs to --exp exp11 / exp14 / exp20"
+    assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         negstat, nnstat = [], []
