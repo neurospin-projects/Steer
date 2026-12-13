@@ -159,7 +159,7 @@ def main():
     diag["restore_max_abs_diff"] = max(float((ref[k][i] - now[k][i]).abs().max()) for k in ref for i in (0, 1))
     assert diag["restore_max_abs_diff"] < 1e-4, f"checkpoint restoration mismatch {diag['restore_max_abs_diff']}"
     # V1 probe-loader scale (alpha omitted -> 1.0): how far its h is from the trained model's h
-    if hasattr(m["enc_m1"].classifier, "scale"):
+    if hasattr(getattr(m["enc_m1"], "classifier", None), "scale"):
         sc0 = m["enc_m1"].classifier.scale
         for e in ("enc_m1", "enc_m2"):
             m[e].classifier.scale = 1.0
@@ -209,7 +209,7 @@ def main():
             np.savez_compressed(out / "feats" / f"{key}.npz", m1=F["heldout"]["m1"].astype(np.float16),
                                 m2=F["heldout"]["m2"].astype(np.float16))
         # LoRA share of the pre-normalisation output on held-out images
-        if lam is not None and hasattr(m["enc_m1"].classifier, "A_r") and not getattr(m["enc_m1"], "multilayer", False):
+        if lam is not None and hasattr(getattr(m["enc_m1"], "classifier", None), "A_r") and not getattr(m["enc_m1"], "multilayer", False):
             with torch.no_grad():
                 (pa, pb), (pc, pd) = mix(lam)
                 rat = []

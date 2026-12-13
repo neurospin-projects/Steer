@@ -195,7 +195,7 @@ def eval_objective(m, ds, prefs, uniform, report, device):
 
 
 def dw_ratio(enc):
-    if not hasattr(enc.classifier, "A_r"):
+    if not hasattr(getattr(enc, "classifier", None), "A_r"):          # plain AlexNet / ResNet-18 (exp17): no LoRA
         return None
     l = enc.classifier
     w = float(l.linear.weight.norm())
