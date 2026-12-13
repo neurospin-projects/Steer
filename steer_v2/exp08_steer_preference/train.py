@@ -72,6 +72,13 @@ Exp19 (ORACLE diagnostic, uses labels during training -- an upper bound, never a
   such an image get no extra term. Everything else (NT-Xent, CLUB, warm-up, validation with the original loss) as Exp18.
   Checkpoint exp19_fixed_oracle_a<A>_<lam>_s<seed>.
 
+Exp20 (strength of the U1 uniqueness penalty): --exp exp20 --club-u1 X sets the weight of the U1 CLUB term only
+  (L_U1 = NT-Xent + X * max(0, CLUB(z_u1, z_r1))); the U2 term keeps 0.5 and the critic is trained as always, so the CLUB
+  estimate is still measured at X = 0. Fixed arms: checkpoint exp20_fixed_club<X>_<lam>_s<seed> (Exp08 settings).
+  Conditional arm: the Exp14 9,600-pair B_all recipe (--schedule palora --placement all --cwes --extra-train ...
+  --samples-per-epoch 2400 --variant <tag>), checkpoint exp20_cond_<variant>_s<seed>. Every run logs the raw CLUB
+  estimates (validation, train_eval: CLUB_U1 / CLUB_U2, before clamp and weight) per epoch.
+
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
 epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
@@ -137,6 +144,7 @@ class EvalViews(TrifeatureTrainDataset):
 
 U1_SHAPE_SIM = None       # exp13: (B, B) shape-embedding cosine of the current training batch, else None (original loss)
 U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, NN_LAST = "shapeneg", 0.1, 0.0, 0.5, None   # exp18 (set in main)
+LAM_CLUB_U1 = LAM_CLUB    # exp20: weight of the U1 CLUB term (set in main)
 ORACLE_J = None           # exp19: (j_ab, j_ba, has) label-chosen cross-shape same-U1 partners of the current batch
 
 
@@ -212,13 +220,14 @@ def objective(m, views, prefs, uniform, device, comps=False):
         else:                                            # exp18 nnpos / exp19 oracle
             l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH, oracle=ORACLE_J if U1_MODE == "oracle" else None)
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
-        L_U1 = nt + LAM_CLUB * torch.clamp(m["club_1"](zu1, zr1.detach()), min=0.0)
-        L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(m["club_2"](zu2, zr2.detach()), min=0.0)
+        c1, c2 = m["club_1"](zu1, zr1.detach()), m["club_2"](zu2, zr2.detach())
+        L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
+        L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(c2, min=0.0)
         pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
         tot = tot + pl
         if comps:
             parts[lam_key(lam)] = float(pl)
-            for k, v in (("L_R", L_R), ("L_U1", L_U1), ("L_U2", L_U2)):
+            for k, v in (("L_R", L_R), ("L_U1", L_U1), ("L_U2", L_U2), ("CLUB_U1", c1), ("CLUB_U2", c2)):
                 parts[k] = parts.get(k, 0.0) + float(v) / len(prefs)
     return tot / len(prefs), parts
 
@@ -265,7 +274,7 @@ def dw_ratio(enc):
 
 
 def main():
-    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J
+    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
@@ -275,7 +284,8 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20"], default="exp08")
+    ap.add_argument("--club-u1", type=float, default=None, help="exp20: weight of the U1 CLUB term (default 0.5 = LAM_CLUB)")
     ap.add_argument("--encoder", choices=["lora_alexnet", "alexnet", "resnet18"], default="lora_alexnet",
                     help="exp17: plain AlexNet / ResNet-18 encoders for the fixed-preference diagnostic (no LoRA)")
     ap.add_argument("--placement", choices=["final", "late", "all"], default="final")
@@ -304,11 +314,15 @@ def main():
     a = ap.parse_args()
     assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
-    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14")), "--schedule / --diag belong to --exp exp10a/exp11/exp14 --arm cond"
+    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14", "exp20")), "--schedule / --diag belong to --exp exp10a/exp11/exp14/exp20 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
-    assert not custom or a.exp in ("exp11", "exp14"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
-    assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp == "exp14", "data-size options belong to --exp exp14"
+    assert not custom or a.exp in ("exp11", "exp14", "exp20"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
+    assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp in ("exp14", "exp20"), "data-size options belong to --exp exp14 / exp20"
     assert a.exp != "exp14" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp14: --arm cond --schedule palora --variant <tag>"
+    assert (a.club_u1 is not None) == (a.exp == "exp20"), "--club-u1 is required for, and only for, --exp exp20"
+    assert a.exp != "exp20" or a.arm == "fixed" or (a.schedule == "palora" and a.variant), "exp20 cond: --schedule palora --variant <tag>"
+    if a.club_u1 is not None:
+        LAM_CLUB_U1 = a.club_u1
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
     assert (a.u1_loss == "oracle") == (a.exp == "exp19") and (a.exp != "exp19" or a.arm == "fixed"), \
@@ -332,8 +346,10 @@ def main():
         regime = f"_{a.u1_loss}"
     if a.exp in ("exp18", "exp19"):
         regime = f"_{a.u1_loss}_" + (f"t{a.shape_temp:g}" if a.u1_loss == "shapeneg" else f"a{a.nn_weight:g}")
-    if a.exp in ("exp11", "exp14"):
+    if a.exp in ("exp11", "exp14") or (a.exp == "exp20" and a.arm == "cond"):
         regime = f"_{a.variant}"
+    if a.exp == "exp20" and a.arm == "fixed":
+        regime = f"_club{a.club_u1:g}"
     if a.exp == "exp17":
         regime = f"_{a.encoder}"
     name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
@@ -403,7 +419,7 @@ def main():
         w_ = (1 / 3, 1 / 3, 1 / 3) if a.arm == "off" else PREFS[a.lam]
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
-    assert not a.cwes or a.exp in ("exp11", "exp14"), "--cwes belongs to --exp exp11 / exp14"
+    assert not a.cwes or a.exp in ("exp11", "exp14", "exp20"), "--cwes belongs to --exp exp11 / exp14 / exp20"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         negstat, nnstat = [], []
@@ -517,7 +533,7 @@ def main():
         for k in m:
             m[k].load_state_dict(torch.load(ck / f"cwes_{k}.pth", map_location=a.device, weights_only=True))
         torch.save(reference_embeddings(m, x1, x2), ck / "ref_cwes.pt")
-    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, latent_dim=a.latent, proj_dim=a.proj,
+    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, lam_club_u1=LAM_CLUB_U1, latent_dim=a.latent, proj_dim=a.proj,
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=a.lora_alpha, lora_lr_mult=a.lora_lr_mult, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
                    n_adapter_params=sum(p.numel() for n, p in named if any(s_ in n for s_ in LORA_KEYS)),

@@ -127,18 +127,19 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--date", default=None, help="output dir date (default today)")
     ap.add_argument("--protocol", choices=["v1", "v2"], default="v2")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20"], default="exp08",
                     help="exp10 = the Exp09 protocol written to exp10_conditional_training_diagnosis/; exp10a = the same "
                          "protocol over the 7 named preferences and the R-U1 / R-U2 / U1-U2 path points (encoder h and "
                          "the fixed fused heads `none` only), written to exp10a_annealing_gradients/")
     a = ap.parse_args()
     assert a.which in ("best", "final", "cwes") or (a.which.startswith("ep") and a.which[2:].isdigit()), a.which
-    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19")
+    x9 = a.exp in ("exp09", "exp10", "exp10a", "exp10c", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20")
     x10a = a.exp in ("exp10a", "exp11", "exp14")                     # exp11 = the Exp10a path protocol, written to exp11_adapter_placement/
     if x9:
         a.protocol = "exp09"
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
+    x10a = x10a or (a.exp == "exp20" and cfg["arm"] == "cond")     # exp20 conditional runs: the Exp14 path protocol
     arm, tag = cfg["arm"], cfg["name"]
     out = (out_dir(a.exp, "probes", date=a.date) if x9 else
            out_dir("exp08", "probes" if a.protocol == "v1" else "probes_v2", date=a.date)) / (f"{tag}_{a.which}" + ("_probeX" if a.probe_train == "expanded" else ""))
@@ -235,11 +236,15 @@ def main():
             with torch.no_grad():
                 blocks = {s: fuse(m, h1, h2) for s, (h1, h2) in hh.items()}
             ros = ["none"] if (reduced or x10a) else ["none", "cat4"] + (["dim"] if arm in ("cond", "off") else [])
+            if a.exp == "exp20":
+                ros = ros + ["u1"]                            # exp20: the u1 head alone (256-d), where the CLUB penalty acts
             for ro in ros:
                 if ro != "dim" and arm == "off" and name != "C":
                     continue                                  # lambda-free on both sides: one pass suffices
                 if ro == "cat4":
                     F = {s: {"z": torch.nn.functional.normalize(torch.cat(b[3], -1), dim=-1).cpu().numpy()} for s, b in blocks.items()}
+                elif ro == "u1":
+                    F = {s: {"z": torch.nn.functional.normalize(b[1], dim=-1).cpu().numpy()} for s, b in blocks.items()}
                 else:
                     F = {s: {"z": readout(*b[:3], lam, ro).cpu().numpy()} for s, b in blocks.items()}
                 run_probes(F, lab, zt, dict(base0, level="head", readout=ro, lam=lam_key(lam), lam_vec=lam),
