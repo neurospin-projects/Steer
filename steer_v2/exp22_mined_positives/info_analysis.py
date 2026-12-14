@@ -85,6 +85,8 @@ def main():
     ap.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44])
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--which", default="best", help="checkpoint (best | cwes | final)")
+    ap.add_argument("--lam", default=None, help="evaluate every model at this named preference (conditional models); default: own lambda / C")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     fp = os.path.join(a.out, "info.json")
@@ -100,10 +102,10 @@ def main():
             ck = os.path.join(a.ckpts, f"{stem}_s{s}")
             if key in res or not os.path.exists(os.path.join(ck, "config.json")):
                 continue
-            m, cfg = load(ck, "best", a.device)
+            m, cfg = load(ck, a.which, a.device)
             for v in m.values():
                 v.eval()
-            lam = tuple(cfg["train_lam"]) if cfg.get("train_lam") else PREFS["C"]
+            lam = PREFS[a.lam] if a.lam else (tuple(cfg["train_lam"]) if cfg.get("train_lam") else PREFS["C"])
             F = {sp: feats(m, lam, rr, a.device) for sp, rr in S.items()}
             r_ = {}
             for rep, ix in (("h", 0), ("u1", 1)):

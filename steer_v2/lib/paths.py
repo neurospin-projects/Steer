@@ -47,6 +47,7 @@ PHASES = {
     "exp22": ICML / "exp22_mined_positives",
     "exp23": ICML / "exp23_r_memorisation",
     "exp24": ICML / "exp24_cond_mined_positives",
+    "exp25": ICML / "exp25_gradient_routing",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",

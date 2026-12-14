@@ -48,6 +48,18 @@ run; cwes checkpoint, held-out 3000, encoder h at the factor's own vertex, probe
                         B: -0.9) -- the question the whole U1 line has been asking
   Q3 U2 steering kept   U2 response in M >= +2.0, CI > 0, 3/3 seeds and >= B's response - 1.0
   Q4 R not hurt         M - B on R@R k=1 >= -3.0 and on R@R full >= -1.0
+
+Exp25 (--decisions exp25): gradient routing of the mined term. Families (all re-probed with the Exp25 protocol: encoder,
+fused heads, every individual head, adapters off): B0 = exp14_cond_d9600 (no mining), A = exp24_cond_d9600full (mined term
+everywhere), Rh = exp25 route u1ad_head (U1 adapters + u1 head), Ra = exp25 route u1ad (U1 adapters only).
+PRESPECIFIED (2026-12-14, before any Exp25 run; cwes, held-out 3000, full labels unless stated), per routed arm X:
+  Q1 U1 STEERING        encoder U1 response (U1 vertex - C) >= +2.0, CI > 0, 3/3 seeds  (u1-head response reported too)
+  Q2 learning kept      U1@U1 (encoder) >= A - 5.0 AND X - B0 >= +15.0
+  Q3 R one-shot         R@R k=1 >= B0 - 3.0
+  Q4 U2 steering        U2 response >= +2.0, CI > 0, 3/3 seeds
+  Q5 adapter-borne      U1@U1 - U1@adapters-off >= +5.0, CI > 0 (deformation depends on the preference-controlled parts)
+  Q6 not manufactured   U1 at the centroid and at the R vertex >= B0 - 2.0 (no steering by degrading other preferences)
+  verdict: STEERING ACHIEVED iff Q1 and Q2 and Q6; if Q1 fails in both arms -> routing is not sufficient.
 """
 import argparse
 import glob
@@ -69,6 +81,8 @@ from analyze_dynamics import curves, ma, rules, K              # noqa: E402
 from common import PREFS, lam_key                              # noqa: E402
 
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
+FAM_25 = {"B0": "exp14_cond_d9600_s{}", "A": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}",
+          "Ra": "exp25_cond_d9600route_u1ad_s{}"}
 FAM_24 = {"B": "exp14_cond_d9600_s{}", "M": "exp24_cond_d9600full_s{}"}
 FAM_14B = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}", "B2": "exp14_cond_d9600u2_s{}", "B4": "exp14_cond_d9600u4_s{}"}
 SEEDS = (42, 43, 44)
@@ -99,14 +113,16 @@ def main():
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--pairs", nargs="*", default=[])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24"], default="exp14")
+    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24", "exp25"], default="exp14")
     a = ap.parse_args()
     global FAM
     if a.decisions == "exp14b":
         FAM = FAM_14B
     if a.decisions == "exp24":
         FAM = FAM_24
-    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
+    if a.decisions == "exp25":
+        FAM = FAM_25
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions == "exp25" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
@@ -115,6 +131,9 @@ def main():
     L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
           "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
+         ["# EXP25 tables — gradient routing of the mined U1 term: B0 (no mining) / A (Exp24, everywhere) / Rh (U1 adapters + u1 head) / Ra (U1 adapters)", "",
+          "Exp24 recipe and forward pass for A / Rh / Ra; only the parameters the mined term may update differ. Held-out 3000 | small test 200. "
+          "Probes on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp25" else
          ["# EXP24 tables — conditional B_all on 9,600 pairs with full-set mined U1 positives (M) vs without (B)", "",
           "Identical Exp14 B recipe (PaLoRA, 200 epochs, 2,400 of 9,600 pairs per epoch, cwes); M adds the Exp22 full-set partner term inside L_U1 "
           "(weighted by lambda_U1). Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp24" else
@@ -154,7 +173,7 @@ def main():
                 L.append(f"| {f} | L_{comp} | {m[0]:.0f} | {m[1]:.3f} | {m[2]:.3f} | {m[3]:.3f} | {m[4]:+.3f} → {m[5]:+.3f} |")
             ax[j].set_title(f"L_{comp} at its own vertex (solid val, dotted train)"); ax[j].set_xlabel("epoch")
     ax[0].legend(fontsize=7); fig.tight_layout()
-    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png"}[a.decisions], dpi=130); plt.close(fig)
+    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png", "exp25": "loss_dynamics_routing.png"}[a.decisions], dpi=130); plt.close(fig)
     L.append("")
     L += ["## Convergence: relative validation-loss improvement, epoch 175 → 200 (5-epoch mean; ≤ 1 % = converged)", "",
           "| family | " + " | ".join(f"L_{c}" for c in K) + " |", "|---|" + "---|" * len(K)]
@@ -190,11 +209,14 @@ def main():
     D["fam"] = D.tag.map(lambda t: next((f for f, p in FAM.items() if t.startswith(p.replace("{}", "")) and t[len(p) - 2:].isdigit()), None))
     D = D[D.fam.notna()]
 
+    for c_ in ("fam", "which", "readout", "probe_train", "rep", "factor", "lam"):
+        D[c_] = D[c_].astype(object)
+    IDX = {key: sub for key, sub in D.groupby(["fam", "which", "readout", "probe_train", "rep", "factor", "k", "lam"], sort=False)}
+
     def M(f, w, lam, fac, k, split, level="enc", pt="orig"):
         rep, ff = ENC[fac] if level == "enc" else ("z", fac)
-        q = D[(D.fam == f) & (D.which == w) & (D.readout == level) & (D.probe_train == pt) & (D.rep == rep) & (D.factor == ff) & (D.k == k)]
-        q = q[q.lam == (lam if lam == "adapter_off" else lam_key(PREFS[lam] if isinstance(lam, str) else lam))]
-        return None if len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
+        q = IDX.get((f, w, level, pt, rep, ff, k, lam if lam == "adapter_off" else lam_key(PREFS[lam] if isinstance(lam, str) else lam)))
+        return None if q is None or len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
     cols = [("R", "R", 1), ("R", "R", 25), ("R", "R", 0), ("U1", "U1", 25), ("U1", "U1", 0), ("U2", "U2", 25), ("U2", "U2", 0), ("C", "U2", 0), ("C", "U1", 0)]
     for split, title in (("heldout", "held-out 3000"), ("test", "small test 200")):
         L += [f"## Factor accessibility over training ({title}; encoder h at the factor's own vertex unless C)", "",
@@ -283,6 +305,12 @@ def main():
         L.append("")
     # decisions
     L += ["# Decision (prespecified)", ""]
+    if a.decisions == "exp25":
+        decide_25(L, J, M, rng)
+        open(out / "EXP25_tables_gradient_routing_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+        json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
+        print("\n".join(L[-30:])); print("->", out)
+        return
     if a.decisions == "exp24":
         decide_24(L, J)
         open(out / "EXP24_tables_conditional_mined_U1_positives_heldout_and_test.md", "w").write("\n".join(L) + "\n")
@@ -317,6 +345,48 @@ def main():
     open(out / "EXP14_tables_training_set_size_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-8:])); print("->", out)
+
+
+def decide_25(L, J, M, rng):
+    L.insert(len(L) - 2, "")
+    hdr = ["## Head-level and adapter-off accessibility (cwes, held-out, full labels; mean over seeds)", "",
+           "| family | U1@U1 enc | U1@C enc | U1@R-vertex enc | U1@adapters-off | u1 head @U1 / @C / @R | fused @U1 / @C | r1 head R@R k=1 | R@R k=1 enc | U2@U2 / U2@C |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    mv = lambda *a_, **k: (lambda v: "–" if v is None else f"{v.values.mean():.1f}")(M(*a_, **k))           # noqa: E731
+    for f in FAM:
+        hdr.append(f"| {f} | {mv(f, 'cwes', 'U1', 'U1', 0, 'heldout')} | {mv(f, 'cwes', 'C', 'U1', 0, 'heldout')} | {mv(f, 'cwes', 'R', 'U1', 0, 'heldout')} | "
+                   f"{mv(f, 'cwes', 'adapter_off', 'U1', 0, 'heldout')} | {mv(f, 'cwes', 'U1', 'U1', 0, 'heldout', level='u1')} / {mv(f, 'cwes', 'C', 'U1', 0, 'heldout', level='u1')} / "
+                   f"{mv(f, 'cwes', 'R', 'U1', 0, 'heldout', level='u1')} | {mv(f, 'cwes', 'U1', 'U1', 0, 'heldout', level='none')} / {mv(f, 'cwes', 'C', 'U1', 0, 'heldout', level='none')} | "
+                   f"{mv(f, 'cwes', 'R', 'R', 1, 'heldout', level='r1')} | {mv(f, 'cwes', 'R', 'R', 1, 'heldout')} | {mv(f, 'cwes', 'U2', 'U2', 0, 'heldout')} / {mv(f, 'cwes', 'C', 'U2', 0, 'heldout')} |")
+    L.extend(hdr + [""])
+    L.append("## Exp25 decisions")
+    B0 = lambda lam, fac, k=0: (lambda v: None if v is None else float(v.values.mean()))(M("B0", "cwes", lam, fac, k, "heldout"))   # noqa: E731
+    Av = lambda lam, fac, k=0: (lambda v: None if v is None else float(v.values.mean()))(M("A", "cwes", lam, fac, k, "heldout"))    # noqa: E731
+    for X in ("Rh", "Ra"):
+        Xv = lambda lam, fac, k=0, lvl="enc": (lambda v: None if v is None else float(v.values.mean()))(M(X, "cwes", lam, fac, k, "heldout", level=lvl))  # noqa: E731
+        if Xv("U1", "U1") is None:
+            L.append(f"- {X}: incomplete — no decision"); continue
+        r1 = paired(M(X, "cwes", "U1", "U1", 0, "heldout"), M(X, "cwes", "C", "U1", 0, "heldout"), rng)
+        rh = paired(M(X, "cwes", "U1", "U1", 0, "heldout", level="u1"), M(X, "cwes", "C", "U1", 0, "heldout", level="u1"), rng)
+        q1 = bool(r1) and r1["mean"] >= 2 and r1["lo"] > 0 and r1["pos_seeds"] == r1["n_seeds"]
+        q2 = Xv("U1", "U1") >= Av("U1", "U1") - 5 and Xv("U1", "U1") - B0("U1", "U1") >= 15
+        q3 = Xv("R", "R", 1) >= B0("R", "R", 1) - 3
+        r2 = paired(M(X, "cwes", "U2", "U2", 0, "heldout"), M(X, "cwes", "C", "U2", 0, "heldout"), rng)
+        q4 = bool(r2) and r2["mean"] >= 2 and r2["lo"] > 0 and r2["pos_seeds"] == r2["n_seeds"]
+        r5 = paired(M(X, "cwes", "U1", "U1", 0, "heldout"), M(X, "cwes", "adapter_off", "U1", 0, "heldout"), rng)
+        q5 = bool(r5) and r5["mean"] >= 5 and r5["lo"] > 0
+        q6 = Xv("C", "U1") >= B0("C", "U1") - 2 and Xv("R", "U1") >= B0("R", "U1") - 2
+        L += [f"### {X}",
+              f"- Q1 U1 steering (encoder): {fmt_eff(r1) if r1 else '–'} → **{'YES' if q1 else 'NO'}**  (u1 head: {fmt_eff(rh) if rh else '–'})",
+              f"- Q2 learning kept: U1@U1 {Xv('U1', 'U1'):.1f} vs A {Av('U1', 'U1'):.1f}, B0 {B0('U1', 'U1'):.1f} → **{'YES' if q2 else 'NO'}**",
+              f"- Q3 R one-shot: {Xv('R', 'R', 1):.1f} vs B0 {B0('R', 'R', 1):.1f} (A {Av('R', 'R', 1):.1f}) → **{'YES' if q3 else 'NO'}**",
+              f"- Q4 U2 steering: {fmt_eff(r2) if r2 else '–'} → **{'YES' if q4 else 'NO'}**",
+              f"- Q5 adapter-borne U1 (U1 vertex − adapters off): {fmt_eff(r5) if r5 else '–'} → **{'YES' if q5 else 'NO'}**",
+              f"- Q6 not manufactured: U1@C {Xv('C', 'U1'):.1f}, U1@R-vertex {Xv('R', 'U1'):.1f} vs B0 {B0('C', 'U1'):.1f} / {B0('R', 'U1'):.1f} → **{'YES' if q6 else 'NO'}**",
+              f"- **{'STEERING ACHIEVED' if (q1 and q2 and q6) else 'no steering'}**"]
+        J[f"exp25|{X}"] = dict(q1=q1, q2=q2, q3=q3, q4=q4, q5=q5, q6=q6)
+    if all(not J.get(f"exp25|{X}", {}).get("q1", True) for X in ("Rh", "Ra")) and all(f"exp25|{X}" in J for X in ("Rh", "Ra")):
+        L.append("- **Routing is not sufficient in either arm: the preference formulation itself must be reconsidered.**")
 
 
 def decide_24(L, J):
