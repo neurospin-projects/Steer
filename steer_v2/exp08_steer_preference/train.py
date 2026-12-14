@@ -211,6 +211,7 @@ class EvalViews(TrifeatureTrainDataset):
 U1_SHAPE_SIM = None       # exp13: (B, B) shape-embedding cosine of the current training batch, else None (original loss)
 U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, NN_LAST = "shapeneg", 0.1, 0.0, 0.5, None   # exp18 (set in main)
 LAM_CLUB_U1 = LAM_CLUB    # exp20: weight of the U1 CLUB term (set in main)
+CAPTURE_U1ORIG = False    # exp25 audit only: when True, objective() also stores U1ORIG_TERM (never during training)
 U1ORIG_TERM = None        # exp25 audit: the ORIGINAL L_U1 share (NT-Xent + CLUB, lambda_U1-weighted) of the last objective()
 MINED_TERM = None         # exp25: the mined-positive share of the last objective() value (tensor), for gradient routing
 MINED_P = None            # exp22 full/mutual/fullsub: (partner M1 views on device, has-partner mask)
@@ -318,7 +319,8 @@ def objective(m, views, prefs, uniform, device, comps=False):
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
         c1, c2 = m["club_1"](zu1, zr1.detach()), m["club_2"](zu2, zr2.detach())
         L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
-        u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
+        if CAPTURE_U1ORIG:
+            u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
         L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(c2, min=0.0)
         pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
         tot = tot + pl
@@ -327,7 +329,7 @@ def objective(m, views, prefs, uniform, device, comps=False):
             for k, v in (("L_R", L_R), ("L_U1", L_U1), ("L_U2", L_U2), ("CLUB_U1", c1), ("CLUB_U2", c2)):
                 parts[k] = parts.get(k, 0.0) + float(v) / len(prefs)
     MINED_TERM = None if mined_acc is None else mined_acc / len(prefs)
-    U1ORIG_TERM = u1o_acc / len(prefs)
+    U1ORIG_TERM = u1o_acc / len(prefs) if CAPTURE_U1ORIG else None
     return tot / len(prefs), parts
 
 
@@ -658,6 +660,7 @@ def main():
                     if g_ is not None:
                         q.grad = g_.clone() if q.grad is None else q.grad + g_
                 opt.step()
+                loss = loss.detach(); mined = None; gm = None           # release the retained graph before the next step
             else:
                 loss.backward(); opt.step()
             MINED_TERM = None

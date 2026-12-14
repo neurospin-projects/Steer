@@ -90,6 +90,7 @@ def main():
         for v in m.values():
             v.train()                                      # training-mode forward (dropout etc. as in training)
         T.U1_MODE, T.NN_ALPHA = "mined_full", float(cfg.get("nn_weight", 1.0))
+        T.CAPTURE_U1ORIG = True
         r_ = {"geometry": None, "prefs": {}}
         for pname, prefs in psets.items():
             acc = {k: {g: None for g in GROUPS} for k in ("mined", "u1", "total")}
