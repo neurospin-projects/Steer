@@ -68,7 +68,10 @@ def main():
             ti, tm = T.U1_PARTS
             for k, t in (("inst", ti), ("mined", tm)):
                 for g in GROUPS:
-                    gr = torch.autograd.grad(t, G[g], allow_unused=True, retain_graph=True)
+                    if not t.requires_grad:                       # e.g. mineonly has no instance term: zero gradient
+                        gr = [None] * len(G[g])
+                    else:
+                        gr = torch.autograd.grad(t, G[g], allow_unused=True, retain_graph=True)
                     f = torch.cat([(torch.zeros_like(p) if x is None else x).reshape(-1) for p, x in zip(G[g], gr)]).double().cpu()
                     acc[k][g] = f if acc[k][g] is None else acc[k][g] + f
             diag.append([float((U[pidx] == U[bidx]).float().mean()), float(np.isin(pidx.numpy(), bidx.numpy()).mean())])
