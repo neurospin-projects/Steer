@@ -148,6 +148,8 @@ Exp27 (exclusive objective-specific adapter gradient routing, with unrestricted 
   removed. CLUB: L_U1 contains 0.5 max(0, CLUB(z_u1, z_r1.detach())) -- it depends on z_u1 (so on base M1, the U1 AND R
   adapters through the forward mix, head u1) and on the critic; under exclusive routing it follows L_U1 (R adapters
   excluded); the critic keeps its own optimiser and training step (unchanged). Checkpoint exp27_cond_<variant>_s<seed>.
+  --routing none: the same per-preference accumulation WITHOUT routing (unrestricted control with an identical code path).
+  --u1-form unified (with mining): the Exp26 one-softmax U1 objective -- adopted as the STEER V2 U1 objective from 2026-12-14.
 
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
@@ -429,11 +431,18 @@ def exclusive_groups(m):
             "U2": base["enc_m2"] + uad["enc_m2"] + list(m["proj_u2"].parameters())}
 
 
-def exclusive_step(m, views, prefs, uniform, device, groups, scale):
-    """exp27: accumulate the routed gradients preference by preference into .grad (no optimiser step). Returns the loss value."""
+def exclusive_step(m, views, prefs, uniform, device, groups, scale, exclusive=True):
+    """exp27: accumulate the routed gradients preference by preference into .grad (no optimiser step). Returns the loss value.
+    exclusive=False: the same per-preference accumulation without routing (unrestricted STEER, memory-efficient)."""
     global CAPTURE_TERMS, OBJ_TERMS
     tot = 0.0
     for lam in prefs:
+        if not exclusive:
+            l1, _ = objective(m, views, [lam], uniform, device)
+            (l1 * scale).backward()
+            tot += float(l1) * scale
+            del l1
+            continue
         CAPTURE_TERMS = True
         l1, _ = objective(m, views, [lam], uniform, device)
         CAPTURE_TERMS = False
@@ -521,7 +530,8 @@ def main():
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27"], default="exp08")
-    ap.add_argument("--routing", choices=["exclusive"], default=None, help="exp27: objective-specific adapter gradient routing")
+    ap.add_argument("--routing", choices=["exclusive", "none"], default=None,
+                    help="exp27: exclusive objective-specific adapter routing, or none (unrestricted; same per-preference accumulation)")
     ap.add_argument("--u1-form", choices=["mineonly", "unified", "unifiedconf"], default=None, help="exp26: one U1 contrastive objective")
     ap.add_argument("--prefs-per-step", type=int, default=None, help="cond: sample K of the scheduled preferences per step")
     ap.add_argument("--route", choices=["u1ad_head", "u1ad"], default=None, help="exp25: parameters the mined term may update")
@@ -572,8 +582,9 @@ def main():
                                 and a.samples_per_epoch == 2400 and a.variant and a.prefs_per_step is None
                                 and ((a.u1_loss == "ntxent" and a.mine_mode is None) or (a.u1_loss == "mined" and a.mine_mode == "full"))), \
         "exp27 = the Exp14 B recipe (optionally + the Exp24 full-set mining) with --routing exclusive, 15 preferences per step"
-    assert (a.u1_form is not None) == (a.exp == "exp26") and (a.exp != "exp26" or (a.arm == "fixed" and a.mine_mode == "full")), \
-        "exp26 = --arm fixed --u1-loss mined --mine-mode full --u1-form <form>"
+    assert (a.exp != "exp26" or (a.u1_form is not None and a.arm == "fixed" and a.mine_mode == "full")) \
+        and (a.u1_form is None or a.exp == "exp26" or (a.exp == "exp27" and a.u1_loss == "mined" and a.u1_form == "unified")), \
+        "--u1-form: exp26 (fixed, full mining) or exp27 with --u1-loss mined --u1-form unified"
     assert a.exp == "exp27" or (a.u1_loss == "mined") == (a.exp in ("exp22", "exp24", "exp25", "exp26")) == (a.mine_mode is not None)
     assert (a.exp not in ("exp22", "exp26") or a.arm == "fixed"), \
         "exp22 = --arm fixed --u1-loss mined --mine-mode <rule>"
@@ -608,6 +619,7 @@ def main():
         regime = f"_{a.mine_mode}"
     if a.exp == "exp26":
         regime = f"_{a.u1_form}"
+    if a.exp in ("exp26", "exp27"):
         U1_FORM = a.u1_form
     if a.exp in ("exp11", "exp14", "exp24", "exp25", "exp27") or (a.exp == "exp20" and a.arm == "cond"):
         regime = f"_{a.variant}"
@@ -746,6 +758,8 @@ def main():
             if MINED24:
                 U1_SHAPE_SIM = torch.zeros(1, device=a.device)       # sentinel: switches on the modified L_U1 (shape cosine unused)
                 MINED_P = (xpart.to(a.device), (pidx >= 0).to(a.device))
+                if U1_FORM is not None:                                 # unified U1 objective: record / partner indices
+                    MINED_IDX = (bidx, pidx, None)
             elif a.u1_loss != "ntxent":
                 e_ = emb[bidx.to(a.device)]
                 U1_SHAPE_SIM = e_ @ e_.T
@@ -772,7 +786,8 @@ def main():
                     if a.exp == "exp26":
                         MINED_IDX = (bidx, pidx, mine_conf[bidx])
             if a.exp == "exp27":                          # exclusive routing: per-preference accumulation into .grad
-                loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs))
+                loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs),
+                                      exclusive=a.routing == "exclusive")
             else:
                 loss, _ = objective(m, views, prefs, uniform, a.device)
             if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp == "exp27" and MINED24):

@@ -63,8 +63,9 @@ PRESPECIFIED (2026-12-14, before any Exp25 run; cwes, held-out 3000, full labels
 
 Exp27 (--decisions exp27): 2 x 2 factorial, exclusive objective-specific adapter routing x U1 mining, conditional B_all, 9,600
 pairs, 15 preferences per step, cwes. A = exp14_cond_d9600 (no mining, unrestricted), B = exp27_cond_d9600excl (no mining,
-exclusive), C = exp24_cond_d9600full (mining, unrestricted), D = exp27_cond_d9600fullexcl (mining, exclusive); Rh = Exp25
-route u1ad_head (reference only). PRESPECIFIED (2026-12-14, before any Exp27 run; held-out; encoder h; response = own vertex -
+exclusive), C = exp27_cond_d9600unifull (UNIFIED one-softmax mined U1, unrestricted, per-preference accumulation), D =
+exp27_cond_d9600unifullexcl (unified mined U1, exclusive); references: C2t = exp24_cond_d9600full (two-term mined U1,
+unrestricted) and Rh = Exp25 route u1ad_head. (Updated 2026-12-14 before any run: the user adopted the unified U1 objective.) PRESPECIFIED (2026-12-14, before any Exp27 run; held-out; encoder h; response = own vertex -
 centroid, seed-level; differences between models = bootstrap over seeds):
   per factor f in {R (one-shot and full), U1 (full), U2 (full)}, for routing contrast X vs ref in {B vs A, D vs C}:
     GENUINE steering gain  iff  delta-response >= +2.0 with CI > 0  AND  delta(accuracy at the centroid) >= -2.0
@@ -96,8 +97,8 @@ from common import PREFS, lam_key                              # noqa: E402
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
 FAM_25 = {"B0": "exp14_cond_d9600_s{}", "A": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}",
           "Ra": "exp25_cond_d9600route_u1ad_s{}"}
-FAM_27 = {"A": "exp14_cond_d9600_s{}", "B": "exp27_cond_d9600excl_s{}", "C": "exp24_cond_d9600full_s{}", "D": "exp27_cond_d9600fullexcl_s{}",
-          "Rh": "exp25_cond_d9600route_u1ad_head_s{}"}
+FAM_27 = {"A": "exp14_cond_d9600_s{}", "B": "exp27_cond_d9600excl_s{}", "C": "exp27_cond_d9600unifull_s{}", "D": "exp27_cond_d9600unifullexcl_s{}",
+          "C2t": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}"}   # C / D: unified one-softmax U1 (adopted 2026-12-14)
 FAM_25P5 = {"B0": "exp14_cond_d9600p5_s{}", "A": "exp24_cond_d9600fullp5_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_p5_s{}",
             "Ra": "exp25_cond_d9600route_u1ad_p5_s{}"}
 FAM_24 = {"B": "exp14_cond_d9600_s{}", "M": "exp24_cond_d9600full_s{}"}
@@ -143,7 +144,7 @@ def main():
         FAM = FAM_25P5
     if a.decisions == "exp27":
         FAM = FAM_27
-    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions in ("exp25", "exp25p5") else [("B", "A"), ("D", "C"), ("D", "B"), ("C", "A"), ("D", "Rh")] if a.decisions == "exp27" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions in ("exp25", "exp25p5") else [("B", "A"), ("D", "C"), ("D", "B"), ("C", "A"), ("C", "C2t"), ("D", "Rh")] if a.decisions == "exp27" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
@@ -152,7 +153,7 @@ def main():
     L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
           "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
-         ["# EXP27 tables — 2 x 2: exclusive objective-specific adapter routing x U1 mining (A: none, B: routing, C: mining, D: both; Rh reference)", "",
+         ["# EXP27 tables — 2 x 2: exclusive objective-specific adapter routing x unified-U1 mining (A: none, B: routing, C: mining, D: both; C2t two-term and Rh references)", "",
           "Conditional B_all, 9,600 pairs, 15 preferences per step, cwes. Held-out 3000 | small test 200. Probes on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp27" else
          ["# EXP25 (5 preferences per step) tables — gradient routing of the mined U1 term: B0 / A / Rh / Ra, each sampling 5 of the 15 scheduled preferences per step", "",
           "Same arms and rules as the 15-preference Exp25; only --prefs-per-step 5 differs. Held-out 3000 | small test 200.", ""] if a.decisions == "exp25p5" else

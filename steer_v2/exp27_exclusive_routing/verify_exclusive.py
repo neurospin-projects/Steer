@@ -53,6 +53,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--mined", action="store_true"); ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--sets", nargs="*", default=None, help="subset of preference sets (by leading word: R U1 U2 centroid mixed 15)")
     ap.add_argument("--no-adamw", action="store_true")
+    ap.add_argument("--unified", action="store_true", help="with --mined: the unified one-softmax U1 objective")
     a = ap.parse_args()
     torch.manual_seed(0)
     m = C.build("cond", "cpu", placement="all", seed=42)
@@ -73,17 +74,20 @@ def main():
         ds = T.ExpandedTrain(C.DATA, xd)
         views = next(iter(DataLoader(ds, batch_size=a.batch, shuffle=True, generator=torch.Generator().manual_seed(0))))
         T.U1_MODE = "ntxent"
+    T.U1_FORM = "unified" if a.unified else None
     def setup():
         if a.mined:
             T.U1_SHAPE_SIM = torch.zeros(1); T.MINED_P = (xp, (pidx >= 0))
+            if a.unified:
+                T.MINED_IDX = (bidx, pidx, None)
     def teardown():
-        T.U1_SHAPE_SIM = None; T.MINED_P = None
+        T.U1_SHAPE_SIM = None; T.MINED_P = None; T.MINED_IDX = None
     G = named_groups(m); allp = [p for ps in G.values() for p in ps]
     EG = T.exclusive_groups(m)
     total = 200 * 18
     psets = {"R vertex": [C.PREFS["R"]], "U1 vertex": [C.PREFS["U1"]], "U2 vertex": [C.PREFS["U2"]], "centroid": [C.PREFS["C"]],
              "mixed (0.5, 0.25, 0.25)": [(0.5, 0.25, 0.25)], "15 training preferences (mid-training)": C.schedule_prefs("palora", T.GRID, total // 2, total)}
-    print(f"# Exp27 routing verification ({'with' if a.mined else 'without'} mining; batch {a.batch}; CPU)\n")
+    print(f"# Exp27 routing verification ({'with ' + ('unified one-softmax ' if a.unified else 'two-term ') + 'mining' if a.mined else 'without mining'}; batch {a.batch}; CPU)\n")
     for pname, prefs in psets.items():
         if a.sets and pname.split()[0] not in a.sets:
             continue
