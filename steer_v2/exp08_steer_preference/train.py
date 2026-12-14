@@ -107,7 +107,8 @@ Exp24 (conditional B_all with full-set mined U1 positives): exactly the Exp14 9,
 Exp25 (preference-specific gradient routing of the mined term): exactly the Exp24 recipe and forward pass, plus --route R:
   the ORIGINAL losses (L_R, the original L_U1 = NT-Xent + CLUB, L_U2) back-propagate everywhere as before; the ADDITIONAL
   mined-positive term (its lambda_U1-weighted share of the objective, MINED_TERM) is differentiated separately with
-  torch.autograd.grad w.r.t. the permitted parameters only and added to their .grad:
+  torch.autograd.grad w.r.t. the permitted parameters only (first, retaining the graph) and added to their .grad after the
+  ordinary backward of the original losses (which then frees the graph progressively, as in Exp24):
     u1ad_head   M1 U-branch adapters (every A_u / B_u of enc_m1: conv1-5 and final layer) + the u1 projection head
     u1ad        M1 U-branch adapters only
   Excluded parameters (shared conv weights, shared final linear, R adapters, heads r1 / r2 / u2, M2 encoder) receive exactly
@@ -649,9 +650,9 @@ def main():
                 loss = loss * len(prefs)
             if a.exp == "exp25" and MINED_TERM is not None:
                 mined = MINED_TERM * (len(prefs) if a.pref_agg == "sum" else 1)
-                (loss - mined).backward(retain_graph=True)                     # original losses: unchanged gradient flow
                 rp = [q for gname in ROUTES[a.route] for q in rgroups[gname]]
-                gm = torch.autograd.grad(mined, rp, allow_unused=True)          # mined term: permitted parameters only
+                gm = torch.autograd.grad(mined, rp, allow_unused=True, retain_graph=True)   # mined term: permitted parameters only
+                (loss - mined).backward()                  # original losses, unchanged gradient flow; frees the graph as Exp24 does
                 if step % 100 == 1:
                     on = float(torch.sqrt(sum((q.grad.float() ** 2).sum() for q in rp if q.grad is not None)))
                     mn = float(torch.sqrt(sum((g_.float() ** 2).sum() for g_ in gm if g_ is not None)))
