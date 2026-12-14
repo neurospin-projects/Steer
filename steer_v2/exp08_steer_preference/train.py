@@ -116,6 +116,11 @@ Exp25 (preference-specific gradient routing of the mined term): exactly the Exp2
   schedule and data are unchanged; AdamW's decoupled weight decay does not depend on gradients. Every 100 steps the norms of
   the routed mined gradient and of the original gradient on the permitted groups are logged. Checkpoint exp25_cond_<variant>_s<seed>.
 
+--prefs-per-step K (exp14 / exp24 / exp25 conditional runs; the `_m5`-style arm): at every optimisation step, K of the 15
+  scheduled (PaLoRA-annealed) preferences are drawn uniformly WITHOUT replacement from an own random stream
+  (rng([seed, 25]); data order unchanged) and the objective averages over those K only (also the critic step). Validation,
+  checkpoint rules and evaluation still use the full grid. Default: all 15 (unchanged behaviour). Counts are logged.
+
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
 epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
@@ -406,6 +411,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25"], default="exp08")
+    ap.add_argument("--prefs-per-step", type=int, default=None, help="cond: sample K of the scheduled preferences per step")
     ap.add_argument("--route", choices=["u1ad_head", "u1ad"], default=None, help="exp25: parameters the mined term may update")
     ap.add_argument("--mine-mode", choices=["batch", "full", "mutual", "fullsub", "oracle"], default=None, help="exp22 partner rule")
     ap.add_argument("--oracle-prec", type=float, default=None, help="exp22 oracle: probability of a correct partner")
@@ -541,6 +547,7 @@ def main():
     trn_ds = Subset(EvalViews(a.data, 0, N_TRAIN), list(range(0, N_TRAIN, 12)))
     total_steps = a.epochs * len(loader)
     pick = np.random.default_rng([a.seed, 10]) if a.regime == "stoch" else None   # own stream: data order unchanged
+    pps_rng = np.random.default_rng([a.seed, 25]) if a.prefs_per_step else None      # --prefs-per-step: own stream
     head_evals, picked = 0, np.zeros(len(GRID), int)
     diag_steps, diag_log = set(), []
     if a.diag:
@@ -567,6 +574,8 @@ def main():
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
     assert (a.route is not None) == (a.exp == "exp25"), "--route is required for, and only for, --exp exp25"
+    assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25") and 1 <= a.prefs_per_step < len(GRID)), \
+        "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
     assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
@@ -598,6 +607,10 @@ def main():
             if pick is not None:
                 i = int(pick.integers(len(prefs))); picked[i] += 1
                 prefs = [prefs[i]]
+            if pps_rng is not None:
+                ii = pps_rng.choice(len(prefs), a.prefs_per_step, replace=False)
+                picked[ii] += 1
+                prefs = [prefs[i] for i in sorted(ii)]
             head_evals += len(prefs)
             crit += critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
@@ -736,7 +749,7 @@ def main():
                    n_adapter_params=sum(p.numel() for n, p in named if any(s_ in n for s_ in LORA_KEYS)),
                    anneal=("power" if a.schedule == "steer" else a.schedule) if a.arm == "cond" else None, uniform_loss=uniform,
                    steps=step, head_evals=head_evals, images_per_step=a.batch_size * 4,
-                   picked_counts=picked.tolist() if pick is not None else None,
+                   picked_counts=picked.tolist() if (pick is not None or pps_rng is not None) else None,
                    best_epoch=best[1], best_val=best[0], minutes=(time.time() - t0) / 60,
                    cwes_epoch=cw_ep if a.cwes else None, cwes_component_min_epoch=dict(cw_on) if a.cwes else None,
                    ref_images="metadata.json records N_TRAIN..N_TRAIN+16 (validation)",

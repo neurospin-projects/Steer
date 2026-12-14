@@ -83,6 +83,8 @@ from common import PREFS, lam_key                              # noqa: E402
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
 FAM_25 = {"B0": "exp14_cond_d9600_s{}", "A": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}",
           "Ra": "exp25_cond_d9600route_u1ad_s{}"}
+FAM_25P5 = {"B0": "exp14_cond_d9600p5_s{}", "A": "exp24_cond_d9600fullp5_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_p5_s{}",
+            "Ra": "exp25_cond_d9600route_u1ad_p5_s{}"}
 FAM_24 = {"B": "exp14_cond_d9600_s{}", "M": "exp24_cond_d9600full_s{}"}
 FAM_14B = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}", "B2": "exp14_cond_d9600u2_s{}", "B4": "exp14_cond_d9600u4_s{}"}
 SEEDS = (42, 43, 44)
@@ -113,7 +115,7 @@ def main():
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--pairs", nargs="*", default=[])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24", "exp25"], default="exp14")
+    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24", "exp25", "exp25p5"], default="exp14")
     a = ap.parse_args()
     global FAM
     if a.decisions == "exp14b":
@@ -122,7 +124,9 @@ def main():
         FAM = FAM_24
     if a.decisions == "exp25":
         FAM = FAM_25
-    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions == "exp25" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
+    if a.decisions == "exp25p5":                 # the same four arms with 5 preferences per step; same rules
+        FAM = FAM_25P5
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions in ("exp25", "exp25p5") else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
@@ -131,6 +135,8 @@ def main():
     L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
           "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
+         ["# EXP25 (5 preferences per step) tables — gradient routing of the mined U1 term: B0 / A / Rh / Ra, each sampling 5 of the 15 scheduled preferences per step", "",
+          "Same arms and rules as the 15-preference Exp25; only --prefs-per-step 5 differs. Held-out 3000 | small test 200.", ""] if a.decisions == "exp25p5" else
          ["# EXP25 tables — gradient routing of the mined U1 term: B0 (no mining) / A (Exp24, everywhere) / Rh (U1 adapters + u1 head) / Ra (U1 adapters)", "",
           "Exp24 recipe and forward pass for A / Rh / Ra; only the parameters the mined term may update differ. Held-out 3000 | small test 200. "
           "Probes on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp25" else
@@ -173,7 +179,7 @@ def main():
                 L.append(f"| {f} | L_{comp} | {m[0]:.0f} | {m[1]:.3f} | {m[2]:.3f} | {m[3]:.3f} | {m[4]:+.3f} → {m[5]:+.3f} |")
             ax[j].set_title(f"L_{comp} at its own vertex (solid val, dotted train)"); ax[j].set_xlabel("epoch")
     ax[0].legend(fontsize=7); fig.tight_layout()
-    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png", "exp25": "loss_dynamics_routing.png"}[a.decisions], dpi=130); plt.close(fig)
+    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png", "exp25": "loss_dynamics_routing.png", "exp25p5": "loss_dynamics_routing_p5.png"}[a.decisions], dpi=130); plt.close(fig)
     L.append("")
     L += ["## Convergence: relative validation-loss improvement, epoch 175 → 200 (5-epoch mean; ≤ 1 % = converged)", "",
           "| family | " + " | ".join(f"L_{c}" for c in K) + " |", "|---|" + "---|" * len(K)]
@@ -305,9 +311,10 @@ def main():
         L.append("")
     # decisions
     L += ["# Decision (prespecified)", ""]
-    if a.decisions == "exp25":
+    if a.decisions in ("exp25", "exp25p5"):
         decide_25(L, J, M, rng)
-        open(out / "EXP25_tables_gradient_routing_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+        open(out / ("EXP25_tables_gradient_routing_heldout_and_test.md" if a.decisions == "exp25" else
+                    "EXP25p5_tables_gradient_routing_5_prefs_per_step_heldout_and_test.md"), "w").write("\n".join(L) + "\n")
         json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
         print("\n".join(L[-30:])); print("->", out)
         return
