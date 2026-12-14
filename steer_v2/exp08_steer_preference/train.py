@@ -121,6 +121,20 @@ Exp25 (preference-specific gradient routing of the mined term): exactly the Exp2
   (rng([seed, 25]); data order unchanged) and the objective averages over those K only (also the critic step). Validation,
   checkpoint rules and evaluation still use the full grid. Default: all 15 (unchanged behaviour). Counts are logged.
 
+Exp26 (one U1 contrastive objective; fixed arm, the Exp22 full-set recipe): --exp exp26 --arm fixed --u1-loss mined
+  --mine-mode full --nn-weight 1.0 --u1-form F replaces "NT-Xent + A * mined term" by ONE softmax per anchor view over the
+  union of candidates {the other 2B-1 instance views} U {the B partner views}, temperature 0.1:
+    mineonly       positive = the anchor's mined partner only; the anchor's OWN other view is neither positive nor negative
+                   (masked); positive weight 2 (= the total positive weight of the current formulation, 1 + A)
+    unified        positives = the anchor's other view (weight 1) + its mined partner (weight A, ramped like the current A):
+                   L = -[log p(instance) + A log p(partner)] with a SHARED denominator
+    unifiedconf    as unified, partner weight A * c_i, c_i = label-free confidence = percentile rank of the descriptor
+                   similarity between image i and its partner over the training set (in [0, 1])
+  In all three, candidates that are the SAME image as a positive are removed from the negatives: the instance views of the
+  partner image when it is in the batch, partner views of other anchors that share the partner or are the anchor itself.
+  CLUB, data, augmentation, optimiser and budgets unchanged; validation / checkpoint rule use the ORIGINAL loss (as Exp22).
+  Checkpoint exp26_fixed_<form>_<lam>_s<seed>.
+
 Exp14 (training-set size; same flags as exp11 otherwise): --extra-train DIR appends the 7,200 extra training pairs of
 exp14_datascale (metadata_train_extra.json) to the original 2,400; --samples-per-epoch N draws N training pairs per
 epoch without replacement (RandomSampler num_samples=N), so 9,600 pairs at N = 2400 give exactly the original number
@@ -220,6 +234,9 @@ LAM_CLUB_U1 = LAM_CLUB    # exp20: weight of the U1 CLUB term (set in main)
 CAPTURE_U1ORIG = False    # exp25 audit only: when True, objective() also stores U1ORIG_TERM (never during training)
 U1ORIG_TERM = None        # exp25 audit: the ORIGINAL L_U1 share (NT-Xent + CLUB, lambda_U1-weighted) of the last objective()
 MINED_TERM = None         # exp25: the mined-positive share of the last objective() value (tensor), for gradient routing
+U1_FORM = None            # exp26: None (current two-term) | mineonly | unified | unifiedconf
+MINED_IDX = None          # exp26: (batch record indices, partner indices, partner confidence) of the current step
+U1_PARTS = None           # exp26 audit: (instance-associated term, mined-associated term) of the last objective()
 MINED_P = None            # exp22 full/mutual/fullsub: (partner M1 views on device, has-partner mask)
 ORACLE_J = None           # exp19: (j_ab, j_ba, has) label-chosen cross-shape same-U1 partners of the current batch
 
@@ -294,7 +311,7 @@ def objective(m, views, prefs, uniform, device, comps=False):
     global NN_LAST
     x = [views[0][0], views[0][1], views[1][0], views[1][1]]
     f1a, f1b, f2a, f2b = [trunk(m[e], v.to(device)) for e, v in zip(("enc_m1",) * 2 + ("enc_m2",) * 2, x)]
-    global MINED_TERM, U1ORIG_TERM
+    global MINED_TERM, U1ORIG_TERM, U1_PARTS
     fxp = trunk(m["enc_m1"], MINED_P[0]) if (U1_MODE == "mined_full" and MINED_P is not None and U1_SHAPE_SIM is not None) else None
     tot, parts, mined_acc, u1o_acc = 0.0, {}, None, 0.0
     for lam in prefs:
@@ -308,6 +325,11 @@ def objective(m, views, prefs, uniform, device, comps=False):
             nt = nt_xent(zu1, zu1b)
         elif U1_MODE == "shapeneg":
             nt = shape_ntxent(zu1, zu1b, U1_SHAPE_SIM, w_temperature=SHAPE_TEMP)
+        elif U1_MODE == "mined_full" and U1_FORM is not None:   # exp26: one U1 contrastive objective
+            zp = m["proj_u1"](head(m["enc_m1"], fxp, a, b))
+            nt, ti, tm = unified_u1(zu1, zu1b, zp, MINED_P[1], MINED_IDX[0], MINED_IDX[1], U1_FORM, NN_ALPHA, MINED_IDX[2], parts=True)
+            U1_PARTS = (ti, tm) if CAPTURE_U1ORIG else None      # audit only (holds the graph)
+            l_nn = tm
         elif U1_MODE == "mined_full":                    # exp22: partner image outside the batch (extra M1 forward)
             has = MINED_P[1]
             zp = m["proj_u1"](head(m["enc_m1"], fxp, a, b))         # partner trunk computed once per step
@@ -317,7 +339,10 @@ def objective(m, views, prefs, uniform, device, comps=False):
                 l_nn = 0.5 * (ce(zu1[has] @ zp.T / 0.1, tgt) + ce(zu1b[has] @ zp.T / 0.1, tgt))
             else:
                 l_nn = zp.sum() * 0.0
-            nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
+            nt_i = nt_xent(zu1, zu1b)
+            nt = nt_i + NN_ALPHA * l_nn
+            if CAPTURE_U1ORIG:                                       # exp26 audit of the current two-term form
+                U1_PARTS = (nt_i, NN_ALPHA * l_nn)
             wm = (1.0 / 3.0 if uniform else lam[1]) * NN_ALPHA * l_nn       # this preference's mined share of the objective
             mined_acc = wm if mined_acc is None else mined_acc + wm
         else:                                            # exp18 nnpos / exp19 oracle / exp22 batch + oracle
@@ -337,6 +362,42 @@ def objective(m, views, prefs, uniform, device, comps=False):
     MINED_TERM = None if mined_acc is None else mined_acc / len(prefs)
     U1ORIG_TERM = u1o_acc / len(prefs) if CAPTURE_U1ORIG else None
     return tot / len(prefs), parts
+
+
+def unified_u1(z1, z2, zp, has, bidx, pidx, form, alpha, conf=None, temperature=0.1, parts=False):
+    """exp26: one softmax per anchor view over [z1; z2; zp] (2B instance views + B partner views).
+    Returns the loss (mean over the 2B anchor views) and, if parts, the instance- and mined-positive terms separately."""
+    B = z1.shape[0]
+    dev = z1.device
+    Z = torch.cat([z1, z2, zp], 0)                                   # (3B, d)
+    A_ = torch.cat([z1, z2], 0)                                      # anchors (2B, d)
+    sim = A_ @ Z.T / temperature                                     # (2B, 3B)
+    r = torch.arange(2 * B, device=dev)
+    img = torch.cat([torch.arange(B, device=dev)] * 2)               # batch image of each anchor row
+    inst_col = torch.cat([torch.arange(B, 2 * B, device=dev), torch.arange(0, B, device=dev)])
+    mined_col = 2 * B + img
+    bi, pi = bidx.to(dev), pidx.to(dev)
+    col_img = torch.cat([bi, bi, torch.where(pi >= 0, pi, bi)])      # record id behind every candidate column (no partner: own image)
+    anchor_img, partner_img = bi[img], pi[img]
+    same_anchor = col_img[None] == anchor_img[:, None]               # columns showing the anchor's own image
+    same_partner = (col_img[None] == partner_img[:, None]) & (partner_img[:, None] >= 0)
+    excl = same_anchor | same_partner                                # identical images: never negatives
+    keep = ~excl
+    keep[r, r] = False                                               # the anchor itself
+    hasr = has.to(dev)[img]
+    keep[r, mined_col] = hasr                                        # the partner view itself (positive)
+    if form != "mineonly":
+        keep[r, inst_col] = True                                     # the other view (positive)
+    logp = sim.masked_fill(~keep, float("-inf")).log_softmax(1)
+    lp_inst = logp[r, inst_col]
+    lp_mined = torch.where(hasr, logp[r, mined_col], torch.zeros_like(lp_inst))
+    if form == "mineonly":
+        t_inst, t_mined = torch.zeros_like(lp_inst), -2.0 * lp_mined
+    else:
+        w = alpha * (conf.to(dev)[img] if form == "unifiedconf" else 1.0)
+        t_inst, t_mined = -lp_inst, -w * lp_mined
+    loss = (t_inst + t_mined).mean()
+    return (loss, t_inst.mean(), t_mined.mean()) if parts else loss
 
 
 def route_groups(m):
@@ -400,7 +461,7 @@ def dw_ratio(enc):
 
 
 def main():
-    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM
+    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
@@ -410,7 +471,8 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26"], default="exp08")
+    ap.add_argument("--u1-form", choices=["mineonly", "unified", "unifiedconf"], default=None, help="exp26: one U1 contrastive objective")
     ap.add_argument("--prefs-per-step", type=int, default=None, help="cond: sample K of the scheduled preferences per step")
     ap.add_argument("--route", choices=["u1ad_head", "u1ad"], default=None, help="exp25: parameters the mined term may update")
     ap.add_argument("--mine-mode", choices=["batch", "full", "mutual", "fullsub", "oracle"], default=None, help="exp22 partner rule")
@@ -455,7 +517,9 @@ def main():
         LAM_CLUB_U1 = a.club_u1
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
-    assert (a.u1_loss == "mined") == (a.exp in ("exp22", "exp24", "exp25")) == (a.mine_mode is not None) and (a.exp != "exp22" or a.arm == "fixed"), \
+    assert (a.u1_form is not None) == (a.exp == "exp26") and (a.exp != "exp26" or (a.arm == "fixed" and a.mine_mode == "full")), \
+        "exp26 = --arm fixed --u1-loss mined --mine-mode full --u1-form <form>"
+    assert (a.u1_loss == "mined") == (a.exp in ("exp22", "exp24", "exp25", "exp26")) == (a.mine_mode is not None) and (a.exp not in ("exp22", "exp26") or a.arm == "fixed"), \
         "exp22 = --arm fixed --u1-loss mined --mine-mode <rule>"
     assert a.exp not in ("exp24", "exp25") or (a.arm == "cond" and a.mine_mode == "full" and a.extra_train and a.schedule == "palora" and a.variant
                                 and a.cwes and a.samples_per_epoch == 2400 and a.placement == "all" and a.epochs == 200), \
@@ -463,11 +527,11 @@ def main():
     assert (a.oracle_prec is not None) == (a.mine_mode == "oracle"), "--oracle-prec is required for, and only for, --mine-mode oracle"
     assert (a.u1_loss == "oracle") == (a.exp == "exp19") and (a.exp != "exp19" or a.arm == "fixed"), \
         "exp19 = the label ORACLE diagnostic: --arm fixed --u1-loss oracle (and only exp19 uses labels in training)"
-    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18", "exp19", "exp22", "exp24", "exp25"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
+    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18", "exp19", "exp22", "exp24", "exp25", "exp26"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
     assert a.exp != "exp18" or (a.arm == "fixed" and a.u1_loss != "ntxent"), "exp18 = --arm fixed with --u1-loss shapeneg | nnpos"
-    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp in ("exp18", "exp19", "exp22", "exp24", "exp25"), "loss doses belong to --exp exp18 / exp19 / exp22 / exp24"
+    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp in ("exp18", "exp19", "exp22", "exp24", "exp25", "exp26"), "loss doses belong to --exp exp18 / exp19 / exp22 / exp24"
     U1_MODE, SHAPE_TEMP, NN_THRESH = a.u1_loss, a.shape_temp, a.nn_thresh
-    if a.exp in ("exp22", "exp24", "exp25"):
+    if a.exp in ("exp22", "exp24", "exp25", "exp26"):
         U1_MODE = "mined_full" if a.mine_mode in ("full", "mutual", "fullsub") else "mined"
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
     assert (a.encoder == "lora_alexnet") == (a.exp != "exp17") and (a.exp != "exp17" or a.arm == "fixed"), \
@@ -486,6 +550,9 @@ def main():
         regime = f"_{a.u1_loss}_" + (f"t{a.shape_temp:g}" if a.u1_loss == "shapeneg" else f"a{a.nn_weight:g}")
     if a.exp == "exp22":
         regime = f"_{a.mine_mode}"
+    if a.exp == "exp26":
+        regime = f"_{a.u1_form}"
+        U1_FORM = a.u1_form
     if a.exp in ("exp11", "exp14", "exp24", "exp25") or (a.exp == "exp20" and a.arm == "cond"):
         regime = f"_{a.variant}"
     if a.exp == "exp20" and a.arm == "fixed":
@@ -527,16 +594,20 @@ def main():
         lab_R = torch.tensor([r["R"] for r in _tr], device=a.device); lab_U = torch.tensor([r["U1"] for r in _tr], device=a.device)
     oracle_gen = torch.Generator().manual_seed(int(a.seed) * 7 + 19)     # exp19: own stream, data order unchanged
     rgroups = route_groups(m) if a.exp == "exp25" else None
-    if a.exp == "exp22":
+    if a.exp in ("exp22", "exp26"):
         mz = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp22_mined_positives", "assets", f"mining_s{a.seed}.npz"))
         mine_desc = torch.tensor(mz["desc"], device=a.device)
         mine_part = mz[a.mine_mode] if a.mine_mode in ("full", "mutual", "fullsub") else None
         mine_gen = torch.Generator().manual_seed(int(a.seed) * 7 + 22)
+        if a.exp == "exp26":                       # label-free partner confidence: percentile of the descriptor similarity
+            dsc = mz["desc"]; fp_ = mz["full"]
+            sim_p = np.where(fp_ >= 0, (dsc * dsc[np.maximum(fp_, 0)]).sum(1), -np.inf)
+            mine_conf = torch.tensor(sim_p.argsort().argsort() / (len(sim_p) - 1), dtype=torch.float32)
     if a.exp in ("exp24", "exp25"):
         mine_part = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp22_mined_positives", "assets",
                                          f"mining9600_s{a.seed}.npz"))["full"]
-    train_ds = MinedExpanded(a.data, a.extra_train, mine_part) if a.exp in ("exp24", "exp25") else ExpandedTrain(a.data, a.extra_train) if a.extra_train else (MinedViews(a.data, mine_part) if a.exp == "exp22" and mine_part is not None else
-                                                                        (IndexedViews if a.exp in ("exp13", "exp18", "exp19", "exp22") else TrifeatureTrainDataset)(a.data))
+    train_ds = MinedExpanded(a.data, a.extra_train, mine_part) if a.exp in ("exp24", "exp25") else ExpandedTrain(a.data, a.extra_train) if a.extra_train else (MinedViews(a.data, mine_part) if a.exp in ("exp22", "exp26") and mine_part is not None else
+                                                                        (IndexedViews if a.exp in ("exp13", "exp18", "exp19", "exp22", "exp26") else TrifeatureTrainDataset)(a.data))
     if a.exp in ("exp24", "exp25"):                                 # labels of the 9,600 pairs, only to LOG partner precision
         assert len(train_ds) == len(mine_part) == 9600
         lab_R = torch.tensor([r["R"] for r in train_ds.records], device=a.device); lab_U = torch.tensor([r["U1"] for r in train_ds.records], device=a.device)
@@ -582,7 +653,7 @@ def main():
         negstat, nnstat, routestat = [], [], []
         NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
         for batch in loader:
-            if (a.exp == "exp22" and mine_part is not None) or a.exp in ("exp24", "exp25"):
+            if (a.exp in ("exp22", "exp26") and mine_part is not None) or a.exp in ("exp24", "exp25"):
                 views, bidx, xpart, pidx = batch
             else:
                 views, bidx = batch if a.exp in ("exp13", "exp18", "exp19", "exp22") else (batch, None)
@@ -629,7 +700,7 @@ def main():
                                     float((1.0 / (w_ ** 2).sum(1)).mean() / (b_ - 1))])
             if a.u1_loss == "oracle":
                 ORACLE_J = oracle_partners(lab_U[bidx.to(a.device)], lab_R[bidx.to(a.device)], oracle_gen)
-            if a.exp == "exp22":
+            if a.exp in ("exp22", "exp26"):
                 bi = bidx.to(a.device)
                 if a.mine_mode == "batch":                     # label-free: descriptor NN among different-shape batch images
                     Sd = (mine_desc[bi] @ mine_desc[bi].T).masked_fill(~((U1_SHAPE_SIM < NN_THRESH) & ~torch.eye(len(bi), dtype=torch.bool, device=a.device)), float("-inf"))
@@ -640,8 +711,10 @@ def main():
                 else:
                     has_p = (pidx >= 0).to(a.device)
                     MINED_P = (xpart.to(a.device), has_p)
+                    if a.exp == "exp26":
+                        MINED_IDX = (bidx, pidx, mine_conf[bidx])
             loss, _ = objective(m, views, prefs, uniform, a.device)
-            if a.exp in ("exp22", "exp24", "exp25"):
+            if a.exp in ("exp22", "exp24", "exp25", "exp26"):
                 with torch.no_grad():                          # labels only to LOG precision / coverage of the extra positives
                     bi = bidx.to(a.device)
                     if MINED_P is not None:
@@ -651,7 +724,7 @@ def main():
                     elif ORACLE_J is not None:
                         jj, _, hs = ORACLE_J
                         nnstat.append([float((lab_U[bi][jj] == lab_U[bi])[hs].float().mean()), float((lab_R[bi][jj] == lab_R[bi])[hs].float().mean()), float(hs.float().mean() * len(bi))])
-                NN_LAST = None; MINED_P = None
+                NN_LAST = None; MINED_P = None; MINED_IDX = None
             ORACLE_J = None
             if a.u1_loss in ("nnpos", "oracle") and NN_LAST is not None and a.exp != "exp22":
                 with torch.no_grad():                    # labels only to LOG what the chosen cross-shape positives share
@@ -696,7 +769,7 @@ def main():
         if nnstat:
             q = np.mean(nnstat, 0)
             row["u1_nn_positives"] = {"same_U1": q[0], "same_R": q[1], "n_candidates": q[2], "alpha": NN_ALPHA}
-            if a.exp in ("exp22", "exp24", "exp25"):
+            if a.exp in ("exp22", "exp24", "exp25", "exp26"):
                 row["u1_nn_positives"].update(coverage=q[2] / a.batch_size, effective_mass=NN_ALPHA * q[2] / a.batch_size)
         torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
         log.append(row)

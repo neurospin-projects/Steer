@@ -31,6 +31,14 @@ coverage-matched random subset, orm = label oracle at the batch miner's precisio
   specialisation rule (b) per variant (U1 - C >= +2, CI > 0)
   PROMOTE a label-free variant to a conditional B_all experiment iff (a) and (b) hold and the C-arm R cost at k = 25 >= -5.
 
+Exp26 (--exp26; variants A = exp22_fixed_full (current two-term), mo = mineonly, uni = unified, unc = unifiedconf,
+or1 = Exp19 perfect oracle). Rules fixed 2026-12-14 before any Exp26 run (fixed U1 arm, held-out, encoder h, full labels):
+  Q1 instance loss necessary?   mo vs A: mo >= A - 2.0 -> the instance positive is not needed for U1 (also report R / U2)
+  Q3 unified keeps learning      uni (and unc) >= A - 2.0 and >= orig + 15
+  Q4 better specialisation       (U1 - C) of the form >= +2.0 with CI > 0 AND >= A's (U1 - C) - 1.0
+  RECOMMEND the simplest form meeting Q3 + Q4 (order: mo, uni, unc); if none, keep the current two-term form.
+  (Q2, contradictory signals, from audit_u1_terms.py: cos(g_inst, g_mined) per parameter group, A vs uni / unc.)
+
 Exp18 reuses this analysis with --variants LABEL=STEM ... (families U1_LABEL = STEM_U1_s*, C_LABEL = STEM_C_s*; the
 diagnosis labels must be U1_LABEL / C_LABEL) and --exp18: the SAME rules (a)-(d) per variant, plus the promotion rule
 fixed before any Exp18 run: PROMOTE to a conditional B_all experiment iff (a) AND (b) hold AND the C-arm R cost at
@@ -87,6 +95,7 @@ def main():
     ap.add_argument("--exp18", action="store_true", help="Exp18 title, file name and promotion rule")
     ap.add_argument("--exp19", action="store_true", help="Exp19 oracle title, file name and decision rule")
     ap.add_argument("--exp22", action="store_true", help="Exp22 mined-positive title, file name and decision rules")
+    ap.add_argument("--exp26", action="store_true", help="Exp26 single-U1-objective title, file name and decision rules")
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--diag", default=None)
     ap.add_argument("--ckpts", default=None)
@@ -118,7 +127,8 @@ def main():
             q = q[q.readout == "none"]
         return None if len(q) == 0 else q.pivot_table(index="seed", columns="draw", values=split, aggfunc="mean") * 100
 
-    L = ["# EXP22 tables — label-free mined U1 positives (residual profile) vs matched and perfect oracles, fixed-preference models" if a.exp22 else
+    L = ["# EXP26 tables — one U1 contrastive objective (mined only / unified multi-positive / confidence-weighted) vs the current two-term form, fixed-preference models" if a.exp26 else
+         "# EXP22 tables — label-free mined U1 positives (residual profile) vs matched and perfect oracles, fixed-preference models" if a.exp22 else
          "# EXP19 tables — ORACLE cross-shape positives (labels; upper bound) vs label-free variants, fixed-preference models" if a.exp19 else
          "# EXP18 tables — U1 objective variants (softer shape weighting, cross-shape positives), fixed-preference models" if a.exp18 else
          "# EXP13 tables — shape-weighted negatives for the U1 objective, fixed-preference models", "",
@@ -207,7 +217,7 @@ def main():
               f"- (b) specialisation, {lab}: U1 − C: {efmt(spec)} (orig: {efmt(H('heldout|enc|U1_orig-C_orig|U1|all'))}) → {'YES' if cb else 'NO'}",
               f"- (c) deformation-specific: {'–' if cc is None else ('YES' if cc else 'NO')}",
               f"- (d) R cost (U1 arm full / k25, C arm full / k25): {', '.join(efmt(x) for x in rc)}"]
-        if a.exp22:
+        if a.exp22 or a.exp26:
             pass
         elif a.exp19 and lab.startswith("or"):
             g = acc["mean"]
@@ -220,6 +230,27 @@ def main():
         else:
             L.append(f"- **{'Recommend a conditional B_all experiment with the shape-weighted U1 loss' if cb else 'No U1 specialisation: do not move to conditional STEER with this loss'}**")
         L.append("")
+    if a.exp26:
+        L += ["## Exp26 rules", ""]
+        seen = False
+        def u1(lab):
+            v = M(f"U1_{lab}", "enc", "U1", 0, "heldout"); return None if v is None else float(v.values.mean())
+        uo = M("U1_orig", "enc", "U1", 0, "heldout"); uo = None if uo is None else float(uo.values.mean())
+        specA = H("heldout|enc|U1_A-C_A|U1|all")
+        rec = None
+        for lab, nm in (("mo", "mineonly"), ("uni", "unified"), ("unc", "unifiedconf")):
+            v, vA = u1(lab), u1("A")
+            if v is None or vA is None:
+                L.append(f"- {nm}: incomplete"); continue
+            sp = H(f"heldout|enc|U1_{lab}-C_{lab}|U1|all")
+            seen = True
+            q3 = v >= vA - 2 and (uo is None or v >= uo + 15)
+            q4 = bool(sp) and sp["mean"] >= 2 and sp["lo"] > 0 and (specA is None or sp["mean"] >= specA["mean"] - 1)
+            extra = f"; Q1 instance positive not needed: {'YES' if v >= vA - 2 else 'NO'}" if lab == "mo" else ""
+            L.append(f"- {nm}: U1 {v:.1f} vs current {vA:.1f}; specialisation U1 − C {efmt(sp)} (current {efmt(specA)}) → Q3 {'YES' if q3 else 'NO'}, Q4 {'YES' if q4 else 'NO'}{extra}")
+            if q3 and q4 and rec is None:
+                rec = nm
+        L.append("- incomplete — no decision" if not seen else f"- **RECOMMENDED U1 objective: {rec if rec else 'keep the current two-term form'}**")
     if a.exp22:
         L += ["## Exp22 rules", ""]
         o = H("heldout|enc|U1_or1-U1_orig|U1|all")
@@ -250,7 +281,8 @@ def main():
                     prom.append(lab)
         L.append("- incomplete — no decision" if not seen else
                  f"- **{'PROMOTE to conditional B_all: ' + ', '.join(prom) if prom else 'no label-free variant meets (a) + (b) + R cost: do not launch conditional STEER'}**")
-    open(out / ("EXP22_tables_mined_U1_positives_fixed_models_heldout_and_test.md" if a.exp22 else
+    open(out / ("EXP26_tables_single_U1_objective_fixed_models_heldout_and_test.md" if a.exp26 else
+                "EXP22_tables_mined_U1_positives_fixed_models_heldout_and_test.md" if a.exp22 else
                 "EXP19_tables_oracle_cross_shape_positives_fixed_models_heldout_and_test.md" if a.exp19 else
                 "EXP18_tables_U1_objective_variants_fixed_models_heldout_and_test.md" if a.exp18 else
                 "EXP13_tables_shape_weighted_negatives_fixed_models_heldout_and_test.md"), "w").write("\n".join(L) + "\n")
