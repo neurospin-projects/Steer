@@ -52,6 +52,8 @@ PHASES = {
     "exp27": ICML / "exp27_exclusive_routing",
     "exp28": ICML / "exp28_steer_v2_reference",
     "exp29": ICML / "exp29_steer_v2_ablations",
+    "exp30": ICML / "exp30_synthetic_comparison",
+    "exp31": ICML / "exp31_real_world",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",

@@ -586,13 +586,15 @@ def main():
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
     assert (a.routing is not None) == (a.exp in ("exp27", "exp29")), "--routing is required for, and only for, --exp exp27 / exp29"
-    assert a.exp != "exp29" or (a.placement == "all" and a.epochs == 200 and a.cwes and a.extra_train and a.samples_per_epoch == 2400
-                                and a.variant and a.prefs_per_step is None and a.u1_loss == "mined" and a.mine_mode == "full"
-                                and a.u1_form == "unified" and a.nn_weight == 1.0
-                                and (a.arm != "cond" or a.schedule == "palora") and (a.arm == "cond" or a.schedule == "steer")
+    assert a.exp != "exp29" or ((a.placement == "all" or (a.placement == "final" and a.arm == "cond" and a.routing == "none" and a.schedule == "steer"))
+                                and a.epochs == 200 and a.cwes and a.extra_train and a.samples_per_epoch == 2400
+                                and a.variant and a.prefs_per_step is None and a.nn_weight == 1.0
+                                and ((a.u1_loss == "mined" and a.mine_mode == "full" and a.u1_form == "unified")
+                                     or (a.u1_loss == "ntxent" and a.mine_mode is None and a.u1_form is None))
+                                and (a.arm != "cond" or a.schedule == "palora" or a.placement == "final") and (a.arm == "cond" or a.schedule == "steer")
                                 and (a.arm != "off" or (a.routing == "none" and a.loss_weight == "pref"))
                                 and (a.arm != "fixed" or a.loss_weight == "pref")), \
-        "exp29 = the Exp27 D recipe (unified mined U1, 9,600 pairs, 200 epochs, cwes, 15 preferences per step) with only the ablated component changed"
+        "exp29 = the Exp27 D recipe (9,600 pairs, 200 epochs, cwes, 15 preferences per step) with only the ablated component changed; U1 either unified-mined or native NT-Xent; placement final only for the STEER V1 control (cond, unrestricted, V1 annealing)"
     assert a.exp != "exp27" or (a.arm == "cond" and a.schedule == "palora" and a.placement == "all" and a.epochs == 200 and a.cwes and a.extra_train
                                 and a.samples_per_epoch == 2400 and a.variant and a.prefs_per_step in (None, 5)
                                 and ((a.u1_loss == "ntxent" and a.mine_mode is None) or (a.u1_loss == "mined" and a.mine_mode == "full"))), \

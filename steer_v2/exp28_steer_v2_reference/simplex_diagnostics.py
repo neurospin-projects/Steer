@@ -282,7 +282,7 @@ def main():
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
     arm = cfg["arm"]
-    assert (cfg.get("placement") == "all" and arm in ("cond", "fixed")) or arm == "off", "B_all checkpoints (cond / fixed) or plain specialists (off)"
+    assert (cfg.get("placement") in ("all", "final") and arm in ("cond", "fixed")) or arm == "off", "LoRA checkpoints (cond / fixed) or plain models (off)"
     tag = f"{cfg['name']}_{a.which}"
     os.makedirs(a.out, exist_ok=True)
     fp = os.path.join(a.out, f"{tag}.json")
