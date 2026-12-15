@@ -579,7 +579,7 @@ def main():
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
     assert (a.routing is not None) == (a.exp == "exp27"), "--routing is required for, and only for, --exp exp27"
     assert a.exp != "exp27" or (a.arm == "cond" and a.schedule == "palora" and a.placement == "all" and a.epochs == 200 and a.cwes and a.extra_train
-                                and a.samples_per_epoch == 2400 and a.variant and a.prefs_per_step is None
+                                and a.samples_per_epoch == 2400 and a.variant and a.prefs_per_step in (None, 5)
                                 and ((a.u1_loss == "ntxent" and a.mine_mode is None) or (a.u1_loss == "mined" and a.mine_mode == "full"))), \
         "exp27 = the Exp14 B recipe (optionally + the Exp24 full-set mining) with --routing exclusive, 15 preferences per step"
     assert (a.exp != "exp26" or (a.u1_form is not None and a.arm == "fixed" and a.mine_mode == "full")) \
@@ -715,7 +715,7 @@ def main():
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
     assert (a.route is not None) == (a.exp == "exp25"), "--route is required for, and only for, --exp exp25"
-    assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25") and 1 <= a.prefs_per_step < len(GRID)), \
+    assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25", "exp27") and 1 <= a.prefs_per_step < len(GRID)), \
         "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
     assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
     for ep in range(1, a.epochs + 1):
