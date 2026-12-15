@@ -49,11 +49,16 @@ def flat(ps, grads):
     return torch.cat([(torch.zeros_like(p) if g is None else g).reshape(-1) for p, g in zip(ps, grads)]).double()
 
 
+UNI = False
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--mined", action="store_true"); ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--sets", nargs="*", default=None, help="subset of preference sets (by leading word: R U1 U2 centroid mixed 15)")
     ap.add_argument("--no-adamw", action="store_true")
     ap.add_argument("--unified", action="store_true", help="with --mined: the unified one-softmax U1 objective")
+    ap.add_argument("--uniform", action="store_true", help="exp29 A1 / A3: uniform loss weights (L_R + L_U1 + L_U2) / 3")
+    ap.add_argument("--club0", action="store_true", help="exp29 C1: CLUB removed")
     a = ap.parse_args()
     torch.manual_seed(0)
     m = C.build("cond", "cpu", placement="all", seed=42)
@@ -75,6 +80,10 @@ def main():
         views = next(iter(DataLoader(ds, batch_size=a.batch, shuffle=True, generator=torch.Generator().manual_seed(0))))
         T.U1_MODE = "ntxent"
     T.U1_FORM = "unified" if a.unified else None
+    global UNI
+    UNI = a.uniform
+    if a.club0:
+        T.LAM_CLUB_U1 = T.LAM_CLUB = 0.0; T.CLUB_OFF = True
     def setup():
         if a.mined:
             T.U1_SHAPE_SIM = torch.zeros(1); T.MINED_P = (xp, (pidx >= 0))
@@ -93,13 +102,13 @@ def main():
             continue
         n = len(prefs)
         # joint (current implementation)
-        setup(); torch.manual_seed(1); lj, _ = T.objective(m, views, prefs, False, "cpu"); gj = torch.autograd.grad(lj, allp, allow_unused=True); teardown()
+        setup(); torch.manual_seed(1); lj, _ = T.objective(m, views, prefs, UNI, "cpu"); gj = torch.autograd.grad(lj, allp, allow_unused=True); teardown()
         # per-objective terms per preference (for expected routed gradients and the zero check)
         terms_g = {o: [torch.zeros_like(p) for p in allp] for o in ("R", "U1", "U2")}
         seq = [torch.zeros_like(p) for p in allp]
         for lam in prefs:
             setup(); torch.manual_seed(1); T.CAPTURE_TERMS = True
-            l1, _ = T.objective(m, views, [lam], False, "cpu"); T.CAPTURE_TERMS = False
+            l1, _ = T.objective(m, views, [lam], UNI, "cpu"); T.CAPTURE_TERMS = False
             ts, T.OBJ_TERMS = T.OBJ_TERMS, None
             for o, t in zip(("R", "U1", "U2"), ts):
                 g = torch.autograd.grad(t / n, allp, allow_unused=True, retain_graph=True)
@@ -110,7 +119,7 @@ def main():
         # routed (the training path)
         for p in allp:
             p.grad = None
-        setup(); torch.manual_seed(1); lr_ = T.exclusive_step(m, views, prefs, False, "cpu", EG, 1.0 / n); teardown()
+        setup(); torch.manual_seed(1); lr_ = T.exclusive_step(m, views, prefs, UNI, "cpu", EG, 1.0 / n); teardown()
         gr = [p.grad for p in allp]
         ids = {id(p): k for k, ps in G.items() for p in ps}
         allowed = {o: {id(p) for p in EG[o]} for o in ("R", "U1", "U2")}
@@ -154,9 +163,9 @@ def main():
         before = [p.detach().clone() for p in ps_all]
         opt.zero_grad(); setup(); torch.manual_seed(1)
         if mode == "joint":
-            l, _ = T.objective(mm, views, prefs, False, "cpu"); l.backward()
+            l, _ = T.objective(mm, views, prefs, UNI, "cpu"); l.backward()
         else:
-            T.exclusive_step(mm, views, prefs, False, "cpu", T.exclusive_groups(mm), 1.0 / n)
+            T.exclusive_step(mm, views, prefs, UNI, "cpu", T.exclusive_groups(mm), 1.0 / n)
         teardown(); opt.step()
         Gm = named_groups(mm); idm = {id(p): k for k, ps in Gm.items() for p in ps}
         upd[mode] = {k: torch.cat([(p.detach() - b).reshape(-1) for p, b in zip(ps_all, before) if idm.get(id(p)) == k]).double() for k in Gm}

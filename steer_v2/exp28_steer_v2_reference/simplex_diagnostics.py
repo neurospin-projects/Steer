@@ -63,8 +63,13 @@ MIXED = [PREFS["C"], (0.5, 0.25, 0.25), (0.25, 0.5, 0.25), (0.25, 0.25, 0.5), (0
 STRENGTHS = (0.25, 0.5, 1.0, 1.5)
 
 
-def points():
-    """{name: dict(kind, lam, c1=(wr, wu), c2=(wr, wu))} -- every evaluation point, deduplicated by coefficients."""
+DENSE = [(i / 8, j / 8, (8 - i - j) / 8) for i in range(8, -1, -1) for j in range(8 - i, -1, -1)] + \
+        [tuple(v if g == f else (1 - v) / 2 for g in range(3)) for f in range(3) for v in (0.9, 0.8)]
+
+
+def points(dense=False):
+    """{name: dict(kind, lam, c1=(wr, wu), c2=(wr, wu))} -- every evaluation point, deduplicated by coefficients.
+    dense (exp29 ablation D1): also the side-8 simplex grid (45 points) and near-vertex points (0.9 / 0.8 on one coordinate)."""
     P = {}
 
     def add(name, kind, lam, c1, c2, **kw):
@@ -78,6 +83,10 @@ def points():
         c1, c2 = mix(lam)
         add(lam_key(lam), "pref", list(lam), c1, c2)
     add("adapter_off", "off", None, (0.0, 0.0), (0.0, 0.0))
+    if dense:
+        for lam in DENSE:
+            c1, c2 = mix(lam)
+            add(lam_key(lam), "dense", list(lam), c1, c2)
     for s in STRENGTHS:
         add(f"Ronly@{s:g}", "strength", None, (s, 0.0), (s, 0.0), family="R", strength=s)
         add(f"Uonly@{s:g}", "strength", None, (0.0, s), (0.0, s), family="U", strength=s)
@@ -98,13 +107,15 @@ TRANSFER_POINTS = LAYER_POINTS
 
 @torch.no_grad()
 def forward(enc, x, wr, wu, layers=False):
-    """The encoder at coefficients (wr, wu): identical to MultiLoRAAlexNet.head_mix_from_feat(feat(x), wr, wu)."""
+    """The encoder at coefficients (wr, wu): identical to MultiLoRAAlexNet.head_mix_from_feat(feat(x), wr, wu);
+    a plain encoder (exp29 plain specialists) ignores (wr, wu)."""
     out = {}
     for j, mod in enumerate(enc.features):
         x = mod.forward_mix(x, wr, wu) if isinstance(mod, LoRADualConv) else mod(x)
         if layers and j in RELU_IDX:
             out[RELU_IDX[j]] = F.adaptive_avg_pool2d(x, 2).flatten(1)
-    pre = enc.classifier.forward_mix(torch.flatten(enc.avgpool(x), 1), wr, wu)
+    xf = torch.flatten(enc.avgpool(x), 1)
+    pre = enc.classifier.forward_mix(xf, wr, wu) if hasattr(enc.classifier, "forward_mix") else enc.classifier(xf)
     out["prenorm"] = pre
     out["h"] = F.normalize(pre, dim=-1)
     return out
@@ -247,6 +258,8 @@ def geometry(Fe, Foff, lab, rng):
 
 def adapter_norms(m):
     out = {}
+    if not hasattr(m["enc_m1"].classifier, "A_r"):
+        return out
     for e in ("enc_m1", "enc_m2"):
         enc = m[e]
         for j, mod in enumerate(enc.features):
@@ -264,10 +277,12 @@ def main():
     ap.add_argument("--device", default="cuda"); ap.add_argument("--n-jobs", type=int, default=12)
     ap.add_argument("--only", nargs="*", default=None, help="evaluate only these point names (smoke test)")
     ap.add_argument("--n-train", type=int, default=None, help="smoke test: subsample splits")
+    ap.add_argument("--dense", action="store_true", help="exp29 D1: add the side-8 grid and near-vertex points (cond only)")
     a = ap.parse_args()
     t0 = time.time()
     m, cfg = load(a.ckpt, a.which, a.device)
-    assert cfg.get("placement") == "all" and cfg["arm"] == "cond", "Exp28 diagnostics are for conditional B_all checkpoints"
+    arm = cfg["arm"]
+    assert (cfg.get("placement") == "all" and arm in ("cond", "fixed")) or arm == "off", "B_all checkpoints (cond / fixed) or plain specialists (off)"
     tag = f"{cfg['name']}_{a.which}"
     os.makedirs(a.out, exist_ok=True)
     fp = os.path.join(a.out, f"{tag}.json")
@@ -278,7 +293,7 @@ def main():
     x2 = torch.stack([_EVAL(Image.open(os.path.join(DATA, r["M2_path"])).convert("RGB")) for r in r16]).to(a.device)
     ref_p = os.path.join(a.ckpt, f"ref_{a.which}.pt")
     diag = dict(tag=tag, which=a.which, seed=cfg["seed"], lora_scale_cfg=cfg["lora_alpha"] / cfg["lora_rank"],
-                lora_scale_loaded=m["enc_m1"].classifier.scale, loaded_epoch=cfg.get(f"{a.which}_epoch", cfg.get("best_epoch") if a.which == "best" else cfg.get("epochs")))
+                lora_scale_loaded=getattr(m["enc_m1"].classifier, "scale", None), arm=arm, train_lam=cfg.get("train_lam"), loaded_epoch=cfg.get(f"{a.which}_epoch", cfg.get("best_epoch") if a.which == "best" else cfg.get("epochs")))
     now = reference_embeddings(m, x1, x2)
     if os.path.exists(ref_p):
         ref = torch.load(ref_p)
@@ -288,7 +303,7 @@ def main():
                for k in now for i in (0, 1))
     diag["forward_vs_model_max_abs_diff"] = mine
     assert mine < 1e-5, f"diagnostic forward differs from the model's forward: {mine}"
-    assert abs(diag["lora_scale_loaded"] - diag["lora_scale_cfg"]) < 1e-9
+    assert arm == "off" or abs(diag["lora_scale_loaded"] - diag["lora_scale_cfg"]) < 1e-9
     print(json.dumps(diag), flush=True)
 
     split = {"train": recs[:N_TRAIN], "val": recs[N_TRAIN:N_TRAIN + N_TEST], "test": recs[N_TRAIN + N_TEST:N_TRAIN + 2 * N_TEST], "heldout": held}
@@ -297,7 +312,11 @@ def main():
     lab = {s: {f: np.array([r[f] for r in rr]) for f in ("R", "U1", "U2")} for s, rr in split.items()}
     X = {s: tuple(torch.cat(list(DataLoader(Imgs(DATA, rr, key), batch_size=250, num_workers=8))) for key in ("M1_path", "M2_path"))
          for s, rr in split.items()}
-    P = points()
+    P = points(dense=a.dense and arm == "cond")
+    if arm != "cond":                          # a specialist is evaluated at its own fixed preference (+ adapters off if it has adapters)
+        own = lam_key(tuple(cfg["train_lam"]))
+        P = {k: v for k, v in P.items() if k == own or (arm == "fixed" and k == "adapter_off")}
+        assert own in P, own
     if a.only:
         P = {k: v for k, v in P.items() if k in a.only or k == "adapter_off"}
     res = json.load(open(fp)) if os.path.exists(fp) else {}
@@ -307,7 +326,7 @@ def main():
     rng = np.random.default_rng(0)
     Foff = represent(m, X, (0.0, 0.0), (0.0, 0.0), a.device, layers=True)
     Fkeep = {}
-    order = ["adapter_off"] + [k for k in P if k != "adapter_off"]
+    order = [k for k in ("adapter_off",) if k in P] + [k for k in P if k != "adapter_off"]
     for name in order:
         p = P[name]
         if name in res["acc"] and name in res["info"] and (name not in LAYER_POINTS or name in res["layers"]):
@@ -317,18 +336,19 @@ def main():
             continue                                                 # resumed job: point already done
         layers = name in LAYER_POINTS
         Fe = Foff if name == "adapter_off" else represent(m, X, p["c1"], p["c2"], a.device, layers=layers)
-        pref = p["kind"] in ("pref", "off")
+        pref = p["kind"] in ("pref", "off", "dense")
         enc_tasks = [("m1", "R"), ("m2", "R"), ("m1", "U1"), ("m2", "U2")] + ([("cat", "R"), ("fusedR", "R")] if pref else [])
         ks = (1, 25, 0) if pref else (1, 0)
         tasks = [(r, f, ks) for r, f in enc_tasks]
         if pref:
             tasks += [(r, f, (1, 0)) for r, f in (("r1", "R"), ("r2", "R"), ("u1", "U1"), ("u2", "U2"))]
             tasks += [(r, f, (0,)) for r, f in (("m1", "U2"), ("m2", "U1"))]
+            tasks += [(r, f, (0,)) for r, f in (("u1", "R"), ("u2", "R"), ("r1", "U1"), ("r2", "U2"))]   # exp29: cross-head accessibility
         jobs, meta = acc_jobs(Fe, lab, tasks)
         out = Parallel(n_jobs=a.n_jobs, prefer="threads")(jobs)     # threads: no per-worker re-import of the environment
         res["acc"][name] = [dict(mm, **{k: v for k, v in o.items() if k != "confusion"}) for mm, o in zip(meta, out)]
         tg = [("m1", "R", None), ("m2", "R", None), ("m1", "U1", None), ("m2", "U2", None)]
-        if pref:
+        if p["kind"] in ("pref", "off"):
             tg += [("cat", "R", None), ("m1", "U1", "R"), ("m2", "U2", "R"), ("m1", "R", "U1"), ("m2", "R", "U2")]
         res["info"][name] = info_rows(Fe, lab, tg, a.device, rng)
         res["geom"][name] = geometry(Fe, Foff, lab, rng)

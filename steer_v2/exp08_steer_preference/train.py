@@ -253,6 +253,8 @@ MINED_TERM = None         # exp25: the mined-positive share of the last objectiv
 CAPTURE_TERMS = False     # exp27: objective() stores OBJ_TERMS = (lambda_R L_R, lambda_U1 L_U1, lambda_U2 L_U2) of a one-preference call
 OBJ_TERMS = None
 U1_FORM = None            # exp26: None (current two-term) | mineonly | unified | unifiedconf
+CLUB_OFF = False          # exp29 --lam-club 0: no CLUB term and no critic training (the only change of arm C1)
+FIXED = {"Rh": (0.5, 0.25, 0.25), "U1h": (0.25, 0.5, 0.25), "U2h": (0.25, 0.25, 0.5)}   # exp29 mixed-preference specialists
 MINED_IDX = None          # exp26: (batch record indices, partner indices, partner confidence) of the current step
 U1_PARTS = None           # exp26 audit: (instance-associated term, mined-associated term) of the last objective()
 MINED_P = None            # exp22 full/mutual/fullsub: (partner M1 views on device, has-partner mask)
@@ -366,7 +368,7 @@ def objective(m, views, prefs, uniform, device, comps=False):
         else:                                            # exp18 nnpos / exp19 oracle / exp22 batch + oracle
             l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH, oracle=ORACLE_J if U1_MODE in ("oracle", "mined") else None)
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
-        c1, c2 = m["club_1"](zu1, zr1.detach()), m["club_2"](zu2, zr2.detach())
+        c1, c2 = (zu1.new_zeros(()), zu2.new_zeros(())) if CLUB_OFF else (m["club_1"](zu1, zr1.detach()), m["club_2"](zu2, zr2.detach()))
         L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
         if CAPTURE_U1ORIG:
             u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
@@ -374,7 +376,8 @@ def objective(m, views, prefs, uniform, device, comps=False):
         pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
         tot = tot + pl
         if CAPTURE_TERMS:
-            OBJ_TERMS = (lam[0] * L_R, lam[1] * L_U1, lam[2] * L_U2)
+            w_ = (1.0 / 3.0,) * 3 if uniform else lam             # the same weights as `pl` (uniform: exp29 A1 / A3)
+            OBJ_TERMS = (w_[0] * L_R, w_[1] * L_U1, w_[2] * L_U2)
         if comps:
             parts[lam_key(lam)] = float(pl)
             for k, v in (("L_R", L_R), ("L_U1", L_U1), ("L_U2", L_U2), ("CLUB_U1", c1), ("CLUB_U2", c2)):
@@ -519,17 +522,19 @@ def dw_ratio(enc):
 
 
 def main():
-    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX
+    global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX, LAM_CLUB, CLUB_OFF
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
-    ap.add_argument("--lam", choices=list(PREFS), default=None, help="fixed arm only")
+    ap.add_argument("--lam", choices=list(PREFS) + list(FIXED), default=None, help="fixed arm (exp29: also the plain `off` specialist)")
+    ap.add_argument("--loss-weight", choices=["pref", "uniform"], default="pref", help="exp29 ablation A: uniform = (L_R + L_U1 + L_U2) / 3")
+    ap.add_argument("--lam-club", type=float, default=None, help="exp29 ablation C: CLUB weight of BOTH unique objectives (0 = CLUB off)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--data", default=DATA)
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29"], default="exp08")
     ap.add_argument("--routing", choices=["exclusive", "none"], default=None,
                     help="exp27: exclusive objective-specific adapter routing, or none (unrestricted; same per-preference accumulation)")
     ap.add_argument("--u1-form", choices=["mineonly", "unified", "unifiedconf"], default=None, help="exp26: one U1 contrastive objective")
@@ -564,12 +569,15 @@ def main():
     ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
     ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
     a = ap.parse_args()
-    assert (a.arm == "fixed") == (a.lam is not None), "--lam is required for, and only for, --arm fixed"
+    assert (a.arm == "fixed") == (a.lam is not None) or (a.exp == "exp29" and a.arm == "off" and a.lam is not None), \
+        "--lam is required for, and only for, --arm fixed (exp29: also --arm off, the plain specialist)"
+    assert a.lam not in FIXED or a.exp == "exp29", "mixed-preference specialists belong to --exp exp29"
+    assert (a.loss_weight == "pref" and a.lam_club is None) or a.exp == "exp29", "--loss-weight / --lam-club belong to --exp exp29"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
-    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14", "exp20", "exp24", "exp25", "exp27")), "--schedule / --diag belong to --exp exp10a/exp11/exp14/exp20/exp24 --arm cond"
+    assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29")), "--schedule / --diag belong to --exp exp10a/exp11/exp14/exp20/exp24 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
-    assert not custom or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
-    assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp in ("exp14", "exp20", "exp24", "exp25", "exp27"), "data-size options belong to --exp exp14 / exp20 / exp24"
+    assert not custom or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "--placement / --lora-* / --adapter-init / --pref-agg belong to --exp exp11 / exp14"
+    assert (a.extra_train is None and a.samples_per_epoch is None and not a.save_epochs) or a.exp in ("exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "data-size options belong to --exp exp14 / exp20 / exp24"
     assert a.exp != "exp14" or (a.arm == "cond" and a.schedule == "palora" and a.variant), "exp14: --arm cond --schedule palora --variant <tag>"
     assert (a.club_u1 is not None) == (a.exp == "exp20"), "--club-u1 is required for, and only for, --exp exp20"
     assert a.exp != "exp20" or a.arm == "fixed" or (a.schedule == "palora" and a.variant), "exp20 cond: --schedule palora --variant <tag>"
@@ -577,15 +585,22 @@ def main():
         LAM_CLUB_U1 = a.club_u1
     assert a.exp != "exp11" or (a.variant and (a.arm != "cond" or a.schedule == "palora")), "exp11: --variant <tag>; cond needs --schedule palora"
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
-    assert (a.routing is not None) == (a.exp == "exp27"), "--routing is required for, and only for, --exp exp27"
+    assert (a.routing is not None) == (a.exp in ("exp27", "exp29")), "--routing is required for, and only for, --exp exp27 / exp29"
+    assert a.exp != "exp29" or (a.placement == "all" and a.epochs == 200 and a.cwes and a.extra_train and a.samples_per_epoch == 2400
+                                and a.variant and a.prefs_per_step is None and a.u1_loss == "mined" and a.mine_mode == "full"
+                                and a.u1_form == "unified" and a.nn_weight == 1.0
+                                and (a.arm != "cond" or a.schedule == "palora") and (a.arm == "cond" or a.schedule == "steer")
+                                and (a.arm != "off" or (a.routing == "none" and a.loss_weight == "pref"))
+                                and (a.arm != "fixed" or a.loss_weight == "pref")), \
+        "exp29 = the Exp27 D recipe (unified mined U1, 9,600 pairs, 200 epochs, cwes, 15 preferences per step) with only the ablated component changed"
     assert a.exp != "exp27" or (a.arm == "cond" and a.schedule == "palora" and a.placement == "all" and a.epochs == 200 and a.cwes and a.extra_train
                                 and a.samples_per_epoch == 2400 and a.variant and a.prefs_per_step in (None, 5)
                                 and ((a.u1_loss == "ntxent" and a.mine_mode is None) or (a.u1_loss == "mined" and a.mine_mode == "full"))), \
         "exp27 = the Exp14 B recipe (optionally + the Exp24 full-set mining) with --routing exclusive, 15 preferences per step"
     assert (a.exp != "exp26" or (a.u1_form is not None and a.arm == "fixed" and a.mine_mode == "full")) \
-        and (a.u1_form is None or a.exp == "exp26" or (a.exp == "exp27" and a.u1_loss == "mined" and a.u1_form == "unified")), \
+        and (a.u1_form is None or a.exp == "exp26" or (a.exp in ("exp27", "exp29") and a.u1_loss == "mined" and a.u1_form == "unified")), \
         "--u1-form: exp26 (fixed, full mining) or exp27 with --u1-loss mined --u1-form unified"
-    assert a.exp == "exp27" or (a.u1_loss == "mined") == (a.exp in ("exp22", "exp24", "exp25", "exp26")) == (a.mine_mode is not None)
+    assert a.exp in ("exp27", "exp29") or (a.u1_loss == "mined") == (a.exp in ("exp22", "exp24", "exp25", "exp26")) == (a.mine_mode is not None)
     assert (a.exp not in ("exp22", "exp26") or a.arm == "fixed"), \
         "exp22 = --arm fixed --u1-loss mined --mine-mode <rule>"
     assert a.exp not in ("exp24", "exp25") or (a.arm == "cond" and a.mine_mode == "full" and a.extra_train and a.schedule == "palora" and a.variant
@@ -594,11 +609,11 @@ def main():
     assert (a.oracle_prec is not None) == (a.mine_mode == "oracle"), "--oracle-prec is required for, and only for, --mine-mode oracle"
     assert (a.u1_loss == "oracle") == (a.exp == "exp19") and (a.exp != "exp19" or a.arm == "fixed"), \
         "exp19 = the label ORACLE diagnostic: --arm fixed --u1-loss oracle (and only exp19 uses labels in training)"
-    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18", "exp19", "exp22", "exp24", "exp25", "exp26", "exp27"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
+    assert a.u1_loss == "ntxent" or a.exp in ("exp13", "exp18", "exp19", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29"), "--u1-loss shapeneg belongs to --exp exp13 / exp18"
     assert a.exp != "exp18" or (a.arm == "fixed" and a.u1_loss != "ntxent"), "exp18 = --arm fixed with --u1-loss shapeneg | nnpos"
-    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp in ("exp18", "exp19", "exp22", "exp24", "exp25", "exp26", "exp27"), "loss doses belong to --exp exp18 / exp19 / exp22 / exp24"
+    assert (a.shape_temp, a.nn_weight, a.nn_thresh, a.nn_warmup) == (0.1, 1.0, 0.5, 10) or a.exp in ("exp18", "exp19", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29"), "loss doses belong to --exp exp18 / exp19 / exp22 / exp24"
     U1_MODE, SHAPE_TEMP, NN_THRESH = a.u1_loss, a.shape_temp, a.nn_thresh
-    if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp == "exp27" and a.u1_loss == "mined"):
+    if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp in ("exp27", "exp29") and a.u1_loss == "mined"):
         U1_MODE = "mined_full" if a.mine_mode in ("full", "mutual", "fullsub") else "mined"
     assert a.exp != "exp13" or a.arm == "fixed", "exp13 is the fixed-preference diagnostic (--arm fixed)"
     assert (a.encoder == "lora_alexnet") == (a.exp != "exp17") and (a.exp != "exp17" or a.arm == "fixed"), \
@@ -619,9 +634,12 @@ def main():
         regime = f"_{a.mine_mode}"
     if a.exp == "exp26":
         regime = f"_{a.u1_form}"
-    if a.exp in ("exp26", "exp27"):
+    if a.exp in ("exp26", "exp27", "exp29"):
         U1_FORM = a.u1_form
-    if a.exp in ("exp11", "exp14", "exp24", "exp25", "exp27") or (a.exp == "exp20" and a.arm == "cond"):
+    if a.lam_club is not None:                 # exp29: one CLUB weight for both unique objectives; 0 removes CLUB entirely
+        LAM_CLUB_U1 = LAM_CLUB = a.lam_club
+        CLUB_OFF = a.lam_club == 0
+    if a.exp in ("exp11", "exp14", "exp24", "exp25", "exp27", "exp29") or (a.exp == "exp20" and a.arm == "cond"):
         regime = f"_{a.variant}"
     if a.exp == "exp20" and a.arm == "fixed":
         regime = f"_club{a.club_u1:g}"
@@ -631,10 +649,11 @@ def main():
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden, placement=a.placement, lora_alpha=a.lora_alpha,
               adapter_init=a.adapter_init, seed=a.seed, encoder=a.encoder)
-    uniform = a.arm == "off"
-    if a.arm == "fixed":
-        train_prefs = lambda tau: [PREFS[a.lam]]                                  # noqa: E731
-        val_prefs = [PREFS[a.lam]]
+    uniform = (a.arm == "off" and a.lam is None) or a.loss_weight == "uniform"
+    LAMS = {**PREFS, **FIXED}
+    if a.arm == "fixed" or (a.arm == "off" and a.lam is not None):              # exp29: plain specialist weighted by its lambda
+        train_prefs = lambda tau: [LAMS[a.lam]]                                   # noqa: E731
+        val_prefs = [LAMS[a.lam]]
     elif a.arm == "off":
         train_prefs = lambda tau: [PREFS["C"]]                                    # noqa: E731
         val_prefs = [PREFS["C"]]
@@ -654,7 +673,7 @@ def main():
     opt = optim.AdamW(groups, weight_decay=1e-4)
     opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
     sch, sch_c = (optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
-    MINED24 = a.exp in ("exp24", "exp25") or (a.exp == "exp27" and a.u1_loss == "mined")   # the 9,600-pair mining data path
+    MINED24 = a.exp in ("exp24", "exp25") or (a.exp in ("exp27", "exp29") and a.u1_loss == "mined")   # the 9,600-pair mining data path
     if a.u1_loss != "ntxent" and not MINED24:
         emb = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp13_u1_hard_negatives", "assets",
                                    f"clip_m1_train_s{a.seed}.npy")).astype(np.float32)
@@ -663,7 +682,7 @@ def main():
         lab_R = torch.tensor([r["R"] for r in _tr], device=a.device); lab_U = torch.tensor([r["U1"] for r in _tr], device=a.device)
     oracle_gen = torch.Generator().manual_seed(int(a.seed) * 7 + 19)     # exp19: own stream, data order unchanged
     rgroups = route_groups(m) if a.exp == "exp25" else None
-    egroups = exclusive_groups(m) if a.exp == "exp27" else None
+    egroups = exclusive_groups(m) if a.exp in ("exp27", "exp29") else None
     if a.exp in ("exp22", "exp26"):
         mz = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp22_mined_positives", "assets", f"mining_s{a.seed}.npz"))
         mine_desc = torch.tensor(mz["desc"], device=a.device)
@@ -711,13 +730,13 @@ def main():
     if a.arm == "cond":                     # each component at its own vertex
         CW = {"R": lam_key(PREFS["R"]), "U1": lam_key(PREFS["U1"]), "U2": lam_key(PREFS["U2"])}
     else:                                   # fixed / off: the components the arm actually trains (validation parts)
-        w_ = (1 / 3, 1 / 3, 1 / 3) if a.arm == "off" else PREFS[a.lam]
+        w_ = (1 / 3, 1 / 3, 1 / 3) if a.lam is None else LAMS[a.lam]
         CW = {k: f"L_{k}" for k, wk in zip(("R", "U1", "U2"), w_) if wk > 0}
     cw_hist, cw_min, cw_on, cw_ep = {k: [] for k in CW}, {k: float("inf") for k in CW}, {k: 0 for k in CW}, 0
     assert (a.route is not None) == (a.exp == "exp25"), "--route is required for, and only for, --exp exp25"
-    assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25", "exp27") and 1 <= a.prefs_per_step < len(GRID)), \
+    assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25", "exp27", "exp29") and 1 <= a.prefs_per_step < len(GRID)), \
         "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
-    assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
+    assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
     for ep in range(1, a.epochs + 1):
         run, crit, nb = 0.0, 0.0, 0
         negstat, nnstat, routestat = [], [], []
@@ -753,7 +772,7 @@ def main():
                 picked[ii] += 1
                 prefs = [prefs[i] for i in sorted(ii)]
             head_evals += len(prefs)
-            crit += critic_step(m, opt_c, views, prefs, a.device)
+            crit += 0.0 if CLUB_OFF else critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
             if MINED24:
                 U1_SHAPE_SIM = torch.zeros(1, device=a.device)       # sentinel: switches on the modified L_U1 (shape cosine unused)
@@ -785,12 +804,12 @@ def main():
                     MINED_P = (xpart.to(a.device), has_p)
                     if a.exp == "exp26":
                         MINED_IDX = (bidx, pidx, mine_conf[bidx])
-            if a.exp == "exp27":                          # exclusive routing: per-preference accumulation into .grad
+            if a.exp in ("exp27", "exp29"):               # exclusive routing: per-preference accumulation into .grad
                 loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs),
                                       exclusive=a.routing == "exclusive")
             else:
                 loss, _ = objective(m, views, prefs, uniform, a.device)
-            if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp == "exp27" and MINED24):
+            if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp in ("exp27", "exp29") and MINED24):
                 with torch.no_grad():                          # labels only to LOG precision / coverage of the extra positives
                     bi = bidx.to(a.device)
                     if MINED_P is not None:
@@ -808,9 +827,9 @@ def main():
                     nnstat.append([float((u_[NN_LAST] == u_).float().mean()), float((r_[NN_LAST] == r_).float().mean()),
                                    float((U1_SHAPE_SIM < NN_THRESH).float().sum(1).mean())])
             U1_SHAPE_SIM = None
-            if a.pref_agg == "sum" and a.exp != "exp27":
+            if a.pref_agg == "sum" and a.exp not in ("exp27", "exp29"):
                 loss = loss * len(prefs)
-            if a.exp == "exp27":
+            if a.exp in ("exp27", "exp29"):
                 opt.step()                                  # one optimiser step after accumulating every preference
             elif a.exp == "exp25" and MINED_TERM is not None:
                 mined = MINED_TERM * (len(prefs) if a.pref_agg == "sum" else 1)
@@ -847,7 +866,7 @@ def main():
         if nnstat:
             q = np.mean(nnstat, 0)
             row["u1_nn_positives"] = {"same_U1": q[0], "same_R": q[1], "n_candidates": q[2], "alpha": NN_ALPHA}
-            if a.exp in ("exp22", "exp24", "exp25", "exp26", "exp27"):
+            if a.exp in ("exp22", "exp24", "exp25", "exp26", "exp27", "exp29"):
                 row["u1_nn_positives"].update(coverage=q[2] / a.batch_size, effective_mass=NN_ALPHA * q[2] / a.batch_size)
         torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
         log.append(row)
@@ -894,7 +913,7 @@ def main():
         for k in m:
             m[k].load_state_dict(torch.load(ck / f"cwes_{k}.pth", map_location=a.device, weights_only=True))
         torch.save(reference_embeddings(m, x1, x2), ck / "ref_cwes.pt")
-    json.dump(dict(vars(a), name=name, train_lam=PREFS.get(a.lam), lam_club=LAM_CLUB, lam_club_u1=LAM_CLUB_U1, latent_dim=a.latent, proj_dim=a.proj,
+    json.dump(dict(vars(a), name=name, train_lam=LAMS.get(a.lam) if a.lam else None, lam_club=LAM_CLUB, lam_club_u1=LAM_CLUB_U1, latent_dim=a.latent, proj_dim=a.proj,
                    n_params={k: sum(p.numel() for p in v.parameters()) for k, v in m.items()}, lora_rank=LORA_RANK,
                    lora_alpha=a.lora_alpha, lora_lr_mult=a.lora_lr_mult, anneal_q=ANNEAL_Q, simplex_side=SIMPLEX_SIDE,
                    n_adapter_params=sum(p.numel() for n, p in named if any(s_ in n for s_ in LORA_KEYS)),
