@@ -100,7 +100,11 @@ The prespecified simultaneous-specialisation rule still failed (1 of 4 genuine g
 - The R and U adapter families act in **opposite** directions only under routing; in C the families are not opposed.
 - R steering is accessibility (R information at its ceiling).
 
-**Exp29 (pending):** whether the λ² weighting is still needed (A), whether CLUB is still needed (C), and how the conditional model compares with specialists (B).
+**Exp29 (2026-12-15):**
+- Unrestricted optimisation with uniform weights (closest to a weighting-free PaLoRA-style update) produces no steering.
+- Routing with uniform weights steers R but not U. Routing + λ-weighted loss (the λ_k² adapter coefficient) is needed for U selectivity.
+- CLUB remains necessary.
+- **Caution for the claims:** a single preference-independent plain model matches D's best U accuracy, so the contribution is selectivity, not representation quality.
 
 ## 6. Limitations (theoretical and empirical)
 

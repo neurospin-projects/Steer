@@ -26,8 +26,11 @@ They are marked **paraphrase — original text not recovered**, and their review
   - Exp28: preference-dependent information in the encoder output h itself, with no read-out. MLP I_LB, U1 2.71 vs 1.73 bits and U2 2.14 vs 0.02 bits at the own vs R vertex.
   - Cross-preference probe transfer fails, so each preference changes h.
 - **Status:** partially addressed.
-- **Remaining:** Exp29 E1/E2 (independently trained preference-independent and matched-capacity encoders) and E3 (adaptive read-out on those fixed encoders).
-- **Proposed wording:** *pending E1–E3.*
+- **Exp29 E1 / E2 (done):**
+  - Conditioning helps R (one-shot +30.5 over the best preference-independent model, and S_C has identical parameters, so this is not a capacity effect).
+  - It gives no U benefit: a plain uniform model reaches U1 79.6 / U2 70.4 vs D 79.0 / 68.3.
+- **Remaining:** E3 (adaptive read-out on the fixed encoders).
+- **Proposed wording:** "encoder conditioning provides selectivity (suppression of non-requested factors) and one-shot accessibility of the shared factor; it does not increase the quality of the modality-specific representation beyond a preference-independent model" (pending E3).
 
 ## 2. Necessity of preference-weighted losses
 
@@ -35,10 +38,12 @@ They are marked **paraphrase — original text not recovered**, and their review
 - **Text:** paraphrase — original text not recovered. From our notes: justify "changing the loss weights alone can still lead to a common compromise across preferences", and the original ablation showed little difference without loss weighting.
 - **V1 limitation:** removing loss weighting changed little.
 - **V2 modification:** exclusive routing makes the loss weight enter the adapter gradients as λ_k² (vs λ_k / 3 uniform).
-- **Evidence:** Exp29 A (A1–A4), pending.
-- **Status:** open.
-- **Remaining:** Exp29 A results.
-- **Proposed wording:** pending.
+- **Evidence (Exp29 A, done):**
+  - Under exclusive routing preference weighting is NECESSARY: selectivity R1 +21.0, U1 +7.9, U2 +9.4 pp.
+  - Without routing, uniform weighting leaves NO steering (A1 selectivity ≈ 0).
+  - Routing alone steers R but barely U.
+- **Status:** addressed.
+- **Proposed wording:** "both the preference-weighted objective and objective-specific routing are required; with routing, the weighting enters each adapter family's update as λ_k², concentrating it near the family's vertex".
 
 ## 3. Semantic correspondence of R, U1, U2
 
@@ -75,16 +80,24 @@ They are marked **paraphrase — original text not recovered**, and their review
 - **Text:** paraphrase — original text not recovered. From `EXPERIMENT_loss_weighted_baselines.md`: "why train one preference-conditioned model when you could just train N baselines with different loss weightings?"
 - **V1 evidence:** MOSEI loss-weighted sweeps of GMC / CoMM / FactorCL. These are on another benchmark and not V2.
 - **V2 modification:** none.
-- **Evidence:** Exp29 B (7 adapter + 4 plain specialists, data-matched, compute reported), pending.
-- **Status:** open.
+- **Evidence (Exp29 B, done):**
+  - At the vertices D matches plain specialists on each own factor; there is no shared-knowledge gain.
+  - At mixed preferences D beats routed adapter specialists on U (which collapse U2 to 13–16 %), but is worse on R at U-heavy mixtures.
+  - Cost: one model at ~1/3 of seven specialists.
+- **Status:** addressed (amortisation, not improvement).
 
 ## 6. Necessity of CLUB
 
 - **Reviewer:** unknown; not recovered (may be our own question).
 - **V1 evidence:** Exp20 (fixed models) found CLUB not to be the U1 bottleneck; removing it let u1 absorb shape.
 - **V2 modification:** routing confines the CLUB gradient to base + U adapters + u head.
-- **Evidence:** Exp29 C (C1 vs D), with cross-head accessibility, pending.
-- **Status:** open.
+- **Evidence (Exp29 C, done):** CLUB is NECESSARY. Without it:
+  - U2 own −10.6;
+  - R1 selectivity −9.6;
+  - unwanted U2 in r2 +10.4, U1 in r1 +6.2;
+  - U2 I_LB −0.30 bits;
+  - cost +50 % training time.
+- **Status:** addressed.
 
 ## 7. Distinction from PaLoRA
 
@@ -99,14 +112,18 @@ They are marked **paraphrase — original text not recovered**, and their review
 - **Evidence:**
   - Exp28: U saturates early (t50 ≈ 0.18); the R family dominates U2 when λ_R ≥ 0.5 and λ_U2 ≤ 0.25.
   - At the centroid all three factors are above adapters-off.
-- **Remaining:** Exp29 D1 dense simplex; D3 calibration diagnostic.
+- **Exp29 D1 (done):**
+  - U1 saturates by λ ≈ 0.5.
+  - U2 at small λ_U2 depends strongly on λ_R (14–57 % at λ_U2 = 0).
+  - R2 saturates at λ_R ≈ 0.6.
+- **Remaining:** D3 calibration diagnostic.
 - **Status:** characterised; limitation acknowledged.
 
 ## 9. Matched-capacity comparisons
 
 - **Reviewer:** unknown; not recovered.
-- **Evidence:** Exp29 E2 = adapter specialist at the centroid (identical parameters, preference-independent), pending.
-- **Status:** open.
+- **Evidence (done):** S_C (identical parameters, preference-independent) is far below D on R one-shot (59.9 vs 90.3) and on U.
+- **Status:** addressed.
 
 ## 10. Generalisation to real-world multimodal datasets
 
@@ -119,3 +136,4 @@ They are marked **paraphrase — original text not recovered**, and their review
 ## Update log
 
 - **2026-12-15:** tracker created. Exp27 and Exp28 evidence entered. Exp29 Priority 1 (A, B, C, plus E1 / E2 inside B and the D1 dense grid) built and handed off.
+- **2026-12-15:** Exp29 Priority 1 results entered (A, B, C, E1 / E2, D1).
