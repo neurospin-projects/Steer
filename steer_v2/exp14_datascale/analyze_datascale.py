@@ -97,6 +97,8 @@ from common import PREFS, lam_key                              # noqa: E402
 FAM = {"A": "exp14_cond_d2400_s{}", "B": "exp14_cond_d9600_s{}"}
 FAM_25 = {"B0": "exp14_cond_d9600_s{}", "A": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}",
           "Ra": "exp25_cond_d9600route_u1ad_s{}"}
+FAM_27H = {"D": "exp27_cond_d9600unifullexcl_s{}", "H": "exp27_cond_d9600unifullexcl_h64_s{}",
+           "Hp5": "exp27_cond_d9600unifullexcl_h64_p5_s{}", "Dp5": "exp27_cond_d9600unifullexcl_p5_s{}"}
 FAM_27 = {"A": "exp14_cond_d9600_s{}", "B": "exp27_cond_d9600excl_s{}", "C": "exp27_cond_d9600unifull_s{}", "D": "exp27_cond_d9600unifullexcl_s{}",
           "C2t": "exp24_cond_d9600full_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_s{}"}   # C / D: unified one-softmax U1 (adopted 2026-12-14)
 FAM_25P5 = {"B0": "exp14_cond_d9600p5_s{}", "A": "exp24_cond_d9600fullp5_s{}", "Rh": "exp25_cond_d9600route_u1ad_head_p5_s{}",
@@ -131,7 +133,7 @@ def main():
     ap.add_argument("--probes", nargs="+", required=True)
     ap.add_argument("--pairs", nargs="*", default=[])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24", "exp25", "exp25p5", "exp27"], default="exp14")
+    ap.add_argument("--decisions", choices=["exp14", "exp14b", "exp24", "exp25", "exp25p5", "exp27", "exp27h"], default="exp14")
     a = ap.parse_args()
     global FAM
     if a.decisions == "exp14b":
@@ -144,7 +146,9 @@ def main():
         FAM = FAM_25P5
     if a.decisions == "exp27":
         FAM = FAM_27
-    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions in ("exp25", "exp25p5") else [("B", "A"), ("D", "C"), ("D", "B"), ("C", "A"), ("C", "C2t"), ("D", "Rh")] if a.decisions == "exp27" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
+    if a.decisions == "exp27h":
+        FAM = FAM_27H
+    contrasts = [("B", "A")] if a.decisions == "exp14" else [("M", "B")] if a.decisions == "exp24" else [("Rh", "A"), ("Ra", "A"), ("Rh", "B0"), ("Ra", "B0")] if a.decisions in ("exp25", "exp25p5") else [("B", "A"), ("D", "C"), ("D", "B"), ("C", "A"), ("C", "C2t"), ("D", "Rh")] if a.decisions == "exp27" else [("H", "D"), ("Dp5", "D"), ("Hp5", "D"), ("Hp5", "H"), ("Hp5", "Dp5")] if a.decisions == "exp27h" else [("B4", "B"), ("B2", "B"), ("B4", "A")]
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     cfg = {f: {s: json.load(open(os.path.join(a.root, "checkpoints", p.format(s), "config.json"))) for s in SEEDS
@@ -153,6 +157,8 @@ def main():
     L = (["# EXP14 tables — training-set size (2,400 vs 9,600 independent pairs) at equal optimiser updates", "",
           "B_all conditional STEER, PaLoRA schedule, 200 epochs × 18 updates of 128 pairs for both; B draws its 2,400 pairs per epoch from 9,600. "
           "Held-out 3000 | small test 200. Probes fit on the original 2,400 labels unless marked probeX.", ""] if a.decisions == "exp14" else
+         ["# EXP27h tables — the Exp27 D recipe with 64-d heads (512 -> 128 -> 64) and / or 5 preferences per step (D: reference)", "",
+          "Conditional B_all, unified mined U1, exclusive routing, 9,600 pairs, cwes. Held-out 3000 | small test 200.", ""] if a.decisions == "exp27h" else
          ["# EXP27 tables — 2 x 2: exclusive objective-specific adapter routing x unified-U1 mining (A: none, B: routing, C: mining, D: both; C2t two-term and Rh references)", "",
           "Conditional B_all, 9,600 pairs, 15 preferences per step, cwes. Held-out 3000 | small test 200. Probes on the original 2,400 labels unless marked 9,600.", ""] if a.decisions == "exp27" else
          ["# EXP25 (5 preferences per step) tables — gradient routing of the mined U1 term: B0 / A / Rh / Ra, each sampling 5 of the 15 scheduled preferences per step", "",
@@ -199,7 +205,7 @@ def main():
                 L.append(f"| {f} | L_{comp} | {m[0]:.0f} | {m[1]:.3f} | {m[2]:.3f} | {m[3]:.3f} | {m[4]:+.3f} → {m[5]:+.3f} |")
             ax[j].set_title(f"L_{comp} at its own vertex (solid val, dotted train)"); ax[j].set_xlabel("epoch")
     ax[0].legend(fontsize=7); fig.tight_layout()
-    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png", "exp25": "loss_dynamics_routing.png", "exp25p5": "loss_dynamics_routing_p5.png", "exp27": "loss_dynamics_exp27.png"}[a.decisions], dpi=130); plt.close(fig)
+    fig.savefig(out / {"exp14": "loss_dynamics_A_vs_B.png", "exp14b": "loss_dynamics_B_B2_B4.png", "exp24": "loss_dynamics_B_vs_M.png", "exp25": "loss_dynamics_routing.png", "exp25p5": "loss_dynamics_routing_p5.png", "exp27": "loss_dynamics_exp27.png", "exp27h": "loss_dynamics_exp27h.png"}[a.decisions], dpi=130); plt.close(fig)
     L.append("")
     L += ["## Convergence: relative validation-loss improvement, epoch 175 → 200 (5-epoch mean; ≤ 1 % = converged)", "",
           "| family | " + " | ".join(f"L_{c}" for c in K) + " |", "|---|" + "---|" * len(K)]
@@ -331,6 +337,12 @@ def main():
         L.append("")
     # decisions
     L += ["# Decision (prespecified)", ""]
+    if a.decisions == "exp27h":
+        decide_27h(L, J, M, rng)
+        open(out / "EXP27h_tables_D_with_64d_heads_and_5_preferences_heldout_and_test.md", "w").write("\n".join(L) + "\n")
+        json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
+        print("\n".join(L[-40:])); print("->", out)
+        return
     if a.decisions == "exp27":
         decide_27(L, J, M, rng)
         open(out / "EXP27_tables_exclusive_routing_2x2_heldout_and_test.md", "w").write("\n".join(L) + "\n")
@@ -378,6 +390,46 @@ def main():
     open(out / "EXP14_tables_training_set_size_heldout_and_test.md", "w").write("\n".join(L) + "\n")
     json.dump(J, open(out / "summary.json", "w"), indent=1, default=float)
     print("\n".join(L[-8:])); print("->", out)
+
+
+def decide_27h(L, J, M, rng):
+    """PRESPECIFIED 2026-12-15 (before any run). Each variant X in {H, Dp5, Hp5} REPRODUCES D iff, held-out, encoder h,
+    cwes, mean over seeds:
+      own-vertex accuracy  R one-shot >= D - 3;  R full, U1 full, U2 full >= D - 2
+      response (own - centroid)  R one-shot >= D - 3;  U1, U2 >= D - 2
+      fused representation at the own vertex  U1, U2 >= D - 2   (the Exp09 64-d head caveat: fused U1 lost 6.1)
+    TARGET = Hp5 (64-d heads, 5 preferences). If Hp5 fails, H and Dp5 say which change is responsible."""
+    VTX = [("R", "R vertex"), ("U1", "U1 vertex"), ("U2", "U2 vertex"), ("C", "centroid"), ("adapter_off", "adapters off")]
+    MEAS = [("R", 1, "R one-shot", 3), ("R", 0, "R full", 2), ("U1", 0, "U1 full", 2), ("U2", 0, "U2 full", 2)]
+    sv = lambda f, lam, fac, k, lvl="enc": (lambda v: None if v is None else v.mean(1))(M(f, "cwes", lam, fac, k, "heldout", level=lvl))  # noqa: E731
+    L += ["## Preference-response matrix (encoder h, held-out, mean over seeds)", "",
+          "| model | measure | " + " | ".join(n for _, n in VTX) + " | own − centroid |", "|---|---|" + "---|" * (len(VTX) + 1)]
+    for f in FAM_27H:
+        for fac, k, nm, _ in MEAS:
+            cells = [(lambda v: "–" if v is None else f"{v.mean():.1f}")(sv(f, lam, fac, k)) for lam, _ in VTX]
+            o, c = sv(f, fac, fac, k), sv(f, "C", fac, k)
+            cells.append("–" if o is None or c is None else f"{(o - c).mean():+.1f}")
+            L.append(f"| {f} | {nm} | " + " | ".join(cells) + " |")
+    L += ["", "## Reproduction of D (rules fixed before results)", "",
+          "| variant | measure | own X / D | response X / D | fused own X / D | pass |", "|---|---|---|---|---|---|"]
+    for X in ("H", "Dp5", "Hp5"):
+        if sv(X, "U1", "U1", 0) is None or sv("D", "U1", "U1", 0) is None:
+            L.append(f"| {X} | incomplete | | | | – |"); continue
+        ok = True
+        for fac, k, nm, tol in MEAS:
+            ox, od = sv(X, fac, fac, k).mean(), sv("D", fac, fac, k).mean()
+            rx, rd = (sv(X, fac, fac, k) - sv(X, "C", fac, k)).mean(), (sv("D", fac, fac, k) - sv("D", "C", fac, k)).mean()
+            p = ox >= od - tol and (nm == "R full" or rx >= rd - tol)
+            fu = ""
+            if fac in ("U1", "U2"):
+                fx, fd = sv(X, fac, fac, k, "none"), sv("D", fac, fac, k, "none")
+                if fx is not None and fd is not None:
+                    fu = f"{fx.mean():.1f} / {fd.mean():.1f}"; p = p and fx.mean() >= fd.mean() - 2
+            ok = ok and p
+            L.append(f"| {X} | {nm} | {ox:.1f} / {od:.1f} | {rx:+.1f} / {rd:+.1f} | {fu} | {'YES' if p else 'NO'} |")
+        J[f"exp27h|{X}"] = dict(reproduces=ok)
+        L.append(f"| **{X}** | **verdict** | | | | **{'REPRODUCES D' if ok else 'does not reproduce D'}** |")
+    L.append("")
 
 
 def decide_27(L, J, M, rng):
