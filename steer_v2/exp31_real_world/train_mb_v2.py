@@ -64,7 +64,8 @@ def groups(enc_v, enc_t, heads):
 
 def fwd(e, x, w_r, w_u):
     """preference-conditioned encoder: forward_mix; plain (preference-independent) encoder: lambda ignored."""
-    return e.forward_mix(x, w_r, w_u) if hasattr(e, "forward_mix") else e(x)
+    conditioned = hasattr(e, "forward_mix") and getattr(e, "lora", True)   # V1 image encoders define forward_mix even when lora=False
+    return e.forward_mix(x, w_r, w_u) if conditioned else e(x)
 
 
 def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, lam_club, temperature, uniform):
