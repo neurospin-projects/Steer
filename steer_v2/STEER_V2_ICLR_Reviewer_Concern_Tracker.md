@@ -137,3 +137,8 @@ They are marked **paraphrase — original text not recovered**, and their review
 
 - **2026-12-15:** tracker created. Exp27 and Exp28 evidence entered. Exp29 Priority 1 (A, B, C, plus E1 / E2 inside B and the D1 dense grid) built and handed off.
 - **2026-12-15:** Exp29 Priority 1 results entered (A, B, C, E1 / E2, D1).
+- **2026-12-16:** Exp30 (synthetic comparison) entered.
+  - With native objectives STEER V2 fails quality (U1 −8.3 vs CoMM, U2 −15.8 vs SimCLR) and U1 controllability.
+  - With matched positives it is the only controllable method, but U2 is 3.7 pp below SimCLR+mined (rule: −3.0; CI includes 0).
+  - **Concern 1:** a fixed encoder + adaptive read-out reaches read-out contrasts ≥ STEER V2's encoder-level contrasts, so the encoder-vs-read-out claim must be limited to 'selectivity without a preference-dependent read-out', not 'more selectivity'.
+  - **Concern 3:** U gains depend on the benchmark-specific miner. Concern 5: compute comparable, 1 model vs 4.
