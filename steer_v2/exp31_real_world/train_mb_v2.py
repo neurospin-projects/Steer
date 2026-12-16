@@ -26,6 +26,7 @@ unchanged: --readout none = STEER V2's fixed representation; --readout dim = the
 import argparse
 import json
 import os
+import random
 import sys
 import time
 
@@ -117,9 +118,11 @@ def main():
     ap.add_argument("--prefs-per-update", type=int, default=15,
                     help="cond: preferences per update drawn by V1's balanced PrefCycle (the paper's _m5 arms used 5); default 15 = full grid")
     ap.add_argument("--max-batches", type=int, default=None, help="dry run only"); ap.add_argument("--tag", default="")
+    ap.add_argument("--ckpt-every", type=int, default=10, help="epochs between resumable bundles (resume.pt) and the last/ checkpoint")
+    ap.add_argument("--no-resume", action="store_true", help="ignore an existing resume.pt")
+    ap.add_argument("--stop-after-epoch", type=int, default=None, help="TEST ONLY: exit after this epoch (simulates an interruption)")
     a = ap.parse_args()
     a.epochs = a.epochs or EPOCHS[a.dataset]
-    import random
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed); torch.cuda.manual_seed_all(a.seed)
     assert a.mode != "plain" or a.routing == "none", "a plain encoder has no adapters to route"
     mtag = f"_m{a.prefs_per_update}" if a.prefs_per_update != 15 else ""
@@ -139,8 +142,27 @@ def main():
     grid = MB.simplex_grid(5)
     cycle = MB.PrefCycle(len(grid), a.prefs_per_update, seed=a.seed + 991)      # V1's balanced cycle (as the paper's m-arms)
     steps = a.epochs * (len(loader) if a.max_batches is None else min(len(loader), a.max_batches))
-    log, step, t0 = [], 0, time.time()
-    for ep in range(1, a.epochs + 1):
+    val_loader = ssl_val_loader(a.dataset, a.batch_size)
+    own = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] if a.mode == "cond" else [(1 / 3, 1 / 3, 1 / 3)] * 3
+    log, step, t0, ep0 = [], 0, time.time(), 1
+    cw_hist, cw_min, cw_ep = [[], [], []], [float("inf")] * 3, 0
+    bundle = out / "resume.pt"
+    if bundle.exists() and not a.no_resume:                     # resume an interrupted run exactly where its last bundle left it
+        B = torch.load(bundle, map_location=a.device, weights_only=False)
+        for mod, k in ((enc_v, "enc_v"), (enc_t, "enc_t"), (club_v, "club_v"), (club_t, "club_t")):
+            mod.load_state_dict(B[k])
+        for k, h in heads.items():
+            h.load_state_dict(B["heads"][k])
+        opt.load_state_dict(B["opt"]); opt_c.load_state_dict(B["opt_c"]); sch.load_state_dict(B["sch"]); sch_c.load_state_dict(B["sch_c"])
+        cycle.rng.bit_generator.state = B["cycle"]["rng"]; cycle.order, cycle.pos = B["cycle"]["order"], B["cycle"]["pos"]
+        cycle.counts = np.array(B["cycle"]["counts"])
+        log, step, ep0 = B["log"], B["step"], B["epoch"] + 1
+        cw_hist, cw_min, cw_ep = B["cw_hist"], B["cw_min"], B["cw_ep"]
+        random.setstate(B["rng_py"]); np.random.set_state(B["rng_np"]); torch.set_rng_state(B["rng_torch"].cpu())
+        if torch.cuda.is_available() and B.get("rng_cuda") is not None:
+            torch.cuda.set_rng_state_all([x.cpu() for x in B["rng_cuda"]])
+        print(f"resumed from epoch {B['epoch']} (step {step})", flush=True)
+    for ep in range(ep0, a.epochs + 1):
         for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
             v.train()
         run, comps, crit, nb = 0.0, np.zeros(3), 0.0, 0
@@ -166,26 +188,98 @@ def main():
             opt.step()
             run += l; comps += c; crit += float(cl); nb += 1
         sch.step(); sch_c.step()
-        log.append(dict(epoch=ep, loss=run / nb, L_R=comps[0] / nb, L_U1=comps[1] / nb, L_U2=comps[2] / nb, critic=crit / nb, minutes=(time.time() - t0) / 60))
+        val = val_components(models, val_loader, own, a)           # label-free: each SSL objective at its own vertex
+        row = dict(epoch=ep, loss=run / nb, L_R=comps[0] / nb, L_U1=comps[1] / nb, L_U2=comps[2] / nb, critic=crit / nb,
+                   val_L_R=val[0], val_L_U1=val[1], val_L_U2=val[2], minutes=(time.time() - t0) / 60)
+        improved = False                                            # component-wise early-stopping checkpoint (the cwes rule of STEER V2)
+        for i in range(3):
+            cw_hist[i].append(val[i]); sm = float(np.mean(cw_hist[i][-5:]))
+            if sm < cw_min[i] * (1 - 0.002):
+                cw_min[i], improved = sm, True
+        if improved:
+            cw_ep = ep
+            save_v1_layout(out / "cwes", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="cwes", epoch=ep)))
+        row["cwes_epoch"] = cw_ep
+        log.append(row)
         if ep % 10 == 0 or ep == 1:
-            print(f"{a.dataset} {name} ep{ep:3d} loss {run / nb:.4f} L_R {comps[0] / nb:.3f} L_U1 {comps[1] / nb:.3f} L_U2 {comps[2] / nb:.3f} {time.time() - t0:.0f}s", flush=True)
+            print(f"{a.dataset} {name} ep{ep:3d} loss {run / nb:.4f} L_R {comps[0] / nb:.3f} L_U1 {comps[1] / nb:.3f} L_U2 {comps[2] / nb:.3f} "
+                  f"| val {val[0]:.3f} {val[1]:.3f} {val[2]:.3f} cwes@{cw_ep} {time.time() - t0:.0f}s", flush=True)
         json.dump(log, open(out / "train_log.json", "w"))
-    torch.save(enc_v.state_dict(), out / "enc_v.pth"); torch.save(enc_t.state_dict(), out / "enc_t.pth")
-    for k, h in heads.items():
-        torch.save(h.state_dict(), out / f"proj_{k}.pth")
-    json.dump(dict(approach=5, method="simclr_single_per_batch", dataset=a.dataset, enc_dim=40, proj_dim=64, epochs=a.epochs, seed=a.seed,
-                   film_mode=MB.DECOMP_R, prefs_per_batch=0 if a.prefs_per_update == 15 else a.prefs_per_update, anneal_mode="power", preference_schedule="annealed", annealing_temperature=a.anneal_q,
-                   lora_branches=2, lora_rank=4, lora_rank_m=4, lora_alpha=None, lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
-                   simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
-                   ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                   steer_v2=dict(mode=a.mode, routing=a.routing, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1, minutes=(time.time() - t0) / 60,
-                                 optimiser_updates=step, n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()),
-                                                                   "enc_t": sum(p.numel() for p in enc_t.parameters()),
-                                                                   "heads": sum(p.numel() for p in head_params),
-                                                                   "adapters": sum(p.numel() for e in (enc_v, enc_t) for n, p in e.named_parameters() if any(k in n for k in LORA_KEYS))},
-                                 dry_run=a.max_batches is not None)),
-              open(out / "train_meta.json", "w"), indent=1)
+        if ep % a.ckpt_every == 0 and ep < a.epochs:              # resumable bundle (weights, optimisers, schedules, cycle, RNG)
+            torch.save(dict(epoch=ep, step=step, log=log, cw_hist=cw_hist, cw_min=cw_min, cw_ep=cw_ep,
+                            enc_v=enc_v.state_dict(), enc_t=enc_t.state_dict(), club_v=club_v.state_dict(), club_t=club_t.state_dict(),
+                            heads={k: h.state_dict() for k, h in heads.items()}, opt=opt.state_dict(), opt_c=opt_c.state_dict(),
+                            sch=sch.state_dict(), sch_c=sch_c.state_dict(),
+                            cycle=dict(rng=cycle.rng.bit_generator.state, order=list(cycle.order), pos=cycle.pos, counts=cycle.counts.tolist()),
+                            rng_py=random.getstate(), rng_np=np.random.get_state(), rng_torch=torch.get_rng_state(),
+                            rng_cuda=torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None), str(bundle) + ".tmp")
+            os.replace(str(bundle) + ".tmp", bundle)
+            save_v1_layout(out / "last", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="last", epoch=ep)))
+        if a.stop_after_epoch is not None and ep == a.stop_after_epoch:
+            print(f"stopping after epoch {ep} (test)", flush=True); return
+    save_v1_layout(out, models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="final", epoch=a.epochs, cwes_epoch=cw_ep)))
+    if bundle.exists():
+        bundle.unlink()                                             # finished: the resume bundle is no longer needed
     print("->", out)
+
+
+def ssl_val_loader(ds, batch_size):
+    """SSL views of the VALIDATION split (same augmentations as training; labels unused)."""
+    if MB.is_multitask_dataset(ds):
+        from pareto_ssl.multibench.mosei_multitask import MoseiMultitask, collate_ssl
+        d = MoseiMultitask(MB._image_root(ds), "valid", ssl=True, modalities=MB.MODALITIES); col = collate_ssl
+    elif MB.is_image_dataset(ds):
+        from pareto_ssl.multibench.image_backends import _build_dataset, _collate_ssl
+        d = _build_dataset(ds, MB._image_root(ds), "valid", ssl=True); col = _collate_ssl
+    else:
+        d = MB.AffectSSLDataset(MB._affect_path(ds), ds, split="valid", modalities=MB.MODALITIES, task="classification", augmentations="drop+noise")
+        col = MB.collate_affect_ssl
+    return torch.utils.data.DataLoader(d, batch_size=batch_size, shuffle=False, num_workers=0, drop_last=True, collate_fn=col)
+
+
+@torch.no_grad()
+def val_components(models, loader, own, a):
+    """unweighted L_R / L_U1 / L_U2 (with CLUB), each at its own vertex (cond) or at the training preference; fixed seed."""
+    enc_v, enc_t, heads, club_v, club_t = models
+    for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
+        v.eval()
+    rs = (torch.get_rng_state(), np.random.get_state())
+    torch.manual_seed(12345); np.random.seed(12345)
+    tot, n = np.zeros(3), 0
+    for aug1, aug2 in loader:
+        v_a, t_a = aug1[0].float().to(a.device), aug1[1].float().to(a.device)
+        v_b, t_b = aug2[0].float().to(a.device), aug2[1].float().to(a.device)
+        for i, lam in enumerate(own):
+            _, c = objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, a.lam_club, 0.1, False)
+            tot[i] += c[i]
+        n += 1
+    torch.set_rng_state(rs[0]); np.random.set_state(rs[1])
+    return (tot / max(n, 1)).tolist()
+
+
+def meta(a, step, t0, enc_v, enc_t, head_params, extra):
+    return dict(approach=5, method="simclr_single_per_batch", dataset=a.dataset, enc_dim=40, proj_dim=64, epochs=a.epochs, seed=a.seed,
+                film_mode=MB.DECOMP_R, prefs_per_batch=0 if a.prefs_per_update == 15 else a.prefs_per_update, anneal_mode="power",
+                preference_schedule="annealed", annealing_temperature=a.anneal_q, lora_branches=2, lora_rank=4, lora_rank_m=4, lora_alpha=None,
+                lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
+                simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
+                ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
+                steer_v2=dict(mode=a.mode, routing=a.routing, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                              minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
+                              n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
+                                        "heads": sum(p.numel() for p in head_params),
+                                        "adapters": sum(p.numel() for e in (enc_v, enc_t) for n, p in e.named_parameters() if any(k in n for k in LORA_KEYS))},
+                              dry_run=a.max_batches is not None))
+
+
+def save_v1_layout(d, models, m):
+    """the V1 probe layout: enc_v / enc_t / proj_{v,t}_{r,u} + train_meta.json (written last, so a complete meta marks a complete set)."""
+    enc_v, enc_t, heads, _, _ = models
+    os.makedirs(d, exist_ok=True)
+    torch.save(enc_v.state_dict(), os.path.join(d, "enc_v.pth")); torch.save(enc_t.state_dict(), os.path.join(d, "enc_t.pth"))
+    for k, h in heads.items():
+        torch.save(h.state_dict(), os.path.join(d, f"proj_{k}.pth"))
+    json.dump(m, open(os.path.join(d, "train_meta.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":
