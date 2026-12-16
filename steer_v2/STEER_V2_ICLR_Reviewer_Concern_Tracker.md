@@ -142,3 +142,10 @@ They are marked **paraphrase — original text not recovered**, and their review
   - With matched positives it is the only controllable method, but U2 is 3.7 pp below SimCLR+mined (rule: −3.0; CI includes 0).
   - **Concern 1:** a fixed encoder + adaptive read-out reaches read-out contrasts ≥ STEER V2's encoder-level contrasts, so the encoder-vs-read-out claim must be limited to 'selectivity without a preference-dependent read-out', not 'more selectivity'.
   - **Concern 3:** U gains depend on the benchmark-specific miner. Concern 5: compute comparable, 1 model vs 4.
+- **2026-12-16, user decision:** benchmark-specific U1 positive mining is an **accepted experimental choice, not an unresolved methodological requirement**.
+  - It uses no sample-level labels and encodes documented knowledge of how the synthetic data are structured: shape and deformation are geometrically intertwined in one image.
+  - STEER is a framework; positive construction is dataset-specific.
+  - Matched-positive comparisons are the primary synthetic controlled comparison. Native-objective results are kept as a transparent diagnostic.
+  - Mining is not transferred to real data.
+  - The Exp30 prespecified decisions stand unchanged, including the narrow U2 failure under matched positives (−3.7 vs −3.0).
+  - STEER V2.0 (Exp27 D) is frozen; candidate improvements are V2.1 (Experiments 31A–C).

@@ -124,3 +124,8 @@ Topics to cover, each with verified references:
 - multi-objective LoRA methods including PaLoRA.
 
 **Question to settle:** is "each objective updates only its own adapter family while a shared backbone receives all objectives, under preference-conditioned forward mixing" already published? Novelty must not be claimed before this is checked.
+
+## Note (2026-12-16)
+- The synthetic U1 residual-profile miner is a dataset-specific positive-construction choice, not part of the claimed contribution.
+- Comparisons with PaLoRA-style unrestricted optimisation use matched positives (Exp29 / 30), so routing effects are not confounded with positive quality.
+- The literature review remains pending.

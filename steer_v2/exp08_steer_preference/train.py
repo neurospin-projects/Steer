@@ -527,6 +527,9 @@ def main():
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS) + list(FIXED), default=None, help="fixed arm (exp29: also the plain `off` specialist)")
     ap.add_argument("--loss-weight", choices=["pref", "uniform"], default="pref", help="exp29 ablation A: uniform = (L_R + L_U1 + L_U2) / 3")
+    ap.add_argument("--base-lr-mult", type=float, default=None,
+                    help="exp29 / Experiment 31C: learning-rate multiplier of the BASE encoder parameters only (adapters and heads keep "
+                         "their original rates); also logs the per-epoch parameter-update norms of base / adapters / heads")
     ap.add_argument("--lam-club", type=float, default=None, help="exp29 ablation C: CLUB weight of BOTH unique objectives (0 = CLUB off)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--data", default=DATA)
@@ -572,7 +575,7 @@ def main():
     assert (a.arm == "fixed") == (a.lam is not None) or (a.exp == "exp29" and a.arm == "off" and a.lam is not None), \
         "--lam is required for, and only for, --arm fixed (exp29: also --arm off, the plain specialist)"
     assert a.lam not in FIXED or a.exp == "exp29", "mixed-preference specialists belong to --exp exp29"
-    assert (a.loss_weight == "pref" and a.lam_club is None) or a.exp == "exp29", "--loss-weight / --lam-club belong to --exp exp29"
+    assert (a.loss_weight == "pref" and a.lam_club is None and a.base_lr_mult is None) or a.exp == "exp29", "--loss-weight / --lam-club / --base-lr-mult belong to --exp exp29"
     assert a.regime == "all" or (a.arm == "cond" and a.exp == "exp10"), "--regime stoch belongs to --exp exp10 --arm cond"
     assert (a.schedule == "steer" and not a.diag) or (a.arm == "cond" and a.exp in ("exp10a", "exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29")), "--schedule / --diag belong to --exp exp10a/exp11/exp14/exp20/exp24 --arm cond"
     custom = (a.placement, a.lora_alpha, a.lora_lr_mult, a.adapter_init, a.pref_agg) != ("final", LORA_ALPHA, LORA_LR_MULT, "steer", "mean")
@@ -668,7 +671,15 @@ def main():
     report = list(PREFS.values()) if a.arm == "cond" else val_prefs
     enc_head = ["enc_m1", "enc_m2", "proj_r1", "proj_r2", "proj_u1", "proj_u2"]
     named = [(n, p) for k in enc_head for n, p in m[k].named_parameters()]
-    groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr}]
+    if a.base_lr_mult is None:
+        groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr}]
+    else:                                   # Experiment 31C: base encoder at lr x mult, heads at lr, adapters unchanged below
+        enc_named = [(n, p) for k in ("enc_m1", "enc_m2") for n, p in m[k].named_parameters()]
+        groups = [{"params": [p for n, p in enc_named if not any(s in n for s in LORA_KEYS)], "lr": a.lr * a.base_lr_mult},
+                  {"params": [p for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2") for p in m[k].parameters()], "lr": a.lr}]
+    FAMS = {"base": [p for k in ("enc_m1", "enc_m2") for n, p in m[k].named_parameters() if not any(s in n for s in LORA_KEYS)],
+            "adapters": [p for k in ("enc_m1", "enc_m2") for n, p in m[k].named_parameters() if any(s in n for s in LORA_KEYS)],
+            "heads": [p for k in ("proj_r1", "proj_r2", "proj_u1", "proj_u2") for p in m[k].parameters()]}
     lora_p = [p for n, p in named if any(s in n for s in LORA_KEYS)]
     if lora_p:
         groups.append({"params": lora_p, "lr": a.lr * a.lora_lr_mult})
@@ -740,6 +751,7 @@ def main():
         "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
     assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
     for ep in range(1, a.epochs + 1):
+        snap = {f: [p.detach().clone() for p in ps] for f, ps in FAMS.items()} if a.base_lr_mult is not None else None
         run, crit, nb = 0.0, 0.0, 0
         negstat, nnstat, routestat = [], [], []
         NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
@@ -860,6 +872,11 @@ def main():
                "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device),
                "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device),
                "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
+        if snap is not None:                    # actual parameter updates over the epoch (not gradient x lr)
+            row["update_norms"] = {f: float(torch.sqrt(sum(((p.detach() - q) ** 2).sum() for p, q in zip(FAMS[f], snap[f]))))
+                                   for f in FAMS if FAMS[f]}
+            row["param_norms"] = {f: float(torch.sqrt(sum((p.detach() ** 2).sum() for p in FAMS[f]))) for f in FAMS if FAMS[f]}
+            snap = None
         if negstat and a.u1_loss == "shapeneg":
             row["u1_negatives"] = neg_row
         if routestat:
