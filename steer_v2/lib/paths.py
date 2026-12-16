@@ -57,6 +57,7 @@ PHASES = {
     "exp31a": ICML / "exp31a_quality_audit",
     "exp31b": ICML / "exp31b_gradient_interaction",
     "exp31c": ICML / "exp31c_backbone_lr",
+    "exp32": ICML / "exp32_adapter_strength_and_interference",
     "datasets": ICML / "datasets",
     "phase0": ICML / "phase0_audit",
     "phase1": ICML / "phase1_baselines",

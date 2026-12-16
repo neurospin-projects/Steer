@@ -149,3 +149,8 @@ They are marked **paraphrase — original text not recovered**, and their review
   - Mining is not transferred to real data.
   - The Exp30 prespecified decisions stand unchanged, including the narrow U2 failure under matched positives (−3.7 vs −3.0).
   - STEER V2.0 (Exp27 D) is frozen; candidate improvements are V2.1 (Experiments 31A–C).
+- **2026-12-16:** Experiments 31A / 31B entered.
+  - R and U1 quality are competitive or best at every label budget.
+  - The only gap is U2 at k ≥ 25 (−3 to −5 pp, about −0.2 bits); it arises in the late M2 layers.
+  - No backbone R / U2 conflict, so 31C was not launched.
+  - Experiment 32 (adapter strength + inter-preference gradients, inference only) is built and handed off.
