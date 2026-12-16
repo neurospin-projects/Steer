@@ -114,13 +114,16 @@ def main():
     ap.add_argument("--lam-club", type=float, default=0.25, help="reported MultiBench arms: 0.25 (lc025)")
     ap.add_argument("--epochs", type=int, default=None); ap.add_argument("--batch-size", type=int, default=128); ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--anneal-q", type=float, default=1.0); ap.add_argument("--device", default="cuda")
+    ap.add_argument("--prefs-per-update", type=int, default=15,
+                    help="cond: preferences per update drawn by V1's balanced PrefCycle (the paper's _m5 arms used 5); default 15 = full grid")
     ap.add_argument("--max-batches", type=int, default=None, help="dry run only"); ap.add_argument("--tag", default="")
     a = ap.parse_args()
     a.epochs = a.epochs or EPOCHS[a.dataset]
     import random
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed); torch.cuda.manual_seed_all(a.seed)
     assert a.mode != "plain" or a.routing == "none", "a plain encoder has no adapters to route"
-    name = (f"steerv2_{a.routing}_{a.loss_weight}" if a.mode == "cond" else f"steerv2_{a.mode}") + f"_lc{a.lam_club:g}{a.tag}_seed{a.seed}"
+    mtag = f"_m{a.prefs_per_update}" if a.prefs_per_update != 15 else ""
+    name = (f"steerv2_{a.routing}_{a.loss_weight}" if a.mode == "cond" else f"steerv2_{a.mode}") + f"_lc{a.lam_club:g}{mtag}{a.tag}_seed{a.seed}"
     out = PHASES["exp31"] / "checkpoints" / a.dataset / name
     os.makedirs(out, exist_ok=True)
     models = build(a.dataset, a.device, plain=a.mode == "plain")
@@ -134,7 +137,7 @@ def main():
     sch, sch_c = (torch.optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
     loader = MB._ssl_loader(a.dataset, a.batch_size)
     grid = MB.simplex_grid(5)
-    cycle = MB.PrefCycle(len(grid), len(grid), seed=a.seed + 991)
+    cycle = MB.PrefCycle(len(grid), a.prefs_per_update, seed=a.seed + 991)      # V1's balanced cycle (as the paper's m-arms)
     steps = a.epochs * (len(loader) if a.max_batches is None else min(len(loader), a.max_batches))
     log, step, t0 = [], 0, time.time()
     for ep in range(1, a.epochs + 1):
@@ -171,11 +174,11 @@ def main():
     for k, h in heads.items():
         torch.save(h.state_dict(), out / f"proj_{k}.pth")
     json.dump(dict(approach=5, method="simclr_single_per_batch", dataset=a.dataset, enc_dim=40, proj_dim=64, epochs=a.epochs, seed=a.seed,
-                   film_mode=MB.DECOMP_R, prefs_per_batch=0, anneal_mode="power", preference_schedule="annealed", annealing_temperature=a.anneal_q,
+                   film_mode=MB.DECOMP_R, prefs_per_batch=0 if a.prefs_per_update == 15 else a.prefs_per_update, anneal_mode="power", preference_schedule="annealed", annealing_temperature=a.anneal_q,
                    lora_branches=2, lora_rank=4, lora_rank_m=4, lora_alpha=None, lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
                    simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
                    ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                   steer_v2=dict(mode=a.mode, routing=a.routing, loss_weight=a.loss_weight, prefs_per_update=len(grid) if a.mode == "cond" else 1, minutes=(time.time() - t0) / 60,
+                   steer_v2=dict(mode=a.mode, routing=a.routing, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1, minutes=(time.time() - t0) / 60,
                                  optimiser_updates=step, n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()),
                                                                    "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                                                    "heads": sum(p.numel() for p in head_params),
