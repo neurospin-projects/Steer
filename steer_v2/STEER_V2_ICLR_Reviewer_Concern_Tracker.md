@@ -154,3 +154,8 @@ They are marked **paraphrase — original text not recovered**, and their review
   - The only gap is U2 at k ≥ 25 (−3 to −5 pp, about −0.2 bits); it arises in the late M2 layers.
   - No backbone R / U2 conflict, so 31C was not launched.
   - Experiment 32 (adapter strength + inter-preference gradients, inference only) is built and handed off.
+- **2026-12-17:** Exp31 real-world first wave (MOSEI, MOSEI-mt, UR-FUNNY, AV-MNIST).
+  - STEER V2 matches but does not beat a preference-independent plain encoder (plain better on 4 / 5 MOSEI-mt emotions).
+  - Encoder-level preference dependence is weak (validation range 1.2–4.5 pp); the adaptive read-out is worse on test.
+  - **Concern 10 (real-world generalisation) remains OPEN, with a negative first result.**
+  - Experiment 32: no adapter-strength or inter-preference cause found for the synthetic U2 gap; V2.0 retained.
