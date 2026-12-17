@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the STEER environment on TGCC (LOGIN node; no GPU needed). Reuses the TGCC PyTorch module (--system-site-packages)
 # and installs only what is missing into a venv in WORK. Caches go to scratch, never HOME.
-#   cd $CCCWORKDIR/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/build_env.sh
+#   cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/build_env.sh
 set -e
 source "$(dirname "$0")/../cluster/cluster_env.sh"
 ENV="$STEER_BASE/envs/steer"

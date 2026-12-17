@@ -6,7 +6,7 @@ Jean Zay is blocked. TGCC Irene (account `baroudch`, via CEA NeuroSpin) becomes 
 - **Access:** Claude has no TGCC access (password/OTP login). Every TGCC command below is run by the user, and the outputs are pasted back.
 - **Jean Zay is not touched:** no access attempts, no alternative routes.
 
-## Layout on TGCC (`$CCCWORKDIR/STEER`, configurable in `steer_v2/cluster/tgcc.env`)
+## Layout on TGCC (`/ccc/work/cont003/gen13800/baroudch/STEER`, configurable in `steer_v2/cluster/tgcc.env`)
 
 | path | content |
 |---|---|
@@ -53,21 +53,21 @@ cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/t
 
 **2. Environment (TGCC login node).** First set `STEER_MODULES` in `steer_v2/cluster/tgcc.env` from the inspection output.
 ```
-cd $CCCWORKDIR/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/build_env.sh
+cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/build_env.sh
 ```
 
 **3. Test 1, infrastructure: which GPU request works.** Two tiny jobs.
 ```
-cd $CCCWORKDIR/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/make_tasks.sh
-STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t1_nogres --tasks $CCCWORKDIR/STEER/tasks/t1_infra.txt --hours 1 --qos test
-STEER_CLUSTER=tgcc STEER_GPU_DIRECTIVE='#MSUB -E "--gres=gpu:1"' bash steer_v2/tgcc/msub.sh --name t1_gres --tasks $CCCWORKDIR/STEER/tasks/t1_infra.txt --hours 1 --qos test
+cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/make_tasks.sh
+STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t1_nogres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --hours 1 --qos test
+STEER_CLUSTER=tgcc STEER_GPU_DIRECTIVE='#MSUB -E "--gres=gpu:1"' bash steer_v2/tgcc/msub.sh --name t1_gres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --hours 1 --qos test
 ```
 - If `--qos test` is rejected, drop it.
 - The variant whose task log shows `INFRA PASS` fixes `STEER_GPU_DIRECTIVE` in `tgcc.env`.
 
 **4. Tests 2–7 (one GPU, sequential).**
 ```
-STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t2to7 --tasks $CCCWORKDIR/STEER/tasks/t2to7_checks.txt --hours 4
+STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t2to7 --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t2to7_checks.txt --hours 4
 ```
 Expected lines in the task logs:
 - `ENV OK`, `DATA PASS`, `RESTORE PASS` ×2
@@ -80,7 +80,7 @@ Expected lines in the task logs:
 
 **6. Pull results to neurospin.**
 ```
-rsync -a tgcc:<$CCCWORKDIR>/STEER/icml_outputs/exp33_real_world_audit/ icml_outputs/jeanzay/exp33_real_world_audit/
+rsync -a tgcc:/ccc/work/cont003/gen13800/baroudch/STEER/icml_outputs/exp33_real_world_audit/ icml_outputs/jeanzay/exp33_real_world_audit/
 ```
 Logs and the manifest come back the same way.
 

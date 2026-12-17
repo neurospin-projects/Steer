@@ -7,8 +7,8 @@ Each row is marked **KNOWN** (given by the user or read from our code) or **TO V
 | item | status | value |
 |---|---|---|
 | user / login node | KNOWN | baroudch / irene195 (alias `tgcc` = irene-amd-fr.ccc.cea.fr) |
-| HOME / WORK | HOME KNOWN; WORK TO VERIFY | /ccc/cont003/home/neurospi/baroudch (5 GB) / `$CCCWORKDIR` (the path /ccc/work/cont003/neurospi/baroudch does NOT exist: mkdir refused 2026-12-17) |
-| SCRATCH, STORE | TO VERIFY | `$CCCSCRATCHDIR`, `$CCCSTOREDIR` |
+| HOME / WORK / SCRATCH | KNOWN (2026-12-17) | HOME /ccc/cont003/dsku/blanchet/home/user/neurospi/baroudch (5 GB). Personal WORK/SCRATCH under neurospi do NOT exist. Used: project spaces /ccc/{work,scratch,store}/cont003/gen13800/baroudch (all exist, writable; gen16934 equivalents also exist) |
+| data directory module | KNOWN | default dfldatadir/own; available dfldatadir/{gen13800, gen16934, neurospi, n4h*}; scripts use explicit gen13800 paths instead |
 | projects | KNOWN (partial) | gen13800 (10 M core-h on Rome, 6.55 % used, deadline 2027-11-01); gen16934 appears in `ccc_compuse` |
 | GPU partitions per project | TO VERIFY | `ccc_compuse` lists gen13800@{v100l, v100xl, xlarge} and gen16934@{v100, v100l, v100xl, xlarge}. "Under/over-consumption" is fairshare status, not proof of an allocation or of permission to submit. |
 | GPU-hour accounting | TO VERIFY | `ccc_myproject` (does gen13800 hold a V100 allocation, or only Rome core-hours?) |

@@ -7,12 +7,8 @@ P=/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program
 HOST=tgcc                                                  # ~/.ssh/config alias (irene-amd-fr.ccc.cea.fr, user baroudch)
 CP="$HOME/.ssh/cm-steer-%r@%h:%p"
 export RSYNC_RSH="ssh -o ControlMaster=auto -o ControlPath=$CP -o ControlPersist=30m"
-# the real WORK directory is asked from TGCC itself (login shell sets $CCCWORKDIR); override with TGCC_BASE=<dir>
-if [ -z "$TGCC_BASE" ]; then
-  W=$(ssh -o ControlMaster=auto -o ControlPath="$CP" -o ControlPersist=30m "$HOST" 'bash -lc "echo \$CCCWORKDIR"' | tail -1)
-  [ -n "$W" ] || { echo "could not read \$CCCWORKDIR on TGCC -- rerun with TGCC_BASE=<your WORK dir>/STEER"; exit 1; }
-  TGCC_BASE="$W/STEER"
-fi
+# target = the gen13800 project WORK space (the personal $CCCWORKDIR does not exist); override with TGCC_BASE=<dir>
+: "${TGCC_BASE:=/ccc/work/cont003/gen13800/baroudch/STEER}"
 B="$TGCC_BASE"; echo "TGCC target: $B"
 R="rsync -a --info=progress2,stats1 --exclude=__pycache__ --exclude=sealed_final_eval --exclude=*sealed*"
 what="${1:-all}"

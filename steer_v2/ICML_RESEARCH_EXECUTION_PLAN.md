@@ -13,7 +13,7 @@
 
 ## Exp33 on TGCC (after G3)
 
-All commands run from `cd $CCCWORKDIR/STEER/repo` with `export STEER_CLUSTER=tgcc EXP33_DATE=<date>`. First `bash steer_v2/tgcc/make_tasks.sh` (re-run it after changing `EXP33_DATE`). Set `T=$CCCWORKDIR/STEER/tasks`.
+All commands run from `cd /ccc/work/cont003/gen13800/baroudch/STEER/repo` with `export STEER_CLUSTER=tgcc EXP33_DATE=<date>`. First `bash steer_v2/tgcc/make_tasks.sh` (re-run it after changing `EXP33_DATE`). Set `T=/ccc/work/cont003/gen13800/baroudch/STEER/tasks`.
 
 **Smoke:**
 ```
