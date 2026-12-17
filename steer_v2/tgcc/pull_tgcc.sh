@@ -5,6 +5,10 @@
 B=/ccc/work/cont003/gen13800/baroudch/STEER
 L=/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program/icml_outputs/tgcc
 mkdir -p "$L"
+# fail loudly if TGCC is unreachable (a stale shared connection makes every rsync fail silently)
+if ! timeout 60 ssh tgcc true; then
+  echo "CANNOT REACH TGCC. If a shared connection went stale: ssh -O exit tgcc; ssh tgcc   (password once), then rerun this pull."; exit 1
+fi
 R="rsync -az --prune-empty-dirs --itemize-changes"
 $R tgcc:$B/logs/ "$L/logs/" | grep -v '/$'
 $R tgcc:$B/manifests/ "$L/manifests/" | grep -v '/$'
