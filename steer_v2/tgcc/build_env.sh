@@ -5,8 +5,9 @@
 set -e
 source "$(dirname "$0")/../cluster/cluster_env.sh"
 ENV="$STEER_BASE/envs/steer"
-module purge >/dev/null 2>&1; module load $STEER_MODULES
-echo "modules: $STEER_MODULES  -> python $(python3 -c 'import sys;print(sys.version.split()[0])')"
+module purge >/dev/null 2>&1; module load $STEER_MODULES || { echo "module load failed: $STEER_MODULES"; module list; exit 1; }
+module list 2>&1 | tail -12
+python3 -c "import sys, torch; print('module python', sys.version.split()[0], '| torch', torch.__version__, 'CUDA build', torch.version.cuda)" || { echo "torch not importable from the module chain"; exit 1; }
 [ -e "$ENV" ] || python3 -m venv --system-site-packages "$ENV"
 source "$ENV/bin/activate"
 NEED="numpy scipy sklearn pandas matplotlib yaml PIL tensorboard typing_extensions einops tqdm joblib torchvision"
@@ -19,7 +20,7 @@ PY
 )
 echo "missing: ${missing:-none}"
 if [ -n "$missing" ]; then
-  if [ -d "$STEER_BASE/wheelhouse" ]; then          # no outbound network: wheels built on neurospin (make_wheelhouse.sh)
+  if [ -d "$STEER_BASE/wheelhouse" ]; then          # TGCC has no outbound network (checked 2026-12-17): wheels pushed from neurospin
     python -m pip install --no-index --find-links "$STEER_BASE/wheelhouse" $missing
   else
     python -m pip install $missing

@@ -2,12 +2,12 @@
 # Submit a TASK FILE (one shell command per line) as ONE TGCC job that runs the tasks P at a time on one node / one GPU.
 # Writes the job script, submits it with ccc_msub, and appends a row to the experiment manifest. Never resubmits on its own.
 #   STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name exp33_ds_mosei --tasks tasks.txt --parallel 3 --hours 12 [--gpu|--cpu]
-#        [--partition v100l] [--project gen13800] [--cpus 36] [--qos test] [--dry]
+#        [--minutes M] [--partition v100l] [--project gen13800] [--cpus 36] [--qos test (<= 30 min, 2 jobs)|long (<= 3 days)] [--dry]
 set -e
 source "$(dirname "$0")/../cluster/cluster_env.sh"
-NAME=; TASKS=; PAR=1; HOURS=2; KIND=gpu; PART=; PROJ="$STEER_PROJECT"; CPUS=; QOS=; DRY=0; EXP=
+NAME=; TASKS=; PAR=1; HOURS=2; MIN=; KIND=gpu; PART=; PROJ="$STEER_PROJECT"; CPUS=; QOS=; DRY=0; EXP=
 while [ $# -gt 0 ]; do case "$1" in
-  --name) NAME=$2; shift 2;; --tasks) TASKS=$(readlink -f "$2"); shift 2;; --parallel) PAR=$2; shift 2;; --hours) HOURS=$2; shift 2;;
+  --name) NAME=$2; shift 2;; --tasks) TASKS=$(readlink -f "$2"); shift 2;; --parallel) PAR=$2; shift 2;; --hours) HOURS=$2; shift 2;; --minutes) MIN=$2; shift 2;;
   --gpu) KIND=gpu; shift;; --cpu) KIND=cpu; shift;; --partition) PART=$2; shift 2;; --project) PROJ=$2; shift 2;; --cpus) CPUS=$2; shift 2;;
   --qos) QOS=$2; shift 2;; --exp) EXP=$2; shift 2;; --dry) DRY=1; shift;; *) echo "unknown option $1"; exit 1;; esac; done
 [ -n "$NAME" ] && [ -f "$TASKS" ] || { echo "need --name and an existing --tasks file"; exit 1; }
@@ -22,7 +22,7 @@ cat > "$JD/job.msub" <<JOB
 #MSUB -e $JD/job_%I.e
 #MSUB -q $PART
 #MSUB -A $PROJ
-#MSUB -T $((HOURS * 3600))
+#MSUB -T $( [ -n "$MIN" ] && echo $((MIN * 60)) || echo $((HOURS * 3600)) )
 #MSUB -n 1
 #MSUB -c $CPUS
 #MSUB -m work,scratch

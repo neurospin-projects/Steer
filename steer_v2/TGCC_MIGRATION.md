@@ -59,8 +59,8 @@ cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc bash ste
 **3. Test 1, infrastructure: which GPU request works.** Two tiny jobs.
 ```
 cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc bash steer_v2/tgcc/make_tasks.sh
-STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t1_nogres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --hours 1 --qos test
-STEER_CLUSTER=tgcc STEER_GPU_DIRECTIVE='#MSUB -E "--gres=gpu:1"' bash steer_v2/tgcc/msub.sh --name t1_gres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --hours 1 --qos test
+STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name t1_nogres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --minutes 20 --qos test
+STEER_CLUSTER=tgcc STEER_GPU_DIRECTIVE='#MSUB -E "--gres=gpu:1"' bash steer_v2/tgcc/msub.sh --name t1_gres --tasks /ccc/work/cont003/gen13800/baroudch/STEER/tasks/t1_infra.txt --minutes 20 --qos test
 ```
 - If `--qos test` is rejected, drop it.
 - The variant whose task log shows `INFRA PASS` fixes `STEER_GPU_DIRECTIVE` in `tgcc.env`.

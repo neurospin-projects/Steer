@@ -1,6 +1,6 @@
 # TGCC environment — known facts, assumptions to verify, compatibility
 
-Each row is marked **KNOWN** (given by the user or read from our code) or **TO VERIFY** (filled from `00_inspect_tgcc.sh`, `verify_env.py` and Test 1 output). Nothing marked TO VERIFY may be relied on until it is filled.
+**Updated 2026-12-17 from `icml_outputs/tgcc_inspect/tgcc_inspect_20261217_1838.txt`.** Each row is marked **KNOWN** (given by the user or read from our code) or **TO VERIFY** (filled from `00_inspect_tgcc.sh`, `verify_env.py` and Test 1 output). Nothing marked TO VERIFY may be relied on until it is filled.
 
 ## Accounts and allocation
 
@@ -11,27 +11,28 @@ Each row is marked **KNOWN** (given by the user or read from our code) or **TO V
 | data directory module | KNOWN | default dfldatadir/own; available dfldatadir/{gen13800, gen16934, neurospi, n4h*}; scripts use explicit gen13800 paths instead |
 | projects | KNOWN (partial) | gen13800 (10 M core-h on Rome, 6.55 % used, deadline 2027-11-01); gen16934 appears in `ccc_compuse` |
 | GPU partitions per project | TO VERIFY | `ccc_compuse` lists gen13800@{v100l, v100xl, xlarge} and gen16934@{v100, v100l, v100xl, xlarge}. "Under/over-consumption" is fairshare status, not proof of an allocation or of permission to submit. |
-| GPU-hour accounting | TO VERIFY | `ccc_myproject` (does gen13800 hold a V100 allocation, or only Rome core-hours?) |
-| max walltime, max jobs, QoS | TO VERIFY | `sacctmgr show qos`, `ccc_msub -h` |
+| GPU-hour accounting | PARTLY KNOWN | `ccc_myproject` shows only gen13800 on Irene Rome (10 M core-h). No V100 line. Fairshare entries exist for gen13800@{v100l, v100xl, xlarge} and gen16934@{v100, v100l, v100xl, xlarge}. Submission permission is proven only by Test 1 (scheduler accepts or rejects); `sacctmgr show assoc user=baroudch` lists the associations. |
+| max walltime, max jobs, QoS | KNOWN | default walltime 18000 s (5 h); QoS `normal` 24 h, max 300 jobs; `test` 30 min, max 2 jobs; `long` 3 days (long@v100l capped at 240 cores, about 6 nodes; long@v100xl 72 cores) |
 | job arrays | NOT NEEDED | the submitter packs tasks into single jobs |
 
 ## Hardware
 
 | item | status | value |
 |---|---|---|
-| GPU model, VRAM | TO VERIFY | V100 is 16 GB or 32 GB depending on the node (Test 1 `nvidia-smi`, `verify_env.py`). Host RAM on v100l / v100xl is not GPU memory. |
-| GPU request syntax | TO VERIFY | Test 1 submits with and without `-E "--gres=gpu:1"`; the working one goes into `STEER_GPU_DIRECTIVE` |
+| partitions | KNOWN | v100l: 30 nodes (irene7100–7129), 36 cores, 1 GPU, 9750 MB/core (~351 GB host); v100: 32 nodes, 40 cores, 4 GPUs, 4375 MB/core; v100xl: 2 nodes, 72 cores, 1 GPU, 40250 MB/core; xlarge: 5 nodes, 112 cores, 1 GPU. GPUs are Slurm GRES (`gres/gpu`). v100l-os lists the same 30 nodes as v100l (same pool). |
+| GPU model, VRAM | TO VERIFY | 16 vs 32 GB per V100 (Test 1 `nvidia-smi`, `verify_env.py`). Host RAM is not GPU memory. |
+| GPU request syntax | TO VERIFY | GPUs are GRES, so `-E "--gres=gpu:1"` is probably required. Test 1 submits both variants. |
 | compute capability | KNOWN for V100 | 7.0. No BF16, no TF32; FP16 tensor cores. |
 
 ## Software
 
 | item | status | value |
 |---|---|---|
-| PyTorch module | TO VERIFY | default pytorch/2.4.0: its Python and CUDA (`module show`) |
+| PyTorch module | KNOWN | pytorch/2.4.0 (default) requires flavor/buildcompiler/gcc/11, flavor/buildmpi/openmpi, **flavor/python3/cuda-12.2**, gnu/11, mpi/openmpi/4, **python3/3.11.4**. CUDA 12.2 supports sm_70. Load chain in `cluster/tgcc.env`. |
 | Jean Zay env (reference) | KNOWN | venv, torch 2.6.0 (pip, CUDA 12.4), torchvision 0.21, scikit-learn < 1.7, numpy, scipy, pandas, matplotlib, pyyaml, pillow, tensorboard, typing_extensions, einops, tqdm |
 | local neurospin env | KNOWN | general_env (Exp07 ran torch 2.6.0) |
 | CUDA choice | RULE | use the CUDA the PyTorch module was built with. **CUDA 13 drops Volta (sm_70): never load it.** `verify_env.py` checks that `sm_70` is in torch's arch list. |
-| outbound network | TO VERIFY | if login nodes cannot reach PyPI, build the wheelhouse on neurospin (`make_wheelhouse.sh <python version>`) |
+| outbound network | KNOWN: none | PyPI unreachable from the login node. 31 cp311 wheels built on neurospin (`icml_outputs/tgcc_wheelhouse_py311`, 116 MB); `push_to_tgcc.sh env` copies them; `build_env.sh` installs only the missing ones with `--no-index`. |
 
 ## Precision (verified in our code, 2026-12-17)
 

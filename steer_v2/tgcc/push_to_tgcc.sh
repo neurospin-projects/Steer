@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copy what the STEER pipeline needs from NEUROSPIN to TGCC WORK. Run on neurospin (rosette). One login (password / OTP)
 # for the whole transfer via a shared SSH connection. Never deletes anything on TGCC. Never sends the sealed set.
-#   cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/tgcc/push_to_tgcc.sh [code|data|ckpts|baselines|synthetic|all]
+#   cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/tgcc/push_to_tgcc.sh [code|env|data|ckpts|baselines|synthetic|all]
 set -e
 P=/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program
 HOST=tgcc                                                  # ~/.ssh/config alias (irene-amd-fr.ccc.cea.fr, user baroudch)
@@ -39,6 +39,10 @@ fi
 if [[ $what == baselines || $what == all ]]; then     # original competing methods (approach 2), for the matched-protocol re-probe
   (cd jeanzay_backup/Output/multibench && ls -d */approach2/{gmc_filmnone_base,comm_filmnone_base,factorcl_filmnone_base,clip_filmnone_pd32_base,factorcl_filmnone_official_base,factorcl_filmnone_pd7_official_base}_seed4? 2>/dev/null \
      | while read -r d; do ls "$d"/*.pth "$d"/train_meta.json 2>/dev/null; done > /tmp/steer_baselines.txt && rsync -a --info=stats1 --files-from=/tmp/steer_baselines.txt ./ "$HOST:$B/v1_ckpts/multibench/" && rm -f /tmp/steer_baselines.txt)
+fi
+if [[ $what == env || $what == all ]]; then           # Python 3.11 wheels (TGCC has no internet), built by make_wheelhouse.sh
+  ssh -o ControlPath="$CP" "$HOST" "mkdir -p $B/wheelhouse"
+  $R icml_outputs/tgcc_wheelhouse_py311/ "$HOST:$B/wheelhouse/"
 fi
 if [[ $what == synthetic || $what == all ]]; then    # training data only; the sealed final-evaluation set is excluded twice
   $R icml_outputs/exp07_final_benchmark_ssl/dataset/trifeature_v2_A_C "$HOST:$B/icml_outputs/exp07_final_benchmark_ssl/dataset/"
