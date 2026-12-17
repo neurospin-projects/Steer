@@ -82,6 +82,24 @@ def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam
     return (w[0] * L_R, w[1] * L_U1, w[2] * L_U2), (float(L_R), float(L_U1), float(L_U2))
 
 
+def critic_backward(crit, x, y, chunk):
+    """EXACT memory-bounded equivalent of crit.learning_loss(x, y).backward() for V1's CLUBInfoNCECritic.
+    learning_loss = -mean_i T0_i + mean_i logsumexp_j T1[i, j] - log N, with T1[i, j] = f([y_i, x_j]): a sum over rows i, so it
+    is evaluated and back-propagated row-block by row-block; the gradients accumulate to the same total (only the floating-point
+    summation order differs). Peak memory ~ chunk*N*hidden instead of N*N*hidden (N = 15 preferences x 128 = 1920 -> 7 GiB per
+    activation, which does not fit a 32 GB V100). x, y are detached head outputs (no gradient reaches the encoder).
+    chunk <= 0 -> the original unchunked call. Returns the loss value."""
+    if chunk <= 0:
+        cl = crit.learning_loss(x, y); cl.backward(); return float(cl)
+    N = y.shape[0]
+    l0 = -crit._f(torch.cat([y, x], dim=-1)).mean(); l0.backward(); total = float(l0)
+    for s0 in range(0, N, chunk):
+        yc = y[s0:s0 + chunk]
+        t1 = crit._f(torch.cat([yc.unsqueeze(1).expand(-1, N, -1), x.unsqueeze(0).expand(yc.shape[0], -1, -1)], dim=-1))
+        l1 = t1.logsumexp(dim=1).sum() / N; l1.backward(); total += float(l1)
+    return total - float(np.log(N))
+
+
 def step_accumulate(models, views, prefs, G, args, routing):
     """per-preference accumulation into .grad; exclusive: each objective term only into its permitted group."""
     enc_v, enc_t, heads, club_v, club_t = models
@@ -120,6 +138,7 @@ def main():
     ap.add_argument("--max-batches", type=int, default=None, help="dry run only"); ap.add_argument("--tag", default="")
     ap.add_argument("--ckpt-every", type=int, default=10, help="epochs between resumable bundles (resume.pt) and the last/ checkpoint")
     ap.add_argument("--no-resume", action="store_true", help="ignore an existing resume.pt")
+    ap.add_argument("--critic-chunk", type=int, default=128, help="rows per block in the exact chunked CLUB-critic step (0 = original unchunked call)")
     ap.add_argument("--stop-after-epoch", type=int, default=None, help="TEST ONLY: exit after this epoch (simulates an interruption)")
     a = ap.parse_args()
     a.epochs = a.epochs or EPOCHS[a.dataset]
@@ -180,8 +199,9 @@ def main():
                     hv, ht = fwd(enc_v, v_a, w_r, w_u1), fwd(enc_t, t_a, w_r, w_u2)
                     cu_v.append(heads["v_u"](hv)); cr_v.append(heads["v_r"](hv)); cu_t.append(heads["t_u"](ht)); cr_t.append(heads["t_r"](ht))
             opt_c.zero_grad()
-            cl = club_v.learning_loss(torch.cat(cu_v), torch.cat(cr_v)) + club_t.learning_loss(torch.cat(cu_t), torch.cat(cr_t))
-            cl.backward(); torch.nn.utils.clip_grad_norm_(list(club_v.parameters()) + list(club_t.parameters()), 1.0); opt_c.step()
+            cl = (critic_backward(club_v, torch.cat(cu_v), torch.cat(cr_v), a.critic_chunk)
+                  + critic_backward(club_t, torch.cat(cu_t), torch.cat(cr_t), a.critic_chunk))
+            torch.nn.utils.clip_grad_norm_(list(club_v.parameters()) + list(club_t.parameters()), 1.0); opt_c.step()
             opt.zero_grad()
             l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing)
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -264,7 +284,7 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                 lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
                 simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
                 ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                steer_v2=dict(mode=a.mode, routing=a.routing, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
                               minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
                               n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                         "heads": sum(p.numel() for p in head_params),

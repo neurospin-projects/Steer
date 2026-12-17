@@ -73,3 +73,19 @@
 - **Launcher:** not needed: `STEER_LAUNCH` is empty for `STEER_ENV_KIND=pip`.
 - **Import time:** the first `import torch` in a job took 85 s (cold load of the 3 GB libraries from WORK), later about 10 s.
 - **BF16:** torch reports `bf16_supported=True` on the V100 (emulated). Our code never uses BF16, so this is irrelevant.
+
+## GPU memory: the CLUB critic step (t2to7 job 6508655, 2026-12-17)
+
+**Symptom:** every 15-preference training step (all datasets, both routings), the resume test and the concurrency test hit CUDA out of memory on the 32 GB V100 ("tried to allocate 7.03 GiB", 26.8 GB in use).
+
+**Cause:** the CLUB critic update. `CLUBInfoNCECritic.learning_loss` (V1, `pareto_ssl/factorcl.py`) scores all N×N pairs through a 512-unit MLP. With 15 preferences × batch 128 pooled, N = 1920, so each N×N×512 float32 activation is 7.03 GiB, and the saved activations of one critic take about 26 GB. It fitted the 80 GB H100. V1's paper arm (`_m5`, N = 640) needed about 9× less.
+
+**Fix (exact, infrastructure-only):** `train_mb_v2.critic_backward(crit, x, y, chunk)`.
+- The loss −mean T0 + mean_i logsumexp_j T1[i,j] − log N is a sum over rows i, so it is back-propagated in row blocks (default 128).
+- Gradients accumulate to the same total, followed by the same clip (1.0) and ONE critic optimiser step.
+- x and y are detached head outputs, so nothing reaches the encoder.
+- Peak memory drops to about chunk·N·512.
+- **Checked on CPU in float64:** loss identical to 1e-15; whole-gradient relative difference about 1e-14 for N = 257 / 300 / 640 and blocks 50 / 64 / 128 (the output bias has true gradient 0 in both).
+- `--critic-chunk 0` restores the original call; `critic_chunk` is recorded in `train_meta.json`.
+
+**Scope:** nothing else in the method changes. The Exp31 Jean-Zay runs used the unchunked call; the two are mathematically identical.
