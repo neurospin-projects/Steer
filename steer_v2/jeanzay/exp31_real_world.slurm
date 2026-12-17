@@ -24,7 +24,7 @@ export STEER_V1_ROOT="$SCRATCH/icml_v2/v1_snapshot"         # V1 code (incl. par
 export STEER_V2_OUT="$SCRATCH/icml_v2/icml_outputs"
 export OMP_NUM_THREADS=8 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 source "${STEER_ENV:-$SCRATCH/env_steer}/bin/activate"
-export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz.json"
+export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz_${SLURM_JOB_ID}.json"   # per job: a shared file was read mid-rewrite by concurrent array tasks (2 consensus probes failed)
 bash "$SCRATCH/icml_v2/steer_v2/jeanzay/mb_catalog_jz.sh" > "$MB_DATA_CATALOG"
 cd "$STEER_V1_ROOT"                                 # relative data paths of the V1 catalog resolve from here
 TR="$SCRATCH/icml_v2/steer_v2/exp31_real_world"

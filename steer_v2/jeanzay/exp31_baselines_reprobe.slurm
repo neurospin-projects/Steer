@@ -19,7 +19,8 @@ set -e
 module purge
 export STEER_V1_ROOT="$SCRATCH/icml_v2/v1_snapshot" STEER_V2_OUT="$SCRATCH/icml_v2/icml_outputs" OMP_NUM_THREADS=8 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1
 source "${STEER_ENV:-$SCRATCH/env_steer}/bin/activate"
-export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz.json"; bash "$SCRATCH/icml_v2/steer_v2/jeanzay/mb_catalog_jz.sh" > "$MB_DATA_CATALOG"
+export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz_${SLURM_JOB_ID}.json"   # per job: a shared file was read mid-rewrite by concurrent array tasks (2 consensus probes failed)
+bash "$SCRATCH/icml_v2/steer_v2/jeanzay/mb_catalog_jz.sh" > "$MB_DATA_CATALOG"
 cd "$STEER_V1_ROOT"
 ROOT="${BASE_ROOT:-$SCRATCH/Output/multibench}"
 mapfile -t DIRS < <(for ds in mosei mosei_multitask humor avmnist; do
