@@ -4,6 +4,21 @@ source "$(dirname "$0")/../cluster/cluster_env.sh"
 T="$STEER_BASE/tasks"; mkdir -p "$T"
 S="$STEER_ROOT/steer_v2"; X="$STEER_BASE/icml_outputs_tests"
 CK="$STEER_V2_OUT/exp31_real_world/checkpoints"; REF="$STEER_V2_OUT/exp31_real_world/20261216_probes"
+# ---- Test 0: crash isolation (each line is its own task, so one segfault does not hide the others; -X faulthandler
+#      prints the Python stack of a segfault). Module python = the interpreter of python3/3.11.4 without our venv.
+MPY=/ccc/products/python3-3.11.4/gcc--11.1.0__openmpi--4.0.1/cuda-12.2/bin/python3
+{
+echo "python -c \"print('python ok')\""
+echo "python -X faulthandler -c \"import numpy, scipy, sklearn; print('numpy', numpy.__version__, 'scipy', scipy.__version__, 'sklearn', sklearn.__version__)\""
+echo "python -X faulthandler -c \"import torch; print('torch', torch.__version__, torch.version.cuda)\""
+echo "env -u PYTORCH_CUDA_ALLOC_CONF python -X faulthandler -c \"import torch; print('no-expandable: n_gpu', torch.cuda.device_count())\""
+echo "python -X faulthandler -c \"import torch; print('with expandable_segments: n_gpu', torch.cuda.device_count())\""
+echo "env -u PYTORCH_CUDA_ALLOC_CONF python -X faulthandler -c \"import torch; x=torch.randn(1024,1024,device='cuda'); print('cuda matmul ok', float((x@x).sum()), torch.cuda.get_device_name(0))\""
+echo "ccc_mprun -n 1 -c 36 env -u PYTORCH_CUDA_ALLOC_CONF python -X faulthandler -c \"import torch; print('via ccc_mprun: n_gpu', torch.cuda.device_count())\""
+echo "env -u PYTORCH_CUDA_ALLOC_CONF $MPY -X faulthandler -c \"import torch; print('module python without venv: n_gpu', torch.cuda.device_count())\""
+echo "env -u PYTORCH_CUDA_ALLOC_CONF python -X faulthandler $S/tgcc/checks.py infra"
+echo "python -X faulthandler $S/tgcc/checks.py infra"
+} > "$T/t0_diag.txt"
 # ---- Test 1: infrastructure only (submitted twice: without and with an explicit GPU request)
 echo "python $S/tgcc/checks.py infra" > "$T/t1_infra.txt"
 # ---- Tests 2-7 (sequential, one GPU): environment, data, restoration, 15-preference steps, routing, resume, evaluation
