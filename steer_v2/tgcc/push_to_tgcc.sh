@@ -5,8 +5,8 @@
 set -e
 P=/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program
 HOST=tgcc                                                  # ~/.ssh/config alias (irene-amd-fr.ccc.cea.fr, user baroudch)
-CP="$HOME/.ssh/cm-steer-%r@%h:%p"
-export RSYNC_RSH="ssh -o ControlMaster=auto -o ControlPath=$CP -o ControlPersist=8h"
+# one login for everything: the shared connection of ~/.ssh/config (Host tgcc: ControlMaster auto, ControlPersist yes)
+export RSYNC_RSH="ssh"
 # target = the gen13800 project WORK space (the personal $CCCWORKDIR does not exist); override with TGCC_BASE=<dir>
 : "${TGCC_BASE:=/ccc/work/cont003/gen13800/baroudch/STEER}"
 B="$TGCC_BASE"; echo "TGCC target: $B"
@@ -14,7 +14,8 @@ R="rsync -a --info=progress2,stats1 --exclude=__pycache__ --exclude=sealed_final
 what=" ${*:-all} "            # several parts in one run, e.g.: code env data ckpts
 cd "$P"
 # create every target directory first (does not rely on rsync --mkpath, which needs rsync >= 3.2.3 on BOTH ends)
-ssh -o ControlMaster=auto -o ControlPath="$CP" -o ControlPersist=8h "$HOST" "mkdir -p $B/repo/steer_v2 $B/v1_snapshot/pareto_ssl/multibench $B/v1_snapshot/pareto_ssl/ablations $B/v1_snapshot/CoMM $B/data/multibench $B/v1_ckpts/multibench $B/icml_outputs/exp31_real_world/checkpoints $B/icml_outputs/exp31_real_world/20261216_probes $B/icml_outputs/exp07_final_benchmark_ssl/dataset $B/icml_outputs/exp14_datascale/dataset && echo connected: \$(hostname) rsync \$(rsync --version | head -1 | cut -d' ' -f3)"
+timeout 60 ssh "$HOST" true || { echo "CANNOT REACH TGCC. If the shared connection went stale: ssh -O exit tgcc; ssh tgcc (password once), then rerun."; exit 1; }
+ssh "$HOST" "mkdir -p $B/repo/steer_v2 $B/v1_snapshot/pareto_ssl/multibench $B/v1_snapshot/pareto_ssl/ablations $B/v1_snapshot/CoMM $B/data/multibench $B/v1_ckpts/multibench $B/icml_outputs/exp31_real_world/checkpoints $B/icml_outputs/exp31_real_world/20261216_probes $B/icml_outputs/exp07_final_benchmark_ssl/dataset $B/icml_outputs/exp14_datascale/dataset && echo connected: \$(hostname) rsync \$(rsync --version | head -1 | cut -d' ' -f3)"
 if [[ $what == *" code "* || $what == *" all "* ]]; then
   $R steer_v2/ "$HOST:$B/repo/steer_v2/"
   $R pareto_ssl/__init__.py pareto_ssl/benchmark.py pareto_ssl/datasets.py pareto_ssl/networks.py pareto_ssl/losses.py pareto_ssl/factorcl.py pareto_ssl/pareto_config.yaml "$HOST:$B/v1_snapshot/pareto_ssl/"
@@ -41,11 +42,11 @@ if [[ $what == *" baselines "* || $what == *" all "* ]]; then     # original com
      | while read -r d; do ls "$d"/*.pth "$d"/train_meta.json 2>/dev/null; done > /tmp/steer_baselines.txt && rsync -a --info=stats1 --files-from=/tmp/steer_baselines.txt ./ "$HOST:$B/v1_ckpts/multibench/" && rm -f /tmp/steer_baselines.txt)
 fi
 if [[ $what == *" env "* || $what == *" all "* ]]; then           # Python 3.11 wheels (TGCC has no internet), built by make_wheelhouse.sh
-  ssh -o ControlPath="$CP" "$HOST" "mkdir -p $B/wheelhouse"
+  ssh "$HOST" "mkdir -p $B/wheelhouse"
   $R icml_outputs/tgcc_wheelhouse_py311/ "$HOST:$B/wheelhouse/"
 fi
 if [[ $what == *" envpip "* || $what == *" all "* ]]; then   # plan B: pip torch 2.6.0 + cu124 wheels (3.0 GB)
-  ssh -o ControlPath="$CP" "$HOST" "mkdir -p $B/wheelhouse_torch26"
+  ssh "$HOST" "mkdir -p $B/wheelhouse_torch26"
   $R icml_outputs/tgcc_wheelhouse_torch26_py311/ "$HOST:$B/wheelhouse_torch26/"
 fi
 if [[ $what == *" synthetic "* || $what == *" all "* ]]; then    # training data only; the sealed final-evaluation set is excluded twice
