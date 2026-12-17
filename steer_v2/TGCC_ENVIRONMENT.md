@@ -45,3 +45,11 @@
 
 - `torch.load(..., weights_only=...)`: 2.6 defaults to True. Our state-dict loads are plain tensors (fine in both). The resume bundle passes `weights_only=False` explicitly. No change needed.
 - No other version-specific API is used by `train_mb_v2.py`, `probe.py` or the Exp33 harness (to be confirmed by Tests 4–7).
+
+## Launch requirement (found 2026-12-17, job t0_diag 6508502)
+
+- **Symptom:** on a v100l compute node, `import torch` from TGCC's pytorch/2.4.0 crashes with a segmentation fault while loading its global dependencies (`torch/__init__.py`, `_load_global_deps`, `ctypes.CDLL`). This happens with or without our venv, with or without `expandable_segments`, and even with the module's own interpreter.
+- **Working launch:** `ccc_mprun -n 1 -c <cpus> python ...` imports torch and sees the V100.
+- **Likely cause:** the module's torch is linked against TGCC's MPI and network stack, which needs the launcher's step environment.
+- **Rule:** every TGCC job runs its work inside one `ccc_mprun` step. This is `STEER_LAUNCH` in `cluster/tgcc.env`; `msub.sh` wraps the whole task runner in it, so every Python process inherits it. Jean Zay and local are unchanged (`STEER_LAUNCH` empty).
+- **Other facts from t1 / t0:** v100l allocation = whole node (36 cores, 351 GB host RAM) with `gres/gpu=1` and no explicit GRES request (`STEER_GPU_DIRECTIVE` stays empty). GPU = **Tesla V100-PCIE-32GB**. numpy 1.25.2, scipy 1.14.1, scikit-learn 1.5.0, torch 2.4.0, torchvision 0.19.0, all from the module stack; the venv installed nothing.
