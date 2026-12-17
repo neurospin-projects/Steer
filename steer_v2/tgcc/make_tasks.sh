@@ -19,6 +19,16 @@ echo "env -u PYTORCH_CUDA_ALLOC_CONF $MPY -X faulthandler -c \"import torch; pri
 echo "env -u PYTORCH_CUDA_ALLOC_CONF python -X faulthandler $S/tgcc/checks.py infra"
 echo "python -X faulthandler $S/tgcc/checks.py infra"
 } > "$T/t0_diag.txt"
+# ---- Test 0b: the pip environment (plan B), WITHOUT the launcher and WITH it; submit with STEER_LAUNCH= (empty) so the
+#      first lines really run outside ccc_mprun, the last line wraps itself
+{
+echo "python -c \"import sys; print(sys.prefix)\"; echo LD_LIBRARY_PATH=\$LD_LIBRARY_PATH; echo PYTHONPATH=\$PYTHONPATH"
+echo "python -X faulthandler -c \"import torch; print('pip torch', torch.__version__, torch.version.cuda, torch.__file__)\""
+echo "python -X faulthandler -c \"import torch; x=torch.randn(2048,2048,device='cuda'); print('cuda ok', torch.cuda.get_device_name(0), 'sm_70' in torch.cuda.get_arch_list(), float((x@x).abs().sum()))\""
+echo "python -X faulthandler $S/tgcc/verify_env.py"
+echo "python -X faulthandler $S/tgcc/checks.py infra"
+echo "ccc_mprun -n 1 -c 36 python -X faulthandler -c \"import torch; print('pip torch via ccc_mprun: n_gpu', torch.cuda.device_count())\""
+} > "$T/t0b_pip.txt"
 # ---- Test 1: infrastructure only (submitted twice: without and with an explicit GPU request)
 echo "python $S/tgcc/checks.py infra" > "$T/t1_infra.txt"
 # ---- Tests 2-7 (sequential, one GPU): environment, data, restoration, 15-preference steps, routing, resume, evaluation

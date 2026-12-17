@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copy what the STEER pipeline needs from NEUROSPIN to TGCC WORK. Run on neurospin (rosette). One login (password / OTP)
 # for the whole transfer via a shared SSH connection. Never deletes anything on TGCC. Never sends the sealed set.
-#   cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/tgcc/push_to_tgcc.sh [code] [env] [data] [ckpts] [baselines] [synthetic] | all
+#   cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/tgcc/push_to_tgcc.sh [code] [env] [envpip] [data] [ckpts] [baselines] [synthetic] | all
 set -e
 P=/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program
 HOST=tgcc                                                  # ~/.ssh/config alias (irene-amd-fr.ccc.cea.fr, user baroudch)
@@ -43,6 +43,10 @@ fi
 if [[ $what == *" env "* || $what == *" all "* ]]; then           # Python 3.11 wheels (TGCC has no internet), built by make_wheelhouse.sh
   ssh -o ControlPath="$CP" "$HOST" "mkdir -p $B/wheelhouse"
   $R icml_outputs/tgcc_wheelhouse_py311/ "$HOST:$B/wheelhouse/"
+fi
+if [[ $what == *" envpip "* || $what == *" all "* ]]; then   # plan B: pip torch 2.6.0 + cu124 wheels (3.0 GB)
+  ssh -o ControlPath="$CP" "$HOST" "mkdir -p $B/wheelhouse_torch26"
+  $R icml_outputs/tgcc_wheelhouse_torch26_py311/ "$HOST:$B/wheelhouse_torch26/"
 fi
 if [[ $what == *" synthetic "* || $what == *" all "* ]]; then    # training data only; the sealed final-evaluation set is excluded twice
   $R icml_outputs/exp07_final_benchmark_ssl/dataset/trifeature_v2_A_C "$HOST:$B/icml_outputs/exp07_final_benchmark_ssl/dataset/"

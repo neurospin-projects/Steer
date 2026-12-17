@@ -53,3 +53,14 @@
 - **Likely cause:** the module's torch is linked against TGCC's MPI and network stack, which needs the launcher's step environment.
 - **Rule:** every TGCC job runs its work inside one `ccc_mprun` step. This is `STEER_LAUNCH` in `cluster/tgcc.env`; `msub.sh` wraps the whole task runner in it, so every Python process inherits it. Jean Zay and local are unchanged (`STEER_LAUNCH` empty).
 - **Other facts from t1 / t0:** v100l allocation = whole node (36 cores, 351 GB host RAM) with `gres/gpu=1` and no explicit GRES request (`STEER_GPU_DIRECTIVE` stays empty). GPU = **Tesla V100-PCIE-32GB**. numpy 1.25.2, scipy 1.14.1, scikit-learn 1.5.0, torch 2.4.0, torchvision 0.19.0, all from the module stack; the venv installed nothing.
+
+## Plan B environment (chosen by the user 2026-12-17): `steer_pip`
+
+- **Contents:** an isolated venv with **pip torch 2.6.0 + torchvision 0.21.0** (CUDA 12.4 libraries bundled as nvidia-* wheels; the same torch as Jean-Zay `env_steer` and local Exp07), numpy < 2, scipy, scikit-learn < 1.7, pandas, matplotlib, pyyaml, pillow, tensorboard, einops, tqdm, joblib.
+- **Source:** 53 wheels (3.0 GB) downloaded on neurospin (`icml_outputs/tgcc_wheelhouse_torch26_py311`), pushed with `push_to_tgcc.sh envpip`, installed with `build_env_pip.sh`.
+- **Interpreter:** TGCC's python3/3.11.4. None of its site-packages are used; the modules are purged and `PYTHONPATH`/`LD_LIBRARY_PATH` are unset at activation.
+- **Selection:** `STEER_ENV_KIND=pip` (default) or `module` (fallback) in `cluster/tgcc.env`.
+- **Open questions, answered by t0b_pip:**
+  - whether the pip torch still needs `ccc_mprun` (expected not: it does not link TGCC's MPI);
+  - whether the node driver runs CUDA 12.4 (expected yes via CUDA 12 minor-version compatibility).
+- **Launcher until then:** `STEER_LAUNCH` stays `ccc_mprun` by default; t0b_pip is submitted with `STEER_LAUNCH=` to test without it.
