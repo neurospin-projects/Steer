@@ -2,12 +2,12 @@
 # Submit a TASK FILE (one shell command per line) as ONE TGCC job that runs the tasks P at a time on one node / one GPU.
 # Writes the job script, submits it with ccc_msub, and appends a row to the experiment manifest. Never resubmits on its own.
 #   STEER_CLUSTER=tgcc bash steer_v2/tgcc/msub.sh --name exp33_ds_mosei --tasks tasks.txt --parallel 3 --hours 12 [--gpu|--cpu]
-#        [--minutes M] [--partition v100l] [--project gen13800] [--cpus 36] [--qos test (<= 30 min, 2 jobs)|long (<= 3 days)] [--dry]
+#        [--minutes M] [--partition v100l] [--project gen13800] [--cpus 36] [--qos test (<= 30 min, 2 jobs)|long (<= 3 days)] [--after <jobid> (start after it ends)] [--dry]
 set -e
 source "$(dirname "$0")/../cluster/cluster_env.sh"
-NAME=; TASKS=; PAR=1; HOURS=2; MIN=; KIND=gpu; PART=; PROJ="$STEER_PROJECT"; CPUS=; QOS=; DRY=0; EXP=
+NAME=; TASKS=; PAR=1; HOURS=2; MIN=; AFTER=; KIND=gpu; PART=; PROJ="$STEER_PROJECT"; CPUS=; QOS=; DRY=0; EXP=
 while [ $# -gt 0 ]; do case "$1" in
-  --name) NAME=$2; shift 2;; --tasks) TASKS=$(readlink -f "$2"); shift 2;; --parallel) PAR=$2; shift 2;; --hours) HOURS=$2; shift 2;; --minutes) MIN=$2; shift 2;;
+  --name) NAME=$2; shift 2;; --tasks) TASKS=$(readlink -f "$2"); shift 2;; --parallel) PAR=$2; shift 2;; --hours) HOURS=$2; shift 2;; --minutes) MIN=$2; shift 2;; --after) AFTER=$2; shift 2;;
   --gpu) KIND=gpu; shift;; --cpu) KIND=cpu; shift;; --partition) PART=$2; shift 2;; --project) PROJ=$2; shift 2;; --cpus) CPUS=$2; shift 2;;
   --qos) QOS=$2; shift 2;; --exp) EXP=$2; shift 2;; --dry) DRY=1; shift;; *) echo "unknown option $1"; exit 1;; esac; done
 [ -n "$NAME" ] && [ -f "$TASKS" ] || { echo "need --name and an existing --tasks file"; exit 1; }
@@ -47,7 +47,7 @@ $( [ -n "$STEER_LAUNCH" ] && echo "$STEER_LAUNCH $CPUS " )bash -c "seq 0 $((N - 
 echo "done: \$(grep -l '^0 ' $JD/task_*.rc 2>/dev/null | wc -l)/$N tasks exit 0"
 JOB
 if [ $DRY = 1 ]; then echo "dry run: $JD/job.msub"; cat "$JD/job.msub"; exit 0; fi
-OUT=$(ccc_msub "$JD/job.msub" 2>&1); echo "$OUT"
+OUT=$(ccc_msub ${AFTER:+-a $AFTER} "$JD/job.msub" 2>&1); echo "$OUT"
 JID=$(echo "$OUT" | grep -oE '[0-9]{5,}' | tail -1)
 M="$STEER_BASE/manifests/jobs.tsv"; mkdir -p "$(dirname "$M")"
 [ -f "$M" ] || printf 'submitted\texp\tname\tproject\tpartition\tjob_id\tjob_dir\tn_tasks\tparallel\thours\n' > "$M"
