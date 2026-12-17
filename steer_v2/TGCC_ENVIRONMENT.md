@@ -64,3 +64,12 @@
   - whether the pip torch still needs `ccc_mprun` (expected not: it does not link TGCC's MPI);
   - whether the node driver runs CUDA 12.4 (expected yes via CUDA 12 minor-version compatibility).
 - **Launcher until then:** `STEER_LAUNCH` stays `ccc_mprun` by default; t0b_pip is submitted with `STEER_LAUNCH=` to test without it.
+
+**t0b_pip result (job 6508609, 2026-12-17): plan B adopted.**
+- **Environment:** isolated (empty LD_LIBRARY_PATH / PYTHONPATH); torch 2.6.0+cu124 loaded from steer_pip.
+- **GPU:** CUDA matmul OK on the Tesla V100-PCIE-32GB (31.73 GB, cc 7.0, sm_70 in the build); driver 580.196.11.
+- **Numerics:** FP32 matmul max rel. error 5e-7; TF32 flag off.
+- **Infrastructure:** `INFRA PASS` (1 GPU, 376 GB RAM, about 165 MB/s writes on WORK and SCRATCH).
+- **Launcher:** not needed: `STEER_LAUNCH` is empty for `STEER_ENV_KIND=pip`.
+- **Import time:** the first `import torch` in a job took 85 s (cold load of the 3 GB libraries from WORK), later about 10 s.
+- **BF16:** torch reports `bf16_supported=True` on the V100 (emulated). Our code never uses BF16, so this is irrelevant.
