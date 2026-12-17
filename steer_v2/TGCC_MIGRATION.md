@@ -80,7 +80,7 @@ Expected lines in the task logs:
 
 **6. Pull results to neurospin.**
 ```
-rsync -a tgcc:/ccc/work/cont003/neurospi/baroudch/STEER/icml_outputs/exp33_real_world_audit/ icml_outputs/jeanzay/exp33_real_world_audit/
+rsync -a tgcc:<$CCCWORKDIR>/STEER/icml_outputs/exp33_real_world_audit/ icml_outputs/jeanzay/exp33_real_world_audit/
 ```
 Logs and the manifest come back the same way.
 

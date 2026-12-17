@@ -7,7 +7,7 @@ Each row is marked **KNOWN** (given by the user or read from our code) or **TO V
 | item | status | value |
 |---|---|---|
 | user / login node | KNOWN | baroudch / irene195 (alias `tgcc` = irene-amd-fr.ccc.cea.fr) |
-| HOME / WORK | KNOWN | /ccc/cont003/home/neurospi/baroudch (5 GB) / /ccc/work/cont003/neurospi/baroudch |
+| HOME / WORK | HOME KNOWN; WORK TO VERIFY | /ccc/cont003/home/neurospi/baroudch (5 GB) / `$CCCWORKDIR` (the path /ccc/work/cont003/neurospi/baroudch does NOT exist: mkdir refused 2026-12-17) |
 | SCRATCH, STORE | TO VERIFY | `$CCCSCRATCHDIR`, `$CCCSTOREDIR` |
 | projects | KNOWN (partial) | gen13800 (10 M core-h on Rome, 6.55 % used, deadline 2027-11-01); gen16934 appears in `ccc_compuse` |
 | GPU partitions per project | TO VERIFY | `ccc_compuse` lists gen13800@{v100l, v100xl, xlarge} and gen16934@{v100, v100l, v100xl, xlarge}. "Under/over-consumption" is fairshare status, not proof of an allocation or of permission to submit. |
