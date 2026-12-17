@@ -1,0 +1,39 @@
+"""Experiment 33 checkpoint registry (no torch import; also used by the job script to resolve directories).
+
+    python3 registry33.py <dataset> <model> <seed>   -> prints the checkpoint directory
+"""
+import os
+import sys
+
+SEEDS_V2 = (42, 43, 44)
+SEEDS_V1 = (42, 43, 44, 45, 46)
+
+
+_T = "simclr_single_per_batch_filmsimplex_enc_decomp_R_loralinear_lc025_{}base_seed{}"
+
+
+def registry(ds):
+    """model -> (dir template with {seed}, seeds, family, encoder_kind). Missing arms are simply absent."""
+    v2 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp31_real_world", "checkpoints", ds)
+    v1 = os.path.join(os.environ.get("V1_CKPT_ROOT", "jeanzay_backup/Output/multibench"), ds, "approach5")
+    R = {
+        "V2_exclusive": (os.path.join(v2, "steerv2_exclusive_pref_lc0.25_seed{seed}"), SEEDS_V2, "V2", "conditioned"),
+        "V2_unrestricted": (os.path.join(v2, "steerv2_none_pref_lc0.25_seed{seed}"), SEEDS_V2, "V2", "conditioned"),
+        "V2_matched": (os.path.join(v2, "steerv2_fixedC_lc0.25_seed{seed}"), SEEDS_V2, "V2", "pinned_centroid"),
+        "V2_plain": (os.path.join(v2, "steerv2_plain_lc0.25_seed{seed}"), SEEDS_V2, "V2", "blind"),
+    }
+    if ds == "mosei_multitask":
+        R["V1_paper"] = (os.path.join(v1, "ablation", _T.format("ablfull_m5_", "{seed}")), SEEDS_V1, "V1", "conditioned")
+        R["V1_blind_neither"] = (os.path.join(v1, "ablation", _T.format("ablneither_m5_", "{seed}")), SEEDS_V1, "V1", "blind")
+    else:
+        R["V1_paper"] = (os.path.join(v1, _T.format("m5_", "{seed}")), SEEDS_V1, "V1", "conditioned")
+        if ds == "mosei":
+            R["V1_blind_neither"] = (os.path.join(v1, "ablation", _T.format("ablneither_m5_", "{seed}")), SEEDS_V1, "V1", "blind")
+        else:   # neither was never trained here; loss_only = lambda-blind encoder with lambda-weighted loss
+            R["V1_blind_loss_only"] = (os.path.join(v1, "ablation", _T.format("ablloss_only_m5_", "{seed}")), SEEDS_V1, "V1", "blind")
+    return R
+
+
+if __name__ == "__main__":
+    ds, model, seed = sys.argv[1], sys.argv[2], sys.argv[3]
+    print(registry(ds)[model][0].format(seed=seed))
