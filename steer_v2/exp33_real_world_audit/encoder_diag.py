@@ -158,7 +158,9 @@ def main():
     vviews = cache_views(TR.ssl_val_loader(a.dataset, 128), a.val_batches, seed=12345)
     tviews = cache_views(MB._ssl_loader(a.dataset, 128, num_workers=0), a.train_batches, seed=54321)
     res["n_val_views"] = sum(len(v[0]) for v in vviews)
-    pts = (C.dense_grid(a.side) + [C.CENTROID]) if conditioned else [C.CENTROID]
+    PIN = C.pin(M) if kind in ("pinned", "pinned_centroid") else C.CENTROID     # pinned models: their own training preference
+    res["pinned_at"] = list(PIN)
+    pts = (C.dense_grid(a.side) + [C.CENTROID]) if conditioned else [PIN]
     # ---- section 8: objective landscape
     obj = []
     for p in pts:
@@ -167,7 +169,7 @@ def main():
     res["objectives"] = obj
     print(f"  objectives at {len(pts)} points ({(time.time() - t0) / 60:.1f} min)", flush=True)
     # ---- section 12: ablations (objectives + representation change)
-    abl_pts = (list(C.VERTICES.values()) + [C.CENTROID] + list(C.MIXED.values())) if conditioned else [C.CENTROID]
+    abl_pts = (list(C.VERTICES.values()) + [C.CENTROID] + list(C.MIXED.values())) if conditioned else [PIN]
     if M["cond"]:          # conditioned models at 7 points; the matched (centroid-pinned) model at its one trained point
         AB = []
         for p in abl_pts:
@@ -180,7 +182,7 @@ def main():
                 AB.append(dict(lam=list(p), ablation=ab, **o))
         res["ablations"] = AB
     # ---- section 10: representation sensitivity
-    rp = (C.GRID15 + [C.CENTROID]) if conditioned else [C.CENTROID]
+    rp = (C.GRID15 + [C.CENTROID]) if conditioned else [PIN]
     reps = {p: rep_set(M, a.dataset, p, a.device, a.n_rep) for p in rp}
     names = list(reps[rp[0]])
     res["rep_points"] = [list(p) for p in rp]; res["rep_names"] = names

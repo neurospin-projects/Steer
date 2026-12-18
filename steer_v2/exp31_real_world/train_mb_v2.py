@@ -31,6 +31,7 @@ import sys
 import time
 
 import numpy as np
+from pathlib import Path
 import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -138,15 +139,21 @@ def main():
     ap.add_argument("--max-batches", type=int, default=None, help="dry run only"); ap.add_argument("--tag", default="")
     ap.add_argument("--ckpt-every", type=int, default=10, help="epochs between resumable bundles (resume.pt) and the last/ checkpoint")
     ap.add_argument("--no-resume", action="store_true", help="ignore an existing resume.pt")
+    ap.add_argument("--fixed-lam", default=None, help="Exp34 fixed-preference specialists: 'a,b,c' for --mode plain|fixedC (default = the centroid, "
+                    "i.e. the Exp31 runs). One preference throughout training and inference: no sampling, no annealing.")
+    ap.add_argument("--ckpt-root", default=None, help="checkpoint root (default: the Exp31 tree); Exp34 writes to its own tree")
     ap.add_argument("--critic-chunk", type=int, default=128, help="rows per block in the exact chunked CLUB-critic step (0 = original unchunked call)")
     ap.add_argument("--stop-after-epoch", type=int, default=None, help="TEST ONLY: exit after this epoch (simulates an interruption)")
     a = ap.parse_args()
     a.epochs = a.epochs or EPOCHS[a.dataset]
+    FIX = a.fix = (1 / 3, 1 / 3, 1 / 3) if a.fixed_lam is None else tuple(float(x) for x in a.fixed_lam.split(","))
+    assert a.fixed_lam is None or (a.mode != "cond" and abs(sum(FIX) - 1) < 1e-6), "--fixed-lam is for plain/fixedC and must sum to 1"
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed); torch.cuda.manual_seed_all(a.seed)
     assert a.mode != "plain" or a.routing == "none", "a plain encoder has no adapters to route"
     mtag = f"_m{a.prefs_per_update}" if a.prefs_per_update != 15 else ""
-    name = (f"steerv2_{a.routing}_{a.loss_weight}" if a.mode == "cond" else f"steerv2_{a.mode}") + f"_lc{a.lam_club:g}{mtag}{a.tag}_seed{a.seed}"
-    out = PHASES["exp31"] / "checkpoints" / a.dataset / name
+    ftag = "" if a.fixed_lam is None else "_fl" + "-".join(f"{x:g}" for x in FIX)          # Exp34 specialists; Exp31 names unchanged
+    name = (f"steerv2_{a.routing}_{a.loss_weight}" if a.mode == "cond" else f"steerv2_{a.mode}") + f"{ftag}_lc{a.lam_club:g}{mtag}{a.tag}_seed{a.seed}"
+    out = (Path(a.ckpt_root) if a.ckpt_root else PHASES["exp31"] / "checkpoints") / a.dataset / name
     os.makedirs(out, exist_ok=True)
     models = build(a.dataset, a.device, plain=a.mode == "plain")
     enc_v, enc_t, heads, club_v, club_t = models
@@ -162,7 +169,7 @@ def main():
     cycle = MB.PrefCycle(len(grid), a.prefs_per_update, seed=a.seed + 991)      # V1's balanced cycle (as the paper's m-arms)
     steps = a.epochs * (len(loader) if a.max_batches is None else min(len(loader), a.max_batches))
     val_loader = ssl_val_loader(a.dataset, a.batch_size)
-    own = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] if a.mode == "cond" else [(1 / 3, 1 / 3, 1 / 3)] * 3
+    own = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] if a.mode == "cond" else [FIX] * 3
     log, step, t0, ep0 = [], 0, time.time(), 1
     cw_hist, cw_min, cw_ep = [[], [], []], [float("inf")] * 3, 0
     bundle = out / "resume.pt"
@@ -192,7 +199,7 @@ def main():
             v_b, t_b = aug2[0].float().to(a.device), aug2[1].float().to(a.device)
             tau = min(1.0, step / max(1, steps - 1)); step += 1
             prefs = (MB.anneal_simplex([grid[i] for i in cycle.next()], tau, a.anneal_q, mode="power") if a.mode == "cond"
-                     else [(1 / 3, 1 / 3, 1 / 3)])
+                     else [FIX])
             with torch.no_grad():                                   # critic step on detached head outputs (as V1)
                 cu_v, cr_v, cu_t, cr_t = [], [], [], []
                 for w_r, w_u1, w_u2 in prefs:
@@ -284,7 +291,7 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                 lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
                 simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
                 ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
                               minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
                               n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                         "heads": sum(p.numel() for p in head_params),

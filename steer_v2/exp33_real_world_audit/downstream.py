@@ -102,6 +102,7 @@ def main():
     ap.add_argument("--seed", type=int, required=True); ap.add_argument("--out", required=True); ap.add_argument("--device", default="cuda")
     ap.add_argument("--jobs", type=int, default=16); ap.add_argument("--blocks", default="landscape,pinned,components,ablation,transfer,lowlabel")
     ap.add_argument("--max-train", type=int, default=None, help="SMOKE ONLY: cap the train split")
+    ap.add_argument("--lowlabel-reps", default="fused_fixed,adaptive,R_fused,u2,u1", help="representations evaluated at every label budget")
     ap.add_argument("--comp-train-cap", type=int, default=None, help="cap the TRAIN rows for the section-11 component probes only")
     a = ap.parse_args()
     want = set(a.blocks.split(","))
@@ -120,17 +121,18 @@ def main():
     tasks = P.usable_tasks(a.dataset) if P.is_multitask_dataset(a.dataset) else [None]
     grid = C.GRID15
     enc_pts = (grid + [C.CENTROID]) if M["cond"] and kind == "conditioned" else [C.CENTROID]
+    PIN = C.pin(M) if kind in ("pinned", "pinned_centroid") else C.CENTROID     # a pinned model is evaluated at ITS training preference
     abl_pts = list(C.VERTICES.values()) + [C.CENTROID] + list(C.MIXED.values())
     for task in tasks:
         P._MT_TASK[0] = task
         tag = task or "-"
         fp = os.path.join(a.out, f"{a.dataset}__{a.model}__s{a.seed}__{tag}.json")
         res = dict(dataset=a.dataset, model=a.model, seed=a.seed, task=tag, family=family, kind=kind, ckpt=d, cond=M["cond"],
-                   readout_selftest=st, encoder_points=[list(p) for p in enc_pts])
+                   readout_selftest=st, encoder_points=[list(p) for p in enc_pts], pinned_at=list(PIN))
         H = {}
         for sp in ("train", "valid", "test"):
             for p in enc_pts:
-                lam = p if M["cond"] and kind == "conditioned" else C.CENTROID
+                lam = p if M["cond"] and kind == "conditioned" else PIN
                 hv, ht, y = C.extract(M, a.dataset, sp, lam, a.device, max_n=a.max_train if sp == "train" else None)
                 H[(sp, p)] = (hv, ht, y, C.blocks(M, hv, ht, a.device))
         y = {sp: H[(sp, enc_pts[0])][2] for sp in ("train", "valid", "test")}
@@ -169,7 +171,7 @@ def main():
                 add(("pinned", "adaptive", p), Z(C.CENTROID, "adaptive", p))
         if "components" in want:
             for p in (grid + [C.CENTROID]) if len(enc_pts) > 1 else [C.CENTROID]:
-                for rep in ("raw_M1", "raw_M2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2"):
+                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2"):
                     add(("components", rep, p), Z(enc_of(p), rep), a.comp_train_cap)
         AB = {}
         if "ablation" in want and M["cond"] and kind == "conditioned":
@@ -193,7 +195,7 @@ def main():
         # dimensionality of every probe input (section 11)
         p0 = enc_pts[0]
         dims = {rep: int(C.components(H[("valid", p0)][0], H[("valid", p0)][1], H[("valid", p0)][3])[rep].shape[1])
-                for rep in ("raw_M1", "raw_M2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2", "fused_fixed")}
+                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2", "fused_fixed")}
         res["dims"] = dims
         for c in res["cells"]:
             c["dim"] = dims.get(c["rep"].split(":")[-1]) if c["rep"] != "adaptive" else 64
@@ -226,7 +228,7 @@ def main():
             dva = draws(y["valid"], BUDGETS, N_DRAWS, dseed + 1)
             LL, ljobs, lkeys = [], [], []
             for p in grid if len(enc_pts) > 1 else [C.CENTROID]:
-                for rep in ("fused_fixed", "adaptive", "R_fused", "u2", "u1"):
+                for rep in a.lowlabel_reps.split(","):
                     zs = Z(enc_of(p), rep, p) if rep == "adaptive" else Z(enc_of(p), rep)
                     lkeys.append((rep, p)); ljobs.append(delayed(lowlabel)(zs[0], y["train"], zs[1], y["valid"], zs[2], y["test"], dtr, dva))
             if len(enc_pts) == 1:               # blind / matched models: the adaptive read-out still sweeps the 15 points

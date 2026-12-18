@@ -48,6 +48,12 @@ def load(d, ds, device):
     return dict(enc_v=enc_v, enc_t=enc_t, heads=(pvr, ptr, pvu, ptu), cond=cond, meta=meta)
 
 
+def pin(M):
+    """the preference a pinned (matched-capacity) model was trained at: Exp31 fixedC = centroid, Exp34 specialists = their vertex"""
+    fl = (M["meta"].get("steer_v2") or {}).get("fixed_lam")
+    return tuple(float(x) for x in fl) if fl else CENTROID
+
+
 def coeffs(lam, ablation):
     """(vision (w_r, w_u1), text (w_r, w_u2)) for an ablation, coefficients never renormalised."""
     r, u1, u2 = lam
@@ -100,7 +106,7 @@ def blocks(M, h_v, h_t, device, chunk=1024):
 def components(h_v, h_t, B):
     """the probe inputs of section 11 (numpy). 'fused_fixed' is bit-identical to probe.py --readout none."""
     n = lambda *xs: F.normalize(torch.cat(xs, dim=-1), dim=-1).numpy()   # noqa: E731
-    return {"raw_M1": h_v.numpy(), "raw_M2": h_t.numpy(), "r1": B["r1"].numpy(), "r2": B["r2"].numpy(),
+    return {"raw_M1": h_v.numpy(), "raw_M2": h_t.numpy(), "h1+h2": n(h_v, h_t), "r1": B["r1"].numpy(), "r2": B["r2"].numpy(),
             "R_fused": B["R"].numpy(), "u1": B["u1"].numpy(), "u2": B["u2"].numpy(),
             "R+u1": n(B["R"], B["u1"]), "R+u2": n(B["R"], B["u2"]), "u1+u2": n(B["u1"], B["u2"]),
             "fused_fixed": n(B["R"], B["u1"], B["u2"])}

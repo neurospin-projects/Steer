@@ -31,6 +31,15 @@ def registry(ds):
             R["V1_blind_neither"] = (os.path.join(v1, "ablation", _T.format("ablneither_m5_", "{seed}")), SEEDS_V1, "V1", "blind")
         else:   # neither was never trained here; loss_only = lambda-blind encoder with lambda-weighted loss
             R["V1_blind_loss_only"] = (os.path.join(v1, "ablation", _T.format("ablloss_only_m5_", "{seed}")), SEEDS_V1, "V1", "blind")
+    # ---- Experiment 34: fixed-preference specialists (trained with --fixed-lam into their own tree) -------------------
+    s34 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp34_specialists", "checkpoints", ds)
+    for tag, lam in (("R", "1-0-0"), ("U1", "0-1-0"), ("U2", "0-0-1")):
+        R[f"B1_plain_{tag}"] = (os.path.join(s34, f"steerv2_plain_fl{lam}_lc0.25_seed{{seed}}"), SEEDS_V2, "V2", "blind")
+        R[f"B2_matched_{tag}"] = (os.path.join(s34, f"steerv2_fixedC_fl{lam}_lc0.25_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
+    for tag, lam in (("U1", "0-1-0"), ("U2", "0-0-1")):          # pure-objective controls: no CLUB
+        R[f"B1_plain_{tag}_noCLUB"] = (os.path.join(s34, f"steerv2_plain_fl{lam}_lc0_seed{{seed}}"), SEEDS_V2, "V2", "blind")
+    R["B1_plain_C"] = R["V2_plain"]                              # the Exp31 centroid runs ARE the B1 / B2 centroid conditions
+    R["B2_matched_C"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     return R
 
 
