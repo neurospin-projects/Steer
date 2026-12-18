@@ -159,3 +159,9 @@ They are marked **paraphrase — original text not recovered**, and their review
   - Encoder-level preference dependence is weak (validation range 1.2–4.5 pp); the adaptive read-out is worse on test.
   - **Concern 10 (real-world generalisation) remains OPEN, with a negative first result.**
   - Experiment 32: no adapter-strength or inter-preference cause found for the synthetic U2 gap; V2.0 retained.
+- **2026-12-18: Experiment 33** (414/414 tasks on TGCC, existing checkpoints): real-world audit.
+  - **Read-out explains the preference effects:** a preference-free encoder + adaptive read-out reproduces the downstream preference effects of V1 and V2 on every dataset and task, and matches or beats them on test. This is the reviewers' counterfactual, confirmed on real data.
+  - **What the preference does control:** V2 changes the encoder (MOSEI CKA about 0.7) and steers L_R; L_U1 and L_U2 do not steer (flat or worse at their own vertex).
+  - **Low label:** the AV-MNIST low-label gain (+6 to +11 pp) is matched by the matched-capacity control, so it comes from capacity, not conditioning.
+  - **V1 vs V2:** equal under the same protocol; the 73.14 vs 68.41 contrast was metric plus protocol.
+  - **Status:** Concerns 1 (representation-level control) and 10 (real-world) remain open, now precisely characterised. Report: `icml_outputs/jeanzay/exp33_real_world_audit/EXP33_report_real_world_preference_effects_come_from_the_readout_U_objectives_do_not_steer.md`.
