@@ -165,3 +165,7 @@ They are marked **paraphrase — original text not recovered**, and their review
   - **Low label:** the AV-MNIST low-label gain (+6 to +11 pp) is matched by the matched-capacity control, so it comes from capacity, not conditioning.
   - **V1 vs V2:** equal under the same protocol; the 73.14 vs 68.41 contrast was metric plus protocol.
   - **Status:** Concerns 1 (representation-level control) and 10 (real-world) remain open, now precisely characterised. Report: `icml_outputs/jeanzay/exp33_real_world_audit/EXP33_report_real_world_preference_effects_come_from_the_readout_U_objectives_do_not_steer.md`.
+- **2026-12-19: Experiment 34** (fixed-preference specialists, Jean-Zay).
+  - **AV-MNIST, Case A:** independent specialists specialise L_U1 / L_U2 and the R specialist gives the best downstream representation. Conditional STEER recovers neither, under exclusive or unrestricted routing.
+  - **MOSEI-mt, Case B:** no objective trade-off (the compromise dominates every objective), and 3 of 5 tasks carry about 0 recoverable bits.
+  - **Status:** Concern 10 narrowed to conditional optimisation on AV-MNIST and task suitability on MOSEI-mt.
