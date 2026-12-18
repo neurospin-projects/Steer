@@ -34,7 +34,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "pareto_ssl", "multibench"))
+sys.path.insert(0, os.path.join(os.environ.get("STEER_V1_ROOT", os.path.join(HERE, "..", "..")), "pareto_ssl", "multibench"))   # V1 code: repo locally, v1_snapshot on clusters
 from consensus_pick import consensus                     # noqa: E402  (the paper's own rule, unchanged)
 
 GRID = [(i / 4, j / 4, (4 - i - j) / 4) for i in range(5) for j in range(5 - i)]

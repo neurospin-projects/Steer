@@ -41,7 +41,7 @@ run_task() {   # \$1 = task index; output, exit code and timing per task
   start=\$(date +%s); bash -c "\$cmd" > "$JD/task_\$i.log" 2>&1; rc=\$?
   echo "\$rc \$(( \$(date +%s) - start ))" > "$JD/task_\$i.rc"; rm -f "\$MB_DATA_CATALOG"; return 0
 }
-export -f run_task steer_catalog; export JD
+export -f run_task steer_catalog; export JD="$JD"   # the job directory, visible to every task (the smoke gate reads its sibling exit codes)
 # all tasks run inside ONE launcher step (TGCC: ccc_mprun -n 1 -c <cpus>); processes started inside inherit its setup
 $( [ -n "$STEER_LAUNCH" ] && echo "$STEER_LAUNCH $CPUS " )bash -c "seq 0 $((N - 1)) | xargs -P $PAR -I{} bash -c 'run_task {}'"
 echo "done: \$(grep -l '^0 ' $JD/task_*.rc 2>/dev/null | wc -l)/$N tasks exit 0"

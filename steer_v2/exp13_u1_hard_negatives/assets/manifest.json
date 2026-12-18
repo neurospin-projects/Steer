@@ -1,0 +1,17 @@
+{
+  "42": {
+    "checkpoint": "icml_outputs/checkpoints/exp07_clip_s42/enc_m1.pth",
+    "sha256": "66f1cc18061ba96254636dd956a80af7f2f3ff9db2dcf52dc62da9be3ae37a3b",
+    "n": 2400
+  },
+  "43": {
+    "checkpoint": "icml_outputs/checkpoints/exp07_clip_s43/enc_m1.pth",
+    "sha256": "39ad7eddab38c0a5ad07ae613a7e38815bb18faf6e7b382772163b285d6cdc71",
+    "n": 2400
+  },
+  "44": {
+    "checkpoint": "icml_outputs/checkpoints/exp07_clip_s44/enc_m1.pth",
+    "sha256": "b49b50cc133168376d15dd1943728c841f8e17fe21d06c059d5c8bf8d21061e1",
+    "n": 2400
+  }
+}

@@ -4,7 +4,7 @@
 #   (inside a GPU job) bash steer_v2/tgcc/resume_check.sh [dataset=humor]
 set -e
 DS=${1:-humor}
-export STEER_V2_OUT="$STEER_BASE/icml_outputs_tests"
+export STEER_V2_OUT="$STEER_BASE/icml_outputs_tests/resume_${SLURM_JOB_ID:-$$}"     # per job: duplicate submissions cannot delete each other's files
 TR="$STEER_ROOT/steer_v2/exp31_real_world/train_mb_v2.py"
 A=(--dataset "$DS" --seed 42 --mode cond --routing exclusive --lam-club 0.25 --epochs 3 --max-batches 6 --ckpt-every 1)
 rm -rf "$STEER_V2_OUT/exp31_real_world/checkpoints/$DS/"*_rsA_* "$STEER_V2_OUT/exp31_real_world/checkpoints/$DS/"*_rsB_*   # test outputs only

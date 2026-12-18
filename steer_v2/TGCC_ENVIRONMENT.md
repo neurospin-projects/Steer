@@ -89,3 +89,14 @@
 - `--critic-chunk 0` restores the original call; `critic_chunk` is recorded in `train_meta.json`.
 
 **Scope:** nothing else in the method changes. The Exp31 Jean-Zay runs used the unchunked call; the two are mathematically identical.
+
+## Test series result (2026-12-18)
+
+- **Passed:** ENV OK, DATA PASS, RESTORE PASS ×2, STEP PASS ×5 (all datasets, both routings; critic chunked), routing PASS ×3, EVAL EQUIVALENT ×2.
+- **Resume check: IDENTICAL** (max |weight diff| 0, max |log diff| 0; job 6508859).
+- **The other resume failure was a collision:** duplicate submissions of t2to7 ran at the same time and deleted each other's test folders. Each resume test now writes to its own `icml_outputs_tests/resume_<jobid>`.
+- **Exp33 smoke:** all 6 diagnostic tasks passed. Two of my bugs blocked the gate:
+  - `analyze_exp33.py` looked for `consensus_pick.py` under the repo, not under `$STEER_V1_ROOT`;
+  - the job script exported an empty `JD`.
+
+  Both are fixed. The fixed gate was tested locally (marker written only when all tasks pass), and the fixed analysis ran on the pulled smoke outputs.
