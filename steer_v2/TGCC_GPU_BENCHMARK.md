@@ -1,6 +1,6 @@
 # TGCC GPU benchmark (measured 2026-12-17/18, jobs 6508851, 6508859, 6508852)
 
-The TGCC columns are **empty until measured**: they come from `checks.py step` JSON (`step_s_median`, `est_epoch_min`, `est_run_h`, memory) on the V100s, not from FLOPS ratios. The runtime estimates exclude scheduler waiting time.
+The TGCC numbers are measured by `checks.py step` (6 real optimiser steps per dataset, median step time × batches per epoch × epochs), not derived from FLOPS ratios. Runtime estimates exclude scheduler waiting time.
 
 ## Training (STEER V2 real data; batch 128, 15 preferences per update, exclusive routing)
 
@@ -16,7 +16,7 @@ The TGCC columns are **empty until measured**: they come from `checks.py step` J
 - **Speed ratio:** the V100 is about 2.5× slower than the H100 for these runs.
 - **Memory per step:** a 15-preference step peaks at 2.1 GB and returns to 70–80 MB at each preference start and after each update. Each preference's graph is released before the next.
 
-On Jean Zay a conditioned run was about 25× slower than the plain encoder (same data and epochs). The cost is dominated by 15 sequential small forwards and per-term gradient calls, not by GPU arithmetic. So running several independent runs on one GPU may be nearly free: `t5_concurrency3` measures it.
+On Jean Zay a conditioned run was about 25× slower than the plain encoder (same data and epochs), which suggested that several runs could share one GPU almost for free. The measurement below disproves that on the V100.
 
 | concurrency on one V100 | step time (MOSEI exclusive) | slowdown vs single |
 |---|---|---|
