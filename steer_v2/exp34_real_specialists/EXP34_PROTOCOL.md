@@ -13,7 +13,7 @@
 - `--ckpt-root` (Exp34 writes to its own tree);
 - the exact row-chunked CLUB critic step (Exp33 migration; identical gradients).
 
-Runs on TGCC (gen13800, v100l, `steer_pip` torch 2.6.0), one training per GPU.
+Runs on **Jean-Zay** (H100, `env_steer` torch 2.6.0; user decision 2026-12-18), one training per GPU. A TGCC launcher (`steer_v2/tgcc/submit_exp34_tgcc.sh`) exists as a fallback.
 
 ## Phase A — existing checkpoints (inventory, all load-checked)
 
@@ -73,18 +73,25 @@ The loss is λ_R·L_R + λ_U1·L_U1 + λ_U2·L_U2, with L_Ui = SimCLR(u_i) + λ_
 - **MOSEI-mt:** binary tasks, so k per class is well defined. **AV-MNIST:** 10 classes, k per class.
 - **Excluded:** regression and multilabel variants are not used.
 
-## Launch
+## Launch (Jean-Zay)
 
-On TGCC, after pushing the code:
-```
-cd /ccc/work/cont003/gen13800/baroudch/STEER/repo && STEER_CLUSTER=tgcc EXP34_DATE=20261219 bash steer_v2/tgcc/submit_exp34_tgcc.sh
-```
-
-**Order:**
-1. Smoke job (writes `SMOKE_OK` only if all tasks succeed).
-2. Then 24 training jobs and 6 supervised jobs.
-3. Then the evaluation jobs, after **all** trainings ended.
-
-Every task skips itself without `SMOKE_OK`. Results land in `$STEER_V2_OUT/exp34_specialists/<date>/`, checkpoints in `$STEER_V2_OUT/exp34_specialists/checkpoints/`.
+1. **On neurospin:** push the code and the V1 checkpoints.
+   ```
+   cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/jeanzay/push_exp08.sh && bash steer_v2/jeanzay/push_exp33_v1ckpts.sh
+   ```
+2. **On Jean-Zay:** run the smoke job; its log must end with `SMOKE OK`.
+   ```
+   cd $SCRATCH/icml_v2 && sbatch --time=02:00:00 --export=ALL,MODE=smoke,EXP34_DATE=20261219 steer_v2/jeanzay/exp34.slurm
+   ```
+3. **Submit:**
+   ```
+   cd $SCRATCH/icml_v2 && EXP34_DATE=20261219 bash steer_v2/jeanzay/submit_exp34.sh
+   ```
+   48 trainings and 18 supervised runs start now. The evaluations wait for all trainings (`afterany`: a missing checkpoint is skipped).
+4. **Pull:**
+   ```
+   bash steer_v2/jeanzay/pull_exp34.sh
+   ```
+   Results and logs only, no specialist checkpoints.
 
 **Stop condition:** report, then wait for the decision. No V2.1, no new loss, FiLM, adapter, read-out or sweep.
