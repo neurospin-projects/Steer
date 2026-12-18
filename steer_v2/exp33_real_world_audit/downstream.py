@@ -171,7 +171,7 @@ def main():
                 add(("pinned", "adaptive", p), Z(C.CENTROID, "adaptive", p))
         if "components" in want:
             for p in (grid + [C.CENTROID]) if len(enc_pts) > 1 else [C.CENTROID]:
-                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2"):
+                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2", "R+r1", "R+r2"):
                     add(("components", rep, p), Z(enc_of(p), rep), a.comp_train_cap)
         AB = {}
         if "ablation" in want and M["cond"] and kind == "conditioned":
@@ -195,7 +195,7 @@ def main():
         # dimensionality of every probe input (section 11)
         p0 = enc_pts[0]
         dims = {rep: int(C.components(H[("valid", p0)][0], H[("valid", p0)][1], H[("valid", p0)][3])[rep].shape[1])
-                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2", "fused_fixed")}
+                for rep in ("raw_M1", "raw_M2", "h1+h2", "r1", "r2", "R_fused", "u1", "u2", "R+u1", "R+u2", "u1+u2", "R+r1", "R+r2", "fused_fixed")}
         res["dims"] = dims
         for c in res["cells"]:
             c["dim"] = dims.get(c["rep"].split(":")[-1]) if c["rep"] != "adaptive" else 64

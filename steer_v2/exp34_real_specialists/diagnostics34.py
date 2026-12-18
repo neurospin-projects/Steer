@@ -33,14 +33,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "exp33_real_world_audit"))
 import common33 as C                                                    # noqa: E402
 P = C.P
-REPS = ("h1", "h2", "h1+h2", "r1", "r2", "R", "u1", "u2", "fused")
+REPS = ("h1", "h2", "h1+h2", "r1", "r2", "R", "u1", "u2", "R+u1", "R+u2", "u1+u2", "R+r1", "R+r2", "fused")
 N_FIX = 2000
 
 
 def reps_of(hv, ht, B):
     comp = C.components(hv, ht, B)
     return {"h1": comp["raw_M1"], "h2": comp["raw_M2"], "h1+h2": comp["h1+h2"], "r1": comp["r1"], "r2": comp["r2"], "R": comp["R_fused"],
-            "u1": comp["u1"], "u2": comp["u2"], "fused": comp["fused_fixed"]}
+            "u1": comp["u1"], "u2": comp["u2"], "R+u1": comp["R+u1"], "R+u2": comp["R+u2"], "u1+u2": comp["u1+u2"],
+            "R+r1": comp["R+r1"], "R+r2": comp["R+r2"], "fused": comp["fused_fixed"]}
 
 
 def H_bits(y):

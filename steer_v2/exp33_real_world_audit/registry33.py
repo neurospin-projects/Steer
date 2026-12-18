@@ -7,6 +7,9 @@ import sys
 
 SEEDS_V2 = (42, 43, 44)
 SEEDS_V1 = (42, 43, 44, 45, 46)
+BETAS35 = (0.0, 0.5, 1.0, 2.0, 5.0)              # Exp35 new conditional runs (0.25 = the Exp31 reference, reused)
+BETAS35_CONTROL = (0.0, 1.0, 5.0)                # Exp35 new preference-independent (matched-capacity, centroid) controls
+SNAP35 = {"mosei_multitask": (20, 100), "avmnist": (10, 50), "mosei": (20, 100), "humor": (10, 50)}   # 10 % and 50 % of training
 
 
 _T = "simclr_single_per_batch_filmsimplex_enc_decomp_R_loralinear_lc025_{}base_seed{}"
@@ -38,6 +41,17 @@ def registry(ds):
         R[f"B2_matched_{tag}"] = (os.path.join(s34, f"steerv2_fixedC_fl{lam}_lc0.25_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
     for tag, lam in (("U1", "0-1-0"), ("U2", "0-0-1")):          # pure-objective controls: no CLUB
         R[f"B1_plain_{tag}_noCLUB"] = (os.path.join(s34, f"steerv2_plain_fl{lam}_lc0_seed{{seed}}"), SEEDS_V2, "V2", "blind")
+    # ---- Experiment 35: CLUB-strength grid (conditional STEER V2 exclusive) and preference-independent controls ----------
+    #      the real-data reference beta is 0.25 (Exp31, lc0.25 = "V2_exclusive" / "V2_matched" above); snapshots at 10 % / 50 %
+    s35 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp35_club", "checkpoints", ds)
+    snaps = SNAP35[ds]
+    for b_ in BETAS35:
+        R[f"V2_exclusive_lc{b_:g}"] = (os.path.join(s35, f"steerv2_exclusive_pref_lc{b_:g}_seed{{seed}}"), SEEDS_V2, "V2", "conditioned")
+        for e in snaps:
+            R[f"V2_exclusive_lc{b_:g}@e{e:03d}"] = (os.path.join(s35, f"steerv2_exclusive_pref_lc{b_:g}_seed{{seed}}", f"snap_e{e:03d}"), SEEDS_V2, "V2", "conditioned")
+    for b_ in BETAS35_CONTROL:
+        R[f"V2_matched_lc{b_:g}"] = (os.path.join(s35, f"steerv2_fixedC_lc{b_:g}_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
+    R["V2_exclusive_lc0.25"] = R["V2_exclusive"]; R["V2_matched_lc0.25"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     R["B1_plain_C"] = R["V2_plain"]                              # the Exp31 centroid runs ARE the B1 / B2 centroid conditions
     R["B2_matched_C"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     return R

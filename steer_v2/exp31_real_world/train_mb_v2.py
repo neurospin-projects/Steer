@@ -141,6 +141,7 @@ def main():
     ap.add_argument("--no-resume", action="store_true", help="ignore an existing resume.pt")
     ap.add_argument("--fixed-lam", default=None, help="Exp34 fixed-preference specialists: 'a,b,c' for --mode plain|fixedC (default = the centroid, "
                     "i.e. the Exp31 runs). One preference throughout training and inference: no sampling, no annealing.")
+    ap.add_argument("--snapshot-epochs", default="", help="comma list of epochs at which a frozen V1-layout copy is kept (snap_eNNN/)")
     ap.add_argument("--ckpt-root", default=None, help="checkpoint root (default: the Exp31 tree); Exp34 writes to its own tree")
     ap.add_argument("--critic-chunk", type=int, default=128, help="rows per block in the exact chunked CLUB-critic step (0 = original unchunked call)")
     ap.add_argument("--stop-after-epoch", type=int, default=None, help="TEST ONLY: exit after this epoch (simulates an interruption)")
@@ -227,6 +228,8 @@ def main():
             cw_ep = ep
             save_v1_layout(out / "cwes", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="cwes", epoch=ep)))
         row["cwes_epoch"] = cw_ep
+        if str(ep) in [x.strip() for x in a.snapshot_epochs.split(",") if x.strip()]:      # training-trajectory snapshots (Exp35)
+            save_v1_layout(out / f"snap_e{ep:03d}", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="snapshot", epoch=ep)))
         log.append(row)
         if ep % 10 == 0 or ep == 1:
             print(f"{a.dataset} {name} ep{ep:3d} loss {run / nb:.4f} L_R {comps[0] / nb:.3f} L_U1 {comps[1] / nb:.3f} L_U2 {comps[2] / nb:.3f} "

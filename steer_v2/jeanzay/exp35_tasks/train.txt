@@ -1,0 +1,48 @@
+python "$TRN" --dataset mosei_multitask --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 20,100
+python "$TRN" --dataset mosei_multitask --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset mosei_multitask --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 42 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 42 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 43 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 43 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 0.5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 2 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 44 --mode cond --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35" --snapshot-epochs 10,50
+python "$TRN" --dataset avmnist --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 0 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 1 --ckpt-root "$CK35"
+python "$TRN" --dataset avmnist --seed 44 --mode fixedC --routing exclusive --loss-weight pref --lam-club 5 --ckpt-root "$CK35"

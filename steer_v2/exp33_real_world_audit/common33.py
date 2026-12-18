@@ -109,6 +109,7 @@ def components(h_v, h_t, B):
     return {"raw_M1": h_v.numpy(), "raw_M2": h_t.numpy(), "h1+h2": n(h_v, h_t), "r1": B["r1"].numpy(), "r2": B["r2"].numpy(),
             "R_fused": B["R"].numpy(), "u1": B["u1"].numpy(), "u2": B["u2"].numpy(),
             "R+u1": n(B["R"], B["u1"]), "R+u2": n(B["R"], B["u2"]), "u1+u2": n(B["u1"], B["u2"]),
+            "R+r1": n(B["R"], B["r1"]), "R+r2": n(B["R"], B["r2"]),          # Exp35 matched-dimension controls for R+u1 / R+u2
             "fused_fixed": n(B["R"], B["u1"], B["u2"])}
 
 
