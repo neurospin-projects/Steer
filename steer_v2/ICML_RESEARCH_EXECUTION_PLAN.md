@@ -1,3 +1,5 @@
+> **2026-12-18: Jean-Zay access restored. Jean-Zay is the primary HPC again.** TGCC finishes the Exp33 diagnostics already running (launched 2026-12-18, 393/414 tasks done at the switch) and is kept as a verified fallback (`STEER_CLUSTER=tgcc`, scripts in `steer_v2/tgcc/`). New work, including any retraining, goes to Jean-Zay with the existing slurm scripts.
+
 # ICML execution plan (from 2026-12-17; deadline about one month away)
 
 **Principle:** real-world diagnostics first, on the checkpoints we already have. Train only when Exp33 evidence justifies a specific rerun. No new synthetic methodology. STEER V2.0 stays frozen.
