@@ -114,6 +114,7 @@ def _train_critic(U, Rr, Uv, Rv, device, steps, bs, seed):
 
 @torch.no_grad()
 def _club_estimate(cr, U, Rr, device, bs, seed=0):
+    bs = min(bs, len(U))                       # small splits (Trifeature validation = 200 rows): the batch cannot exceed the split
     rng = np.random.default_rng(seed); vals, ll = [], []
     for _ in range(max(1, min(20, len(U) // bs))):
         i = rng.choice(len(U), bs, replace=False)
