@@ -1,0 +1,3 @@
+python "$E37/prep37.py" --dataset trifeature --out "$O/prep"
+python "$E37/prep37.py" --dataset mosei_multitask --out "$O/prep"
+python "$E37/prep37.py" --dataset avmnist --out "$O/prep"

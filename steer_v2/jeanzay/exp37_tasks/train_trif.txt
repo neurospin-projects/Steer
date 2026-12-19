@@ -1,0 +1,81 @@
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant club0 --seed 42 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant club0 --seed 43 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant club0 --seed 44 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant club0 --seed 42 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant club0 --seed 43 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant club0 --seed 44 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant club0 --seed 42 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant club0 --seed 43 
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant club0 --seed 44 
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant res --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant res --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant res --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant res --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant res --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant res --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant res --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant res --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant res --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant distill --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant distill --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant distill --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant distill --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant distill --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant distill --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant resshuf --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant resshuf --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant resshuf --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant resshuf --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant resshuf --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant resshuf --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covweak --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covweak --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covweak --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covweak --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covweak --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covweak --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covweak --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covweak --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covweak --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covstrong --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covstrong --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covstrong --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covstrong --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covstrong --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covstrong --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covstrong --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covstrong --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam C --variant covstrong --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covrefmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s42"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covrefmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s43"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U1 --variant covrefmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s44"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covrefmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s42"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covrefmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s43"
+python "$E08/train.py" "${TB[@]}" --arm fixed --lam U2 --variant covrefmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate --cov-ref "$CK/exp29_fixed_unifullexcl_R_s44"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant res --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant res --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant res --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_true.npz"
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant distill --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant distill --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant distill --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_distill.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant resshuf --seed 42 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant resshuf --seed 43 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+gate trifeature && python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant resshuf --seed 44 --u-objective residual --res-targets "$O/prep/targets_trifeature_shuffled.npz"
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covweak --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covweak --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covweak --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level weak
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covmoderate --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covmoderate --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covmoderate --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level moderate
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covstrong --seed 42 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covstrong --seed 43 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant covstrong --seed 44 --cov-gamma-from "$O/calib/calib_trifeature.json" --cov-level strong

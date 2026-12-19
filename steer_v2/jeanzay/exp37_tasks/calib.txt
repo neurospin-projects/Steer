@@ -1,0 +1,3 @@
+python "$E37/calib37.py" --dataset trifeature --out "$O/calib"
+python "$E37/calib37.py" --dataset mosei_multitask --out "$O/calib"
+python "$E37/calib37.py" --dataset avmnist --out "$O/calib"

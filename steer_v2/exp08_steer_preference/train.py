@@ -187,6 +187,9 @@ from pareto_ssl.losses import nt_xent, infonce_cross                       # noq
 from pareto_ssl.datasets import TrifeatureTrainDataset, N_TRAIN, _EVAL     # noqa: E402
 from pareto_ssl.benchmark import set_seed, simplex_grid, anneal_simplex    # noqa: E402
 from lib.paths import run_dir                                              # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp37_unique_objectives"))
+import objectives37 as O37                                                 # noqa: E402  (Experiment 37 objectives)
+from common import load                                                    # noqa: E402
 
 LORA_KEYS = ("A_r", "B_r", "A_u", "B_u")
 GRID = simplex_grid(SIMPLEX_SIDE)
@@ -258,6 +261,12 @@ FIXED = {"Rh": (0.5, 0.25, 0.25), "U1h": (0.25, 0.5, 0.25), "U2h": (0.25, 0.25, 
 MINED_IDX = None          # exp26: (batch record indices, partner indices, partner confidence) of the current step
 U1_PARTS = None           # exp26 audit: (instance-associated term, mined-associated term) of the last objective()
 MINED_P = None            # exp22 full/mutual/fullsub: (partner M1 views on device, has-partner mask)
+# Experiment 37 (unique-objective redesign; defaults leave every earlier experiment unchanged)
+U_OBJ = "contrastive"     # residual: L_Uk = || u_k - stopgrad(e_k) ||^2 on unit vectors (objectives37.residual_loss)
+RES_T = None              # (targets M1, targets M2): (9600 training pairs + 200 validation records, d) unit vectors
+RES_IDX = None            # global target rows of the current batch (training: record index; validation: 9600 + offset)
+COV_G = 0.0               # gamma of the asymmetric cross-covariance penalty inside each L_Uk
+COVREF = None             # trained-reference control: (frozen model dict, its fixed preference)
 ORACLE_J = None           # exp19: (j_ab, j_ba, has) label-chosen cross-shape same-U1 partners of the current batch
 
 
@@ -332,7 +341,15 @@ def objective(m, views, prefs, uniform, device, comps=False):
     x = [views[0][0], views[0][1], views[1][0], views[1][1]]
     f1a, f1b, f2a, f2b = [trunk(m[e], v.to(device)) for e, v in zip(("enc_m1",) * 2 + ("enc_m2",) * 2, x)]
     global MINED_TERM, U1ORIG_TERM, U1_PARTS, OBJ_TERMS
-    fxp = trunk(m["enc_m1"], MINED_P[0]) if (U1_MODE == "mined_full" and MINED_P is not None and U1_SHAPE_SIM is not None) else None
+    fxp = trunk(m["enc_m1"], MINED_P[0]) if (U1_MODE == "mined_full" and MINED_P is not None and U1_SHAPE_SIM is not None and U_OBJ != "residual") else None
+    if U_OBJ == "residual":
+        idx = torch.as_tensor(RES_IDX, device=device)
+        tgt1, tgt2 = RES_T[0][idx], RES_T[1][idx]
+    if COV_G > 0 and COVREF is not None:              # exp37 trained-reference control: frozen shared heads at their own preference
+        with torch.no_grad():
+            (ra, rb), (rc, rd) = mix(COVREF[1])
+            ref1 = COVREF[0]["proj_r1"](head(COVREF[0]["enc_m1"], trunk(COVREF[0]["enc_m1"], x[0].to(device)), ra, rb))
+            ref2 = COVREF[0]["proj_r2"](head(COVREF[0]["enc_m2"], trunk(COVREF[0]["enc_m2"], x[2].to(device)), rc, rd))
     tot, parts, mined_acc, u1o_acc = 0.0, {}, None, 0.0
     for lam in prefs:
         (a, b), (c, d) = mix(lam)
@@ -341,7 +358,9 @@ def objective(m, views, prefs, uniform, device, comps=False):
         zr1, zu1, zu1b = m["proj_r1"](h1a), m["proj_u1"](h1a), m["proj_u1"](h1b)
         zr2, zu2, zu2b = m["proj_r2"](h2a), m["proj_u2"](h2a), m["proj_u2"](h2b)
         L_R = infonce_cross(zr1, zr2)
-        if U1_SHAPE_SIM is None:
+        if U_OBJ == "residual":                          # exp37: residual regression replaces the unique contrastive objective
+            nt, l_nn = O37.residual_loss(zu1, zu1b, tgt1), zu1.new_zeros(())
+        elif U1_SHAPE_SIM is None:
             nt = nt_xent(zu1, zu1b)
         elif U1_MODE == "shapeneg":
             nt = shape_ntxent(zu1, zu1b, U1_SHAPE_SIM, w_temperature=SHAPE_TEMP)
@@ -372,7 +391,12 @@ def objective(m, views, prefs, uniform, device, comps=False):
         L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
         if CAPTURE_U1ORIG:
             u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
-        L_U2 = nt_xent(zu2, zu2b) + LAM_CLUB * torch.clamp(c2, min=0.0)
+        L_U2 = (O37.residual_loss(zu2, zu2b, tgt2) if U_OBJ == "residual" else nt_xent(zu2, zu2b)) + LAM_CLUB * torch.clamp(c2, min=0.0)
+        if COV_G > 0:                                    # exp37: asymmetric cross-covariance penalty, part of each L_Uk
+            cv1 = O37.cov_loss(ref1 if COVREF is not None else zr1, zu1, "asym"); cv2 = O37.cov_loss(ref2 if COVREF is not None else zr2, zu2, "asym")
+            L_U1, L_U2 = L_U1 + COV_G * cv1, L_U2 + COV_G * cv2
+            if comps:
+                parts["L_cov1"] = parts.get("L_cov1", 0.0) + float(cv1) / len(prefs); parts["L_cov2"] = parts.get("L_cov2", 0.0) + float(cv2) / len(prefs)
         pl = (L_R + L_U1 + L_U2) / 3.0 if uniform else lam[0] * L_R + lam[1] * L_U1 + lam[2] * L_U2
         tot = tot + pl
         if CAPTURE_TERMS:
@@ -502,7 +526,11 @@ def eval_objective(m, ds, prefs, uniform, report, device):
         v.eval()
     torch.manual_seed(0)
     tot, per, n = 0.0, {}, 0
-    for views in DataLoader(ds, batch_size=100, shuffle=False, num_workers=4):
+    global RES_IDX
+    ids = getattr(ds, "exp37_ids", None)
+    for bi, views in enumerate(DataLoader(ds, batch_size=100, shuffle=False, num_workers=4)):
+        if U_OBJ == "residual":
+            RES_IDX = ids[bi * 100: bi * 100 + len(views[0][0])]
         t, _ = objective(m, views, prefs, uniform, device)
         _, p = objective(m, views, report, uniform, device, comps=True)
         tot += float(t); n += 1
@@ -510,6 +538,7 @@ def eval_objective(m, ds, prefs, uniform, report, device):
             per[k] = per.get(k, 0.0) + v
     for v in m.values():
         v.train()
+    RES_IDX = None
     return {"total": tot / n, **{k: v / n for k, v in per.items()}}
 
 
@@ -523,6 +552,7 @@ def dw_ratio(enc):
 
 def main():
     global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX, LAM_CLUB, CLUB_OFF
+    global U_OBJ, RES_T, RES_IDX, COV_G, COVREF
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS) + list(FIXED), default=None, help="fixed arm (exp29: also the plain `off` specialist)")
@@ -537,7 +567,16 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29"], default="exp08")
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37"], default="exp08",
+                    help="exp37 = the exp29 recipe (arm D: all-layer LoRA, 9,600 pairs, mined unified U1, exclusive routing, PaLoRA) with the "
+                         "Exp37 unique-objective options below")
+    ap.add_argument("--dry-run", action="store_true", help="TEST ONLY (exp37 smoke): allow a shorter budget than the exp29 recipe")
+    ap.add_argument("--u-objective", choices=["contrastive", "residual"], default="contrastive", help="exp37: residual regression onto --res-targets")
+    ap.add_argument("--res-targets", default=None, help="exp37: npz from prep37.py (train_v/train_t: 9,600 pairs in trainer order; valid_v/valid_t: 200)")
+    ap.add_argument("--cov-gamma", type=float, default=0.0, help="exp37: weight of the asymmetric cross-covariance penalty inside each L_Uk")
+    ap.add_argument("--cov-gamma-from", default=None, help="exp37: calib37.py json; with --cov-level picks gamma")
+    ap.add_argument("--cov-level", choices=["weak", "moderate", "strong"], default=None)
+    ap.add_argument("--cov-ref", default=None, help="exp37 trained-reference control: checkpoint dir (cwes) of a frozen fixed-preference model")
     ap.add_argument("--routing", choices=["exclusive", "none"], default=None,
                     help="exp27: exclusive objective-specific adapter routing, or none (unrestricted; same per-preference accumulation)")
     ap.add_argument("--u1-form", choices=["mineonly", "unified", "unifiedconf"], default=None, help="exp26: one U1 contrastive objective")
@@ -572,6 +611,25 @@ def main():
     ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
     ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
     a = ap.parse_args()
+    EXP_NAME = a.exp
+    if a.exp == "exp37":                       # exp37 runs the exp29 code path unchanged except the unique objectives
+        a.exp = "exp29"
+        if a.cov_gamma_from:
+            a.cov_gamma = float(json.load(open(a.cov_gamma_from))["gamma"][a.cov_level])
+        assert a.lam_club == 0, "exp37 removes CLUB: pass --lam-club 0"
+        assert (a.u_objective == "residual") == (a.res_targets is not None)
+        U_OBJ, COV_G = a.u_objective, a.cov_gamma
+        if a.res_targets:
+            z = np.load(a.res_targets)
+            RES_T = tuple(torch.tensor(np.concatenate([z[f"train_{k}"], z[f"valid_{k}"]]), device=a.device) for k in ("v", "t"))
+            assert len(RES_T[0]) == 9800, "residual targets must cover the 9,600 training pairs + 200 validation records"
+        if a.cov_ref:
+            rm, rcfg = load(a.cov_ref, "cwes", a.device)
+            for v_ in rm.values():
+                v_.eval(); [p_.requires_grad_(False) for p_ in v_.parameters()]
+            COVREF = (rm, tuple(rcfg.get("train_lam") or PREFS["C"]))
+    else:
+        assert a.u_objective == "contrastive" and a.cov_gamma == 0 and not a.cov_ref, "--u-objective / --cov-* belong to --exp exp37"
     assert (a.arm == "fixed") == (a.lam is not None) or (a.exp == "exp29" and a.arm == "off" and a.lam is not None), \
         "--lam is required for, and only for, --arm fixed (exp29: also --arm off, the plain specialist)"
     assert a.lam not in FIXED or a.exp == "exp29", "mixed-preference specialists belong to --exp exp29"
@@ -590,7 +648,7 @@ def main():
     assert a.u1_loss != "nnpos" or a.exp == "exp18", "--u1-loss nnpos belongs to --exp exp18"
     assert (a.routing is not None) == (a.exp in ("exp27", "exp29")), "--routing is required for, and only for, --exp exp27 / exp29"
     assert a.exp != "exp29" or ((a.placement == "all" or (a.placement == "final" and a.arm == "cond" and a.routing == "none" and a.schedule == "steer"))
-                                and a.epochs == 200 and a.cwes and a.extra_train and a.samples_per_epoch == 2400
+                                and (a.epochs == 200 or a.dry_run) and a.cwes and a.extra_train and (a.samples_per_epoch == 2400 or a.dry_run)
                                 and a.variant and a.prefs_per_step is None and a.nn_weight == 1.0
                                 and ((a.u1_loss == "mined" and a.mine_mode == "full" and a.u1_form == "unified")
                                      or (a.u1_loss == "ntxent" and a.mine_mode is None and a.u1_form is None))
@@ -650,7 +708,7 @@ def main():
         regime = f"_club{a.club_u1:g}"
     if a.exp == "exp17":
         regime = f"_{a.encoder}"
-    name = f"{a.exp}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
+    name = f"{EXP_NAME}{size}_{a.arm}{regime}{'_' + a.lam if a.lam else ''}_s{a.seed}"
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden, placement=a.placement, lora_alpha=a.lora_alpha,
               adapter_init=a.adapter_init, seed=a.seed, encoder=a.encoder)
@@ -718,6 +776,7 @@ def main():
                         num_workers=4, pin_memory=True, drop_last=True)
     val_ds = EvalViews(a.data, N_TRAIN, N_TRAIN + 200)
     trn_ds = Subset(EvalViews(a.data, 0, N_TRAIN), list(range(0, N_TRAIN, 12)))
+    val_ds.exp37_ids, trn_ds.exp37_ids = np.arange(9600, 9800), np.arange(0, N_TRAIN, 12)    # rows of RES_T (exp37 residual only)
     total_steps = a.epochs * len(loader)
     pick = np.random.default_rng([a.seed, 10]) if a.regime == "stoch" else None   # own stream: data order unchanged
     pps_rng = np.random.default_rng([a.seed, 25]) if a.prefs_per_step else None      # --prefs-per-step: own stream
@@ -818,6 +877,8 @@ def main():
                     MINED_P = (xpart.to(a.device), has_p)
                     if a.exp == "exp26":
                         MINED_IDX = (bidx, pidx, mine_conf[bidx])
+            if U_OBJ == "residual":
+                RES_IDX = bidx.numpy()
             if a.exp in ("exp27", "exp29"):               # exclusive routing: per-preference accumulation into .grad
                 loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs),
                                       exclusive=a.routing == "exclusive")

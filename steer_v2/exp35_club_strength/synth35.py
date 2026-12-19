@@ -44,6 +44,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True); ap.add_argument("--which", default="cwes"); ap.add_argument("--out", required=True)
     ap.add_argument("--device", default="cuda"); ap.add_argument("--n-batches", type=int, default=4); ap.add_argument("--small", action="store_true")
+    ap.add_argument("--no-grad", action="store_true", help="Exp37: skip the CLUB-gradient section (its objective is the CLUB-era one)")
     a = ap.parse_args()
     t0 = time.time()
     ck = os.path.join(str(PG.PHASES["exp29"].parent / "checkpoints"), a.run)
@@ -81,6 +82,9 @@ def main():
                                                               note="untrained (random) if the run had CLUB off" if not cfg.get("lam_club") else "trained with the model")
         out["lam"] = list(lam); res["points"][pn] = out
         print(f"  {a.run} {pn} representations done ({(time.time() - t0) / 60:.1f} min)", flush=True)
+    if a.no_grad:
+        os.makedirs(a.out, exist_ok=True); res["minutes"] = (time.time() - t0) / 60
+        fp = os.path.join(a.out, f"trifeature__{a.run}__{a.which}.json"); json.dump(res, open(fp, "w")); print("->", fp, flush=True); return
     # ---- layer-wise CLUB gradient ratio (training batches of the mined dataset, as Exp32)
     XD = str(PG.PHASES["exp14"] / "dataset" / "trifeature_v2_A_C_train_extra7200")
     mp = np.load(os.path.join(PG.HERE, "..", "exp22_mined_positives", "assets", f"mining9600_s{cfg['seed']}.npz"))["full"]

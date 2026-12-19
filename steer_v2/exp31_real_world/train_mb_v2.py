@@ -39,6 +39,9 @@ sys.path[:0] = [os.path.join(HERE, "..", "exp08_steer_preference")]
 import common  # noqa: E402,F401  (V1 root on sys.path)
 from lib.paths import PHASES  # noqa: E402
 import pareto_ssl.multibench.benchmark_multibench as MB  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "exp37_unique_objectives"))
+import objectives37 as O37  # noqa: E402
+LAST_COV = [0.0, 0.0]     # Exp37: last unweighted L_cov1 / L_cov2 (logging only)
 
 EPOCHS = {"mosei": 200, "mosei_multitask": 200, "humor": 100, "avmnist": 100, "mosi": 100}   # the reported V1 budgets (reported_config.py)
 # AV-MNIST keeps the V1 image encoders (MultiBench LeNets) with LoRA on their output adapter only (V1's placement); adding
@@ -61,7 +64,10 @@ def groups(enc_v, enc_t, heads):
     fam = lambda e, ks: [p for n, p in e.named_parameters() if p.requires_grad and any(k in n for k in ks)]        # noqa: E731
     return {"R": base(enc_v) + base(enc_t) + fam(enc_v, ("A_r", "B_r")) + fam(enc_t, ("A_r", "B_r")) + list(heads["v_r"].parameters()) + list(heads["t_r"].parameters()),
             "U1": base(enc_v) + fam(enc_v, ("A_u", "B_u")) + list(heads["v_u"].parameters()),
-            "U2": base(enc_t) + fam(enc_t, ("A_u", "B_u")) + list(heads["t_u"].parameters())}
+            "U2": base(enc_t) + fam(enc_t, ("A_u", "B_u")) + list(heads["t_u"].parameters()),
+            # Exp37 symmetric covariance control: the r-side gradient of L_cov_k -> modality k's base, R adapters, shared head
+            "Rsym1": base(enc_v) + fam(enc_v, ("A_r", "B_r")) + list(heads["v_r"].parameters()),
+            "Rsym2": base(enc_t) + fam(enc_t, ("A_r", "B_r")) + list(heads["t_r"].parameters())}
 
 
 def fwd(e, x, w_r, w_u):
@@ -70,16 +76,38 @@ def fwd(e, x, w_r, w_u):
     return e.forward_mix(x, w_r, w_u) if conditioned else e(x)
 
 
-def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, lam_club, temperature, uniform):
+def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, lam_club, temperature, uniform,
+                    res_targets=None, cov=None, extra=None):
+    """Exp37 (defaults reproduce Exp31-36 exactly):
+    res_targets = (e_v, e_t) unit-vector targets of the batch -> L_Uk = residual regression instead of NT-Xent;
+    cov = dict(gamma, mode, ref=(r_v, r_t) or None) -> L_Uk += gamma * L_cov_k (asym: r detached; ref: a frozen trained shared
+    reference replaces r_k). With cov mode 'sym', the r-side part of gamma * L_cov_k is appended to `extra` as
+    (term, "Rsym1"/"Rsym2") so the caller routes it to that modality's shared head / R adapters / base.
+    lam_club = 0 with club_v None removes CLUB entirely (no critic evaluation)."""
     w_r, w_u1, w_u2 = lam
     hv_a, hv_b = fwd(enc_v, v_a, w_r, w_u1), fwd(enc_v, v_b, w_r, w_u1)
     ht_a, ht_b = fwd(enc_t, t_a, w_r, w_u2), fwd(enc_t, t_b, w_r, w_u2)
     zvr, zvu, ztr, ztu = heads["v_r"](hv_a), heads["v_u"](hv_a), heads["t_r"](ht_a), heads["t_u"](ht_a)
     zvu_b, ztu_b = heads["v_u"](hv_b), heads["t_u"](ht_b)
     L_R = MB.infonce_cross(zvr, ztr, temperature=temperature)
-    L_U1 = MB.nt_xent(zvu, zvu_b, temperature=temperature) + lam_club * torch.clamp(club_v(zvu, zvr.detach()), min=0.0)
-    L_U2 = MB.nt_xent(ztu, ztu_b, temperature=temperature) + lam_club * torch.clamp(club_t(ztu, ztr.detach()), min=0.0)
+    if res_targets is None:
+        L_U1 = MB.nt_xent(zvu, zvu_b, temperature=temperature)
+        L_U2 = MB.nt_xent(ztu, ztu_b, temperature=temperature)
+    else:
+        L_U1 = O37.residual_loss(zvu, zvu_b, res_targets[0])
+        L_U2 = O37.residual_loss(ztu, ztu_b, res_targets[1])
+    if club_v is not None and lam_club != 0:
+        L_U1 = L_U1 + lam_club * torch.clamp(club_v(zvu, zvr.detach()), min=0.0)
+        L_U2 = L_U2 + lam_club * torch.clamp(club_t(ztu, ztr.detach()), min=0.0)
     w = (1 / 3, 1 / 3, 1 / 3) if uniform else (w_r, w_u1, w_u2)
+    if cov is not None and cov["gamma"] > 0:
+        rv, rt = cov["ref"] if cov.get("ref") is not None else (zvr, ztr)
+        c1, c2 = O37.cov_loss(rv, zvu, "asym"), O37.cov_loss(rt, ztu, "asym")   # u-side gradient (r always detached here)
+        LAST_COV[0], LAST_COV[1] = float(c1), float(c2)
+        L_U1, L_U2 = L_U1 + cov["gamma"] * c1, L_U2 + cov["gamma"] * c2
+        if cov["mode"] == "sym" and extra is not None:                          # r-side part of the symmetric control
+            extra.append((w[1] * cov["gamma"] * O37.cov_loss(zvr, zvu.detach(), "sym"), "Rsym1"))
+            extra.append((w[2] * cov["gamma"] * O37.cov_loss(ztr, ztu.detach(), "sym"), "Rsym2"))
     return (w[0] * L_R, w[1] * L_U1, w[2] * L_U2), (float(L_R), float(L_U1), float(L_U2))
 
 
@@ -101,24 +129,30 @@ def critic_backward(crit, x, y, chunk):
     return total - float(np.log(N))
 
 
-def step_accumulate(models, views, prefs, G, args, routing):
-    """per-preference accumulation into .grad; exclusive: each objective term only into its permitted group."""
+def step_accumulate(models, views, prefs, G, args, routing, res_targets=None, cov=None):
+    """per-preference accumulation into .grad; exclusive: each objective term only into its permitted group.
+    Exp37: res_targets / cov as in objective_terms; symmetric-covariance r-side terms are routed to Rsym1 / Rsym2."""
     enc_v, enc_t, heads, club_v, club_t = models
     v_a, t_a, v_b, t_b = views
     tot, comps = 0.0, np.zeros(3)
     for lam in prefs:
-        terms, c = objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, args.lam_club, 0.1, args.loss_weight == "uniform")
+        extra = []
+        terms, c = objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, args.lam_club, 0.1, args.loss_weight == "uniform",
+                                   res_targets=res_targets, cov=cov, extra=extra)
         comps += np.array(c) / len(prefs)
         if routing == "none":
-            (sum(terms) / len(prefs)).backward()
+            (sum(terms) / len(prefs) + sum(t for t, _ in extra) / len(prefs)).backward()
         else:
-            for t, g in zip(terms, ("R", "U1", "U2")):
-                gs = torch.autograd.grad(t / len(prefs), G[g], retain_graph=g != "U2", allow_unused=True)
+            todo = list(zip(terms, ("R", "U1", "U2"))) + extra
+            for j, (t, g) in enumerate(todo):
+                if not t.requires_grad:
+                    continue
+                gs = torch.autograd.grad(t / len(prefs), G[g], retain_graph=j < len(todo) - 1, allow_unused=True)
                 for p, x in zip(G[g], gs):
                     if x is not None:
                         p.grad = x.clone() if p.grad is None else p.grad + x
         tot += float(sum(terms)) / len(prefs)
-        del terms
+        del terms, extra
     return tot, comps
 
 
@@ -151,10 +185,25 @@ def main():
     ap.add_argument("--ckpt-root", default=None, help="checkpoint root (default: the Exp31 tree); Exp34 writes to its own tree")
     ap.add_argument("--critic-chunk", type=int, default=128, help="rows per block in the exact chunked CLUB-critic step (0 = original unchunked call)")
     ap.add_argument("--stop-after-epoch", type=int, default=None, help="TEST ONLY: exit after this epoch (simulates an interruption)")
+    ap.add_argument("--u-objective", choices=["contrastive", "residual"], default="contrastive",
+                    help="Exp37: residual = regress u_k onto the frozen target of --res-targets instead of NT-Xent (CLUB must be 0)")
+    ap.add_argument("--res-targets", default=None, help="Exp37: npz from prep37.py with train_v/train_t/valid_v/valid_t unit-vector targets")
+    ap.add_argument("--cov-gamma", type=float, default=0.0, help="Exp37: weight of the cross-covariance penalty inside each L_Uk (CLUB must be 0)")
+    ap.add_argument("--cov-gamma-from", default=None, help="Exp37: calibration json from calib37.py; with --cov-level picks gamma (overrides --cov-gamma)")
+    ap.add_argument("--cov-level", choices=["weak", "moderate", "strong"], default=None)
+    ap.add_argument("--cov-mode", choices=["asym", "sym"], default="asym", help="Exp37: asym = stopgrad shared head (primary); sym = control")
+    ap.add_argument("--cov-ref", default=None, help="Exp37 trained-reference control: checkpoint dir of a frozen model whose shared heads "
+                    "(at its own fixed preference) replace r_k in L_cov_k")
     a = ap.parse_args()
     a.epochs = a.epochs or EPOCHS[a.dataset]
     FIX = a.fix = (1 / 3, 1 / 3, 1 / 3) if a.fixed_lam is None else tuple(float(x) for x in a.fixed_lam.split(","))
     assert a.fixed_lam is None or (a.mode != "cond" and abs(sum(FIX) - 1) < 1e-6), "--fixed-lam is for plain/fixedC and must sum to 1"
+    if a.cov_gamma_from:
+        cj = json.load(open(a.cov_gamma_from))
+        a.cov_gamma = float((cj["gamma"] if "gamma" in cj else cj[a.dataset]["gamma"])[a.cov_level])
+    a.exp37 = a.u_objective == "residual" or a.cov_gamma > 0
+    assert not a.exp37 or a.lam_club == 0, "Exp37 variants remove CLUB: pass --lam-club 0"
+    assert (a.u_objective == "residual") == (a.res_targets is not None), "--res-targets is required for, and only for, --u-objective residual"
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed); torch.cuda.manual_seed_all(a.seed)
     assert a.mode != "plain" or a.routing == "none", "a plain encoder has no adapters to route"
     mtag = f"_m{a.prefs_per_update}" if a.prefs_per_update != 15 else ""
@@ -172,10 +221,19 @@ def main():
     opt_c = torch.optim.Adam(list(club_v.parameters()) + list(club_t.parameters()), lr=a.lr)
     sch, sch_c = (torch.optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
     loader = MB._ssl_loader(a.dataset, a.batch_size)
+    val_loader = ssl_val_loader(a.dataset, a.batch_size)
+    RT = None
+    if a.u_objective == "residual":                         # Exp37: index-aware loaders (same data, order and augmentation)
+        loader, val_loader = indexed(loader, shuffle=True), indexed(val_loader, shuffle=False)
+        z = np.load(a.res_targets)
+        RT = {sp: (torch.tensor(z[f"{sp}_v"], device=a.device), torch.tensor(z[f"{sp}_t"], device=a.device)) for sp in ("train", "valid")}
+        assert len(RT["train"][0]) == len(loader.dataset) and len(RT["valid"][0]) == len(val_loader.dataset), "residual targets / split size mismatch"
+    COVREF = load_cov_ref(a.cov_ref, a.dataset, a.device) if a.cov_ref else None
+    a.COV = dict(gamma=a.cov_gamma, mode=a.cov_mode) if a.cov_gamma > 0 else None
+    a.RT, a.COVREF = RT, COVREF
     grid = MB.simplex_grid(5)
     cycle = MB.PrefCycle(len(grid), a.prefs_per_update, seed=a.seed + 991)      # V1's balanced cycle (as the paper's m-arms)
     steps = a.epochs * (len(loader) if a.max_batches is None else min(len(loader), a.max_batches))
-    val_loader = ssl_val_loader(a.dataset, a.batch_size)
     own = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)] if a.mode == "cond" else [FIX] * 3
     log, step, t0, ep0 = [], 0, time.time(), 1
     cw_hist, cw_min, cw_ep = [[], [], []], [float("inf")] * 3, 0
@@ -198,10 +256,11 @@ def main():
     for ep in range(ep0, a.epochs + 1):
         for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
             v.train()
-        run, comps, crit, nb, cgn_sum, prefs_first = 0.0, np.zeros(3), 0.0, 0, 0.0, None
-        for bi, (aug1, aug2) in enumerate(loader):
+        run, comps, crit, nb, cgn_sum, prefs_first, cov_acc = 0.0, np.zeros(3), 0.0, 0, 0.0, None, np.zeros(2)
+        for bi, batch in enumerate(loader):
             if a.max_batches is not None and bi == a.max_batches:
                 break
+            (aug1, aug2), bidx = batch if RT is not None else (batch, None)
             v_a, t_a = aug1[0].float().to(a.device), aug1[1].float().to(a.device)
             v_b, t_b = aug2[0].float().to(a.device), aug2[1].float().to(a.device)
             tau = min(1.0, step / max(1, steps - 1)); t_pal = min(1.0, (step + 1) / steps); step += 1
@@ -213,6 +272,15 @@ def main():
                          MB.anneal_simplex(sel, t_pal, 1.0 / 5.0, mode="power") if a.anneal_schedule == "palora" else sel)
             if bi == 0:
                 prefs_first = [list(map(float, p)) for p in prefs]
+            rt = (RT["train"][0][bidx.to(a.device)], RT["train"][1][bidx.to(a.device)]) if RT is not None else None
+            cov = dict(a.COV, ref=cov_ref_heads(COVREF, v_a, t_a)) if a.COV is not None else None
+            if a.exp37:                                             # Exp37: CLUB removed entirely (no critic, no CLUB term)
+                opt.zero_grad()
+                l, c = step_accumulate((enc_v, enc_t, heads, None, None), (v_a, t_a, v_b, t_b), prefs, G, a, a.routing, res_targets=rt, cov=cov)
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                opt.step()
+                run += l; comps += c; nb += 1; cov_acc += np.array(LAST_COV)
+                continue
             with torch.no_grad():                                   # critic step on detached head outputs (as V1)
                 cu_v, cr_v, cu_t, cr_t = [], [], [], []
                 for w_r, w_u1, w_u2 in prefs:
@@ -243,6 +311,8 @@ def main():
             save_v1_layout(out / "cwes", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="cwes", epoch=ep)))
         row["cwes_epoch"] = cw_ep
         row["critic_grad_norm"] = cgn_sum / max(nb, 1); row["prefs_first_batch"] = prefs_first
+        if a.COV is not None:
+            row["L_cov1_last_pref"], row["L_cov2_last_pref"] = (cov_acc / max(nb, 1)).tolist()
         if a.epoch_diag:
             row.update(epoch_diag(models, val_loader, G, a))
         if str(ep) in [x.strip() for x in a.snapshot_epochs.split(",") if x.strip()]:      # training-trajectory snapshots (Exp35)
@@ -270,6 +340,55 @@ def main():
     print("->", out)
 
 
+class _Indexed(torch.utils.data.Dataset):
+    """Exp37: the same dataset, each item paired with its index (to look up a fixed per-sample target)."""
+    def __init__(self, ds):
+        self.ds = ds
+
+    def __len__(self):
+        return len(self.ds)
+
+    def __getitem__(self, i):
+        return self.ds[i], i
+
+
+class _IndexedCollate:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __call__(self, batch):
+        return self.inner([b[0] for b in batch]), torch.tensor([b[1] for b in batch])
+
+
+def indexed(loader, shuffle):
+    return torch.utils.data.DataLoader(_Indexed(loader.dataset), batch_size=loader.batch_size, shuffle=shuffle, num_workers=loader.num_workers,
+                                       pin_memory=loader.pin_memory, drop_last=loader.drop_last, collate_fn=_IndexedCollate(loader.collate_fn))
+
+
+def load_cov_ref(d, ds, device):
+    """Exp37 trained-reference control: a frozen trained model; its shared heads at its own fixed preference are the reference."""
+    m = build(ds, device)
+    for mod, f in ((m[0], "enc_v"), (m[1], "enc_t")):
+        mod.load_state_dict(torch.load(os.path.join(d, f + ".pth"), map_location=device))
+    for k, h in m[2].items():
+        h.load_state_dict(torch.load(os.path.join(d, f"proj_{k}.pth"), map_location=device))
+    meta = json.load(open(os.path.join(d, "train_meta.json")))
+    pin = tuple(meta["steer_v2"].get("fixed_lam") or (1 / 3, 1 / 3, 1 / 3))
+    for x in (m[0], m[1], *m[2].values()):
+        x.eval()
+        for p in x.parameters():
+            p.requires_grad_(False)
+    return m, pin, d
+
+
+@torch.no_grad()
+def cov_ref_heads(R, v, t):
+    if R is None:
+        return None
+    (ev, et, hd, _, _), pin, _ = R
+    return hd["v_r"](fwd(ev, v, pin[0], pin[1])), hd["t_r"](fwd(et, t, pin[0], pin[2]))
+
+
 def ssl_val_loader(ds, batch_size):
     """SSL views of the VALIDATION split (same augmentations as training; labels unused)."""
     if MB.is_multitask_dataset(ds):
@@ -293,11 +412,16 @@ def val_components(models, loader, own, a):
     rs = (torch.get_rng_state(), np.random.get_state())
     torch.manual_seed(12345); np.random.seed(12345)
     tot, n = np.zeros(3), 0
-    for aug1, aug2 in loader:
+    RT, COV = getattr(a, "RT", None), getattr(a, "COV", None)
+    for batch in loader:
+        (aug1, aug2), bidx = batch if RT is not None else (batch, None)
         v_a, t_a = aug1[0].float().to(a.device), aug1[1].float().to(a.device)
         v_b, t_b = aug2[0].float().to(a.device), aug2[1].float().to(a.device)
+        rt = (RT["valid"][0][bidx.to(a.device)], RT["valid"][1][bidx.to(a.device)]) if RT is not None else None
+        cov = dict(COV, ref=cov_ref_heads(a.COVREF, v_a, t_a)) if COV is not None else None
         for i, lam in enumerate(own):
-            _, c = objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, a.lam_club, 0.1, False)
+            _, c = objective_terms(enc_v, enc_t, heads, None if a.exp37 else club_v, None if a.exp37 else club_t, v_a, v_b, t_a, t_b, lam, a.lam_club, 0.1, False,
+                                   res_targets=rt, cov=cov)
             tot[i] += c[i]
         n += 1
     torch.set_rng_state(rs[0]); np.random.set_state(rs[1])
@@ -360,7 +484,9 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                 lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
                 simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
                 ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, critic_steps=a.critic_steps, anneal_schedule=a.anneal_schedule, fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, critic_steps=a.critic_steps, anneal_schedule=a.anneal_schedule,
+                              exp37=dict(u_objective=a.u_objective, res_targets=a.res_targets, cov_gamma=a.cov_gamma, cov_level=a.cov_level,
+                                         cov_mode=a.cov_mode, cov_ref=a.cov_ref, club_removed=a.exp37), fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
                               minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
                               n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                         "heads": sum(p.numel() for p in head_params),

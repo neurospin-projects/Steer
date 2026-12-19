@@ -8,6 +8,9 @@ import sys
 SEEDS_V2 = (42, 43, 44)
 SEEDS_V1 = (42, 43, 44, 45, 46)
 BETAS35 = (0.0, 0.5, 1.0, 2.0, 5.0)              # Exp35 new conditional runs (0.25 = the Exp31 reference, reused)
+COND37 = ("res", "distill", "resshuf", "covweak", "covmoderate", "covstrong", "covsym")    # Exp37 conditional arms (MultiBench)
+SPEC37 = {"noclub": ("U1", "U2"), "res": ("U1", "U2", "C"), "distill": ("U1", "U2"), "resshuf": ("U1", "U2"),
+          "covweak": ("U1", "U2", "C"), "covmoderate": ("U1", "U2", "C"), "covstrong": ("U1", "U2", "C"), "covrefmoderate": ("U1", "U2")}
 BETAS35_CONTROL = (0.0, 1.0, 5.0)                # Exp35 new preference-independent (matched-capacity, centroid) controls
 SNAP35 = {"mosei_multitask": (20, 100), "avmnist": (10, 50), "mosei": (20, 100), "humor": (10, 50)}   # 10 % and 50 % of training
 
@@ -52,6 +55,16 @@ def registry(ds):
     for b_ in BETAS35_CONTROL:
         R[f"V2_matched_lc{b_:g}"] = (os.path.join(s35, f"steerv2_fixedC_lc{b_:g}_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
     R["V2_exclusive_lc0.25"] = R["V2_exclusive"]; R["V2_matched_lc0.25"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
+    # ---- Experiment 37: unique-objective redesign (CLUB removed; V1 annealing as every MultiBench reference) -----------
+    s37 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp37_unique_objectives", "checkpoints", ds)
+    for tag in COND37:
+        R[f"V2_{tag}"] = (os.path.join(s37, f"steerv2_exclusive_pref_lc0_{tag}_seed{{seed}}"), SEEDS_V2, "V2", "conditioned")
+    for var, pts in SPEC37.items():
+        for pt in pts:
+            ft = {"U1": "_fl0-1-0", "U2": "_fl0-0-1", "C": ""}[pt]
+            R[f"S37_{var}_{pt}"] = (os.path.join(s37, f"steerv2_fixedC{ft}_lc0{'' if var == 'noclub' else '_' + var}_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
+    R["S37_noclub_C"] = R["V2_matched_lc0"]            # reused (Exp35 matched beta 0)
+    R["S37_any_R"] = R["B2_matched_R"]                 # R vertex: lambda_U = 0, every unique formulation trains the same model (Exp34)
     # ---- Experiment 36: critic-update and annealing grids (beta 0.25, full logging, critics saved) -------------------
     s36 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp36_critic_annealing", "checkpoints", ds)
     for tag in ("cs1", "cs3", "cs5", "cs10", "anpalora", "annone"):
