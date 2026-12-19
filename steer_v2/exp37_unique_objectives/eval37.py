@@ -71,7 +71,7 @@ def real(a):
         batches.append(([x.float().to(a.device) for x in (a1[0], a1[1], a2[0], a2[1])], idx.to(a.device)))
     obj = {}
     with torch.no_grad():
-        for lam in (GRID if cond else [pin]):
+        for lam in (GRID + [PTS['C']] if cond else [pin]):
             acc = np.zeros(7)
             for (v_a, t_a, v_b, t_b), idx in batches:
                 hv_a, hv_b = TR.fwd(ev, v_a, lam[0], lam[1]), TR.fwd(ev, v_b, lam[0], lam[1])
@@ -171,7 +171,7 @@ def trif(a):
     val = EvalViews(cfg["data"] if os.path.exists(cfg.get("data", "")) else P.PG.C.DATA, N_TRAIN, N_TRAIN + 200)
     obj = {}
     with torch.no_grad():
-        for lam in (GRID if cond else [pin]):
+        for lam in (GRID + [PTS['C']] if cond else [pin]):
             out = {}
             for setting, (uo, rt, g) in {"con": ("contrastive", None, 1e-12), "res": ("residual", RT_true, 0.0)}.items():
                 T.U_OBJ, T.RES_T, T.COV_G = uo, rt, g

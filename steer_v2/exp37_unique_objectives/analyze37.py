@@ -143,15 +143,15 @@ def real(root, out, L, verdict):
                 continue
             res_own = (rr[0]["exp37"] or {}).get("u_objective") == "residual"
             def rel(r, key, vert):
-                o = r["objectives"]; c = o[str(tuple(round(x, 4) for x in CEN))][key]; v = o[str(tuple(round(x, 4) for x in V[vert]))][key]
-                return 100 * (c - v) / abs(c) if c else None
+                o = r["objectives"]; c = o.get(str(tuple(round(x, 4) for x in CEN)), {}).get(key); v = o.get(str(tuple(round(x, 4) for x in V[vert])), {}).get(key)
+                return 100 * (c - v) / abs(c) if (c is not None and v is not None and c) else None
             own = ("L_res1", "L_res2") if res_own else ("L_U1_con", "L_U2_con")
             d1 = [rel(r, own[0], "U1") for r in rr]; d2 = [rel(r, own[1], "U2") for r in rr]
             verdict["real"].setdefault(ds, {}).setdefault(arm, {})["obj_spec"] = dict(U1=d1, U2=d2)
             fmt = lambda xs: " ".join(f"{x:+.1f}" for x in xs if x is not None)            # noqa: E731
             cn = (fmt([rel(r, "L_U1_con", "U1") for r in rr]), fmt([rel(r, "L_U2_con", "U2") for r in rr]))
             rs = (fmt([rel(r, "L_res1", "U1") for r in rr]), fmt([rel(r, "L_res2", "U2") for r in rr]))
-            cv = [r["objectives"][str(tuple(round(x, 4) for x in CEN))] for r in rr]
+            cv = [r["objectives"].get(str(tuple(round(x, 4) for x in CEN))) or next(iter(r["objectives"].values())) for r in rr]
             L.append(f"| {arm} | {'residual' if res_own else 'contrastive'} | {fmt(d1)} | {fmt(d2)} | {cn[0]} / {cn[1]} | {rs[0]} / {rs[1]} | "
                      f"{ms([c['L_cov1'] for c in cv], '{:.4f}')} / {ms([c['L_cov2'] for c in cv], '{:.4f}')} |")
     # downstream: fused fixed test at the centroid and at the validation-chosen preference, per task
