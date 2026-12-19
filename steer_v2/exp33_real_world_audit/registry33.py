@@ -52,6 +52,12 @@ def registry(ds):
     for b_ in BETAS35_CONTROL:
         R[f"V2_matched_lc{b_:g}"] = (os.path.join(s35, f"steerv2_fixedC_lc{b_:g}_seed{{seed}}"), SEEDS_V2, "V2", "pinned")
     R["V2_exclusive_lc0.25"] = R["V2_exclusive"]; R["V2_matched_lc0.25"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
+    # ---- Experiment 36: critic-update and annealing grids (beta 0.25, full logging, critics saved) -------------------
+    s36 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp36_critic_annealing", "checkpoints", ds)
+    for tag in ("cs1", "cs3", "cs5", "cs10", "anpalora", "annone"):
+        R[f"V2_{tag}"] = (os.path.join(s36, f"steerv2_exclusive_pref_lc0.25_{tag}_seed{{seed}}"), SEEDS_V2, "V2", "conditioned")
+        for e in SNAP35[ds]:
+            R[f"V2_{tag}@e{e:03d}"] = (os.path.join(s36, f"steerv2_exclusive_pref_lc0.25_{tag}_seed{{seed}}", f"snap_e{e:03d}"), SEEDS_V2, "V2", "conditioned")
     R["B1_plain_C"] = R["V2_plain"]                              # the Exp31 centroid runs ARE the B1 / B2 centroid conditions
     R["B2_matched_C"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     return R

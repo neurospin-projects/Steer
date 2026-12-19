@@ -57,6 +57,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True); ap.add_argument("--model", required=True); ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--out", required=True); ap.add_argument("--device", default="cuda"); ap.add_argument("--n-batches", type=int, default=4)
+    ap.add_argument("--critic", choices=["refit", "original"], default="refit", help="Exp36: 'original' = the run's own saved critic (club_v/club_t.pth)")
     a = ap.parse_args()
     reg = C.registry(a.dataset)
     if a.model not in reg:
@@ -70,8 +71,13 @@ def main():
     ev, et, heads, cv, ct = models
     Mx = dict(enc_v=ev, enc_t=et, heads=(heads["v_r"], heads["t_r"], heads["v_u"], heads["t_u"]), cond=True)
     tv = cache_views(TR.MB._ssl_loader(a.dataset, 128, num_workers=0), 8, seed=54321)
-    cf, ctf = fit_club(head_feats(Mx, tv, C.CENTROID, "full", a.device), a.device)
-    cv.load_state_dict(cf.state_dict()); ct.load_state_dict(ctf.state_dict())
+    if a.critic == "original":
+        if not os.path.exists(os.path.join(d, "club_v.pth")):
+            print(f"[no saved critic] {d}"); return
+        cv.load_state_dict(torch.load(os.path.join(d, "club_v.pth"), map_location=a.device)); ct.load_state_dict(torch.load(os.path.join(d, "club_t.pth"), map_location=a.device))
+    else:
+        cf, ctf = fit_club(head_feats(Mx, tv, C.CENTROID, "full", a.device), a.device)
+        cv.load_state_dict(cf.state_dict()); ct.load_state_dict(ctf.state_dict())
     torch.manual_seed(0)
     batches = []
     for i, (a1, a2) in enumerate(TR.MB._ssl_loader(a.dataset, 32, num_workers=0)):
@@ -83,7 +89,7 @@ def main():
     fam = {"g_R": "R", "g_U1": "U1", "g_U2": "U2", "c_1": "U1", "c_2": "U2"}
     allowed = {(t, g): (routing == "none") or all(any(p is q for q in RG[fam[t]]) for p in ps) for t in fam for g, ps in G.items()}
     pts = PTS if fixed is None else {"pinned": tuple(fixed)}
-    res = dict(dataset=a.dataset, model=a.model, seed=a.seed, beta=beta, routing=routing, ckpt=d, epoch=(meta.get("steer_v2") or {}).get("epoch"),
+    res = dict(dataset=a.dataset, model=a.model, seed=a.seed, beta=beta, routing=routing, ckpt=d, critic=a.critic, epoch=(meta.get("steer_v2") or {}).get("epoch"),
                groups={g: int(sum(p.numel() for p in ps)) for g, ps in G.items()}, points={})
     for pn, lam in pts.items():
         acc, crit_g, est = {}, [], []
@@ -125,7 +131,7 @@ def main():
         res["points"][pn] = dict(lam=list(lam), groups=rows, critic_grad_norm=float(np.mean(crit_g)),
                                  club_estimate={"v": float(np.mean([e[0] for e in est])), "t": float(np.mean([e[1] for e in est]))})
     os.makedirs(a.out, exist_ok=True)
-    fp = os.path.join(a.out, f"{a.dataset}__{a.model.replace('@', '_at_')}__s{a.seed}.json")
+    fp = os.path.join(a.out, f"{a.dataset}__{a.model.replace('@', '_at_')}__s{a.seed}{'' if a.critic == 'refit' else '__originalcritic'}.json")
     json.dump(res, open(fp, "w"))
     print("->", fp, flush=True)
 

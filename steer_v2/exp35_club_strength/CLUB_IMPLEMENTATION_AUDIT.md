@@ -52,7 +52,7 @@ So the CLUB gradient applied to the model is (λ_Uk · β / P) ∇ max(0, CLUB(u
 | penalises across modalities? | **no**: no u1–r2, u1–u2 or u2–r1 term exists |
 | normalised? | **yes**: `ProjectionHead` L2-normalises its output (`normalize=True`), so CLUB sees unit vectors |
 | positive / negative pairs | positive = the same sample's (r_i, u_i); negatives = all cross pairs (r_i, u_j) in the batch (the critic sees N² pairs) |
-| batch N | MultiBench: encoder-side CLUB per preference N = 128; critic update pooled over the 15 preferences, N = 1920. Trifeature: 32 per preference, critic pooled N = 480 |
+| batch N | MultiBench and Trifeature (arm D, batch 128): encoder-side CLUB per preference N = 128; critic update pooled over the 15 preferences, N = 1920. (Corrected 2026-12-19: an earlier version said Trifeature 32 / 480; 32 is the batch of the Exp32 gradient diagnostics, not of training) |
 
 ## 3. Critic optimisation
 
@@ -60,7 +60,7 @@ So the CLUB gradient applied to the model is (λ_Uk · β / P) ∇ max(0, CLUB(u
 |---|---|
 | critic updates per encoder update | **1** (one Adam step per batch, before the encoder step) |
 | inputs during the critic update | head outputs computed under `no_grad`, i.e. detached; nothing reaches the encoder or heads |
-| optimiser | Adam, lr = model lr (3e-4); MultiBench clips the critic gradient at 1.0; **Trifeature does not clip** |
+| optimiser | Adam, lr = model lr (3e-4), with a **cosine learning-rate schedule over the epochs on both trainers** (the critic lr decays to ~0 by the end of training); MultiBench clips the critic gradient at 1.0; **Trifeature does not clip** |
 | critic frozen during the representation update? | its parameters are not in the encoder optimiser. Exclusive routing (`autograd.grad` on the permitted groups) never computes a critic gradient. Unrestricted routing's `.backward()` writes into the critic's `.grad`, but `opt_c.zero_grad()` clears it before the critic's next own update, so it has no effect |
 | ordering | the critic is fitted on outputs from **before** the encoder step (standard alternating optimisation) |
 | β = 0 | the CLUB term is multiplied by 0 (no gradient), but the critic is still trained, so the estimate stays measurable. The Trifeature Exp29 `--lam-club 0` arm instead skips critic training (`CLUB_OFF`) |
@@ -81,7 +81,7 @@ So the CLUB gradient applied to the model is (λ_Uk · β / P) ∇ max(0, CLUB(u
 |---|---|---|
 | β | 0.5 | 0.25 |
 | head width | 256 | 64 |
-| batch per preference / critic pool | 32 / 480 | 128 / 1920 |
+| batch per preference / critic pool | 128 / 1920 | 128 / 1920 |
 | critic gradient clip | none | 1.0 |
 | schedule | PaLoRA (exponent 5t) | V1 power annealing (exponent τ) |
 

@@ -141,6 +141,12 @@ def main():
     ap.add_argument("--no-resume", action="store_true", help="ignore an existing resume.pt")
     ap.add_argument("--fixed-lam", default=None, help="Exp34 fixed-preference specialists: 'a,b,c' for --mode plain|fixedC (default = the centroid, "
                     "i.e. the Exp31 runs). One preference throughout training and inference: no sampling, no annealing.")
+    ap.add_argument("--critic-steps", type=int, default=1, help="Exp36: critic updates per encoder step, each on the SAME pooled detached "
+                    "representations of the step (default 1 = STEER V2 / V1)")
+    ap.add_argument("--anneal-schedule", choices=["v1", "palora", "none"], default="v1",
+                    help="Exp36: v1 = power annealing with tau = step/(steps-1) and q = --anneal-q (STEER V1 and the Exp31-35 real-data runs); "
+                         "palora = the synthetic STEER V2.0 schedule, exponent 5 t with t = (step+1)/steps; none = the raw grid at every step")
+    ap.add_argument("--epoch-diag", action="store_true", help="Exp36: per-epoch critic / CLUB / dependence / gradient-ratio diagnostics in train_log")
     ap.add_argument("--snapshot-epochs", default="", help="comma list of epochs at which a frozen V1-layout copy is kept (snap_eNNN/)")
     ap.add_argument("--ckpt-root", default=None, help="checkpoint root (default: the Exp31 tree); Exp34 writes to its own tree")
     ap.add_argument("--critic-chunk", type=int, default=128, help="rows per block in the exact chunked CLUB-critic step (0 = original unchunked call)")
@@ -192,24 +198,32 @@ def main():
     for ep in range(ep0, a.epochs + 1):
         for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
             v.train()
-        run, comps, crit, nb = 0.0, np.zeros(3), 0.0, 0
+        run, comps, crit, nb, cgn_sum, prefs_first = 0.0, np.zeros(3), 0.0, 0, 0.0, None
         for bi, (aug1, aug2) in enumerate(loader):
             if a.max_batches is not None and bi == a.max_batches:
                 break
             v_a, t_a = aug1[0].float().to(a.device), aug1[1].float().to(a.device)
             v_b, t_b = aug2[0].float().to(a.device), aug2[1].float().to(a.device)
-            tau = min(1.0, step / max(1, steps - 1)); step += 1
-            prefs = (MB.anneal_simplex([grid[i] for i in cycle.next()], tau, a.anneal_q, mode="power") if a.mode == "cond"
-                     else [FIX])
+            tau = min(1.0, step / max(1, steps - 1)); t_pal = min(1.0, (step + 1) / steps); step += 1
+            if a.mode != "cond":
+                prefs = [FIX]
+            else:
+                sel = [grid[i] for i in cycle.next()]
+                prefs = (MB.anneal_simplex(sel, tau, a.anneal_q, mode="power") if a.anneal_schedule == "v1" else
+                         MB.anneal_simplex(sel, t_pal, 1.0 / 5.0, mode="power") if a.anneal_schedule == "palora" else sel)
+            if bi == 0:
+                prefs_first = [list(map(float, p)) for p in prefs]
             with torch.no_grad():                                   # critic step on detached head outputs (as V1)
                 cu_v, cr_v, cu_t, cr_t = [], [], [], []
                 for w_r, w_u1, w_u2 in prefs:
                     hv, ht = fwd(enc_v, v_a, w_r, w_u1), fwd(enc_t, t_a, w_r, w_u2)
                     cu_v.append(heads["v_u"](hv)); cr_v.append(heads["v_r"](hv)); cu_t.append(heads["t_u"](ht)); cr_t.append(heads["t_r"](ht))
-            opt_c.zero_grad()
-            cl = (critic_backward(club_v, torch.cat(cu_v), torch.cat(cr_v), a.critic_chunk)
-                  + critic_backward(club_t, torch.cat(cu_t), torch.cat(cr_t), a.critic_chunk))
-            torch.nn.utils.clip_grad_norm_(list(club_v.parameters()) + list(club_t.parameters()), 1.0); opt_c.step()
+            cu_v, cr_v, cu_t, cr_t = torch.cat(cu_v), torch.cat(cr_v), torch.cat(cu_t), torch.cat(cr_t)
+            for _k in range(a.critic_steps):                        # K updates on the same detached representations (Exp36; K = 1 as before)
+                opt_c.zero_grad()
+                cl = critic_backward(club_v, cu_v, cr_v, a.critic_chunk) + critic_backward(club_t, cu_t, cr_t, a.critic_chunk)
+                cgn = float(torch.nn.utils.clip_grad_norm_(list(club_v.parameters()) + list(club_t.parameters()), 1.0)); opt_c.step()
+            cgn_sum += cgn
             opt.zero_grad()
             l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing)
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -228,8 +242,11 @@ def main():
             cw_ep = ep
             save_v1_layout(out / "cwes", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="cwes", epoch=ep)))
         row["cwes_epoch"] = cw_ep
+        row["critic_grad_norm"] = cgn_sum / max(nb, 1); row["prefs_first_batch"] = prefs_first
+        if a.epoch_diag:
+            row.update(epoch_diag(models, val_loader, G, a))
         if str(ep) in [x.strip() for x in a.snapshot_epochs.split(",") if x.strip()]:      # training-trajectory snapshots (Exp35)
-            save_v1_layout(out / f"snap_e{ep:03d}", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="snapshot", epoch=ep)))
+            save_v1_layout(out / f"snap_e{ep:03d}", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="snapshot", epoch=ep)), opt_c)
         log.append(row)
         if ep % 10 == 0 or ep == 1:
             print(f"{a.dataset} {name} ep{ep:3d} loss {run / nb:.4f} L_R {comps[0] / nb:.3f} L_U1 {comps[1] / nb:.3f} L_U2 {comps[2] / nb:.3f} "
@@ -247,7 +264,7 @@ def main():
             save_v1_layout(out / "last", models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="last", epoch=ep)))
         if a.stop_after_epoch is not None and ep == a.stop_after_epoch:
             print(f"stopping after epoch {ep} (test)", flush=True); return
-    save_v1_layout(out, models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="final", epoch=a.epochs, cwes_epoch=cw_ep)))
+    save_v1_layout(out, models, meta(a, step, t0, enc_v, enc_t, head_params, extra=dict(checkpoint="final", epoch=a.epochs, cwes_epoch=cw_ep)), opt_c)
     if bundle.exists():
         bundle.unlink()                                             # finished: the resume bundle is no longer needed
     print("->", out)
@@ -287,6 +304,55 @@ def val_components(models, loader, own, a):
     return (tot / max(n, 1)).tolist()
 
 
+def epoch_diag(models, val_loader, G, a, n_val=4):
+    """Exp36 per-epoch diagnostics at the centroid (the trained objects only; no optimiser step):
+    critic validation InfoNCE loss and CLUB estimate per modality, linear CKA(u_k, r_k), effective rank and mean norm of the heads
+    on validation views; and on one validation batch the CLUB-to-SSL gradient ratio and cosine in each modality's routed U group."""
+    enc_v, enc_t, heads, club_v, club_t = models
+    for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
+        v.eval()
+    c = (1 / 3, 1 / 3, 1 / 3)
+    def cka(X, Y):
+        X = X - X.mean(0); Y = Y - Y.mean(0)
+        return float((X.T @ Y).norm() ** 2 / ((X.T @ X).norm() * (Y.T @ Y).norm() + 1e-12))
+    def erank(X):
+        sv = torch.linalg.svdvals(X - X.mean(0)); p = sv / sv.sum()
+        return float(torch.exp(-(p * torch.log(p + 1e-12)).sum()))
+    Z = {k: [] for k in ("v_r", "v_u", "t_r", "t_u")}; out = {}
+    first = None
+    with torch.no_grad():
+        for i, (a1, a2) in enumerate(val_loader):
+            if i == n_val:
+                break
+            v_a, t_a = a1[0].float().to(a.device), a1[1].float().to(a.device)
+            first = first or (v_a, t_a, a2[0].float().to(a.device), a2[1].float().to(a.device))
+            hv, ht = fwd(enc_v, v_a, c[0], c[1]), fwd(enc_t, t_a, c[0], c[2])
+            for k, h in (("v_r", hv), ("v_u", hv), ("t_r", ht), ("t_u", ht)):
+                Z[k].append(heads[k](h))
+    Z = {k: torch.cat(v) for k, v in Z.items()}
+    with torch.no_grad():
+        for mod, cr in (("v", club_v), ("t", club_t)):
+            u, r = Z[f"{mod}_u"][:128], Z[f"{mod}_r"][:128]
+            out[f"critic_val_loss_{mod}"] = float(cr.learning_loss(u, r)); out[f"club_val_{mod}"] = float(cr(u, r))
+            out[f"cka_u_r_{mod}"] = cka(Z[f"{mod}_u"], Z[f"{mod}_r"])
+        for k, v in Z.items():
+            out[f"erank_{k}"] = erank(v); out[f"norm_{k}"] = float(v.norm(dim=-1).mean())
+    v_a, t_a, v_b, t_b = first
+    with torch.enable_grad():
+        for mod, enc, x, xb, hu, hr, cr, k in (("v", enc_v, v_a, v_b, "v_u", "v_r", club_v, "U1"), ("t", enc_t, t_a, t_b, "t_u", "t_r", club_t, "U2")):
+            h, hb = fwd(enc, x, c[0], c[1 if mod == "v" else 2]), fwd(enc, xb, c[0], c[1 if mod == "v" else 2])
+            u, ub, r = heads[hu](h), heads[hu](hb), heads[hr](h)
+            ssl = c[1] * MB.nt_xent(u, ub, temperature=0.1); club = c[1] * torch.clamp(cr(u, r.detach()), min=0.0)
+            ps = [p for p in G[k] if p.requires_grad]
+            gs = torch.autograd.grad(ssl, ps, retain_graph=True, allow_unused=True); gc = torch.autograd.grad(club, ps, allow_unused=True)
+            fs = torch.cat([(torch.zeros_like(p) if g is None else g).reshape(-1) for p, g in zip(ps, gs)])
+            fc = torch.cat([(torch.zeros_like(p) if g is None else g).reshape(-1) for p, g in zip(ps, gc)])
+            out[f"club_grad_unweighted_{mod}"] = float(fc.norm()); out[f"ssl_grad_{mod}"] = float(fs.norm())
+            out[f"club_ssl_ratio_{mod}"] = float(a.lam_club * fc.norm() / (fs.norm() + 1e-12))
+            out[f"cos_club_ssl_{mod}"] = float(fc @ fs / (fc.norm() * fs.norm() + 1e-12))
+    return out
+
+
 def meta(a, step, t0, enc_v, enc_t, head_params, extra):
     return dict(approach=5, method="simclr_single_per_batch", dataset=a.dataset, enc_dim=40, proj_dim=64, epochs=a.epochs, seed=a.seed,
                 film_mode=MB.DECOMP_R, prefs_per_batch=0 if a.prefs_per_update == 15 else a.prefs_per_update, anneal_mode="power",
@@ -294,7 +360,7 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                 lora_lr_mult=1.0, head_lr_mult=1.0, lam_club=a.lam_club,
                 simplex_side=4 if a.mode == "fixedC" else 5,     # side 4 contains the centroid exactly (probe --fixed_lam)
                 ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
-                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, critic_steps=a.critic_steps, anneal_schedule=a.anneal_schedule, fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
                               minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
                               n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                         "heads": sum(p.numel() for p in head_params),
@@ -302,10 +368,14 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                               dry_run=a.max_batches is not None))
 
 
-def save_v1_layout(d, models, m):
-    """the V1 probe layout: enc_v / enc_t / proj_{v,t}_{r,u} + train_meta.json (written last, so a complete meta marks a complete set)."""
-    enc_v, enc_t, heads, _, _ = models
+def save_v1_layout(d, models, m, opt_c=None):
+    """the V1 probe layout: enc_v / enc_t / proj_{v,t}_{r,u} + train_meta.json (written last, so a complete meta marks a complete set).
+    Exp36: the CLUB critics (club_v / club_t) and, when given, the critic optimiser state are saved too (the probe ignores them)."""
+    enc_v, enc_t, heads, club_v, club_t = models
     os.makedirs(d, exist_ok=True)
+    torch.save(club_v.state_dict(), os.path.join(d, "club_v.pth")); torch.save(club_t.state_dict(), os.path.join(d, "club_t.pth"))
+    if opt_c is not None:
+        torch.save(opt_c.state_dict(), os.path.join(d, "opt_c.pth"))
     torch.save(enc_v.state_dict(), os.path.join(d, "enc_v.pth")); torch.save(enc_t.state_dict(), os.path.join(d, "enc_t.pth"))
     for k, h in heads.items():
         torch.save(h.state_dict(), os.path.join(d, f"proj_{k}.pth"))
