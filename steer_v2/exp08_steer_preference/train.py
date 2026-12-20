@@ -267,6 +267,27 @@ RES_T = None              # (targets M1, targets M2): (9600 training pairs + 200
 RES_IDX = None            # global target rows of the current batch (training: record index; validation: 9600 + offset)
 COV_G = 0.0               # gamma of the asymmetric cross-covariance penalty inside each L_Uk
 COVREF = None             # trained-reference control: (frozen model dict, its fixed preference)
+# Experiment 38 (end-to-end residual pathway): u_k = proj_uk(h_k - alpha * stopgrad(P_k(r_k))), P_k = m["pred_k"] (linear)
+RESID_ON = False          # the pathway exists (m has pred_1 / pred_2)
+RESID_ALPHA = 0.0         # alpha(t): residualisation strength (1 at inference for residual models; lambda-independent)
+
+
+def resid(m, h, zr, k):
+    """e = h - alpha * stopgrad(P_k(r)): no gradient reaches P_k or the shared head through the predicted component."""
+    if not RESID_ON or RESID_ALPHA == 0.0:
+        return h
+    return h - RESID_ALPHA * m[f"pred_{k}"](zr).detach()
+
+
+def alpha_schedule(kind, t):
+    """Exp38 prespecified schedules, t = training fraction in [0, 1]."""
+    if kind == "immediate":
+        return 1.0
+    if kind == "delayed":
+        return 0.0 if t <= 0.1 else 1.0
+    if kind == "progressive":
+        return 0.0 if t <= 0.1 else (1.0 if t >= 0.3 else (t - 0.1) / 0.2)
+    return 0.0                                            # noresid: the NoCLUB reference with a shadow predictor
 ORACLE_J = None           # exp19: (j_ab, j_ba, has) label-chosen cross-shape same-U1 partners of the current batch
 
 
@@ -355,8 +376,13 @@ def objective(m, views, prefs, uniform, device, comps=False):
         (a, b), (c, d) = mix(lam)
         h1a, h1b = head(m["enc_m1"], f1a, a, b), head(m["enc_m1"], f1b, a, b)
         h2a, h2b = head(m["enc_m2"], f2a, c, d), head(m["enc_m2"], f2b, c, d)
-        zr1, zu1, zu1b = m["proj_r1"](h1a), m["proj_u1"](h1a), m["proj_u1"](h1b)
-        zr2, zu2, zu2b = m["proj_r2"](h2a), m["proj_u2"](h2a), m["proj_u2"](h2b)
+        zr1, zr2 = m["proj_r1"](h1a), m["proj_r2"](h2a)
+        if RESID_ON and RESID_ALPHA > 0:                 # exp38: unique heads read the residual (each view with its own r)
+            zu1, zu1b = m["proj_u1"](resid(m, h1a, zr1, 1)), m["proj_u1"](resid(m, h1b, m["proj_r1"](h1b), 1))
+            zu2, zu2b = m["proj_u2"](resid(m, h2a, zr2, 2)), m["proj_u2"](resid(m, h2b, m["proj_r2"](h2b), 2))
+        else:
+            zu1, zu1b = m["proj_u1"](h1a), m["proj_u1"](h1b)
+            zu2, zu2b = m["proj_u2"](h2a), m["proj_u2"](h2b)
         L_R = infonce_cross(zr1, zr2)
         if U_OBJ == "residual":                          # exp37: residual regression replaces the unique contrastive objective
             nt, l_nn = O37.residual_loss(zu1, zu1b, tgt1), zu1.new_zeros(())
@@ -365,7 +391,8 @@ def objective(m, views, prefs, uniform, device, comps=False):
         elif U1_MODE == "shapeneg":
             nt = shape_ntxent(zu1, zu1b, U1_SHAPE_SIM, w_temperature=SHAPE_TEMP)
         elif U1_MODE == "mined_full" and U1_FORM is not None:   # exp26: one U1 contrastive objective
-            zp = m["proj_u1"](head(m["enc_m1"], fxp, a, b))
+            hp = head(m["enc_m1"], fxp, a, b)
+            zp = m["proj_u1"](resid(m, hp, m["proj_r1"](hp), 1))
             nt, ti, tm = unified_u1(zu1, zu1b, zp, MINED_P[1], MINED_IDX[0], MINED_IDX[1], U1_FORM, NN_ALPHA, MINED_IDX[2], parts=True)
             U1_PARTS = (ti, tm) if CAPTURE_U1ORIG else None      # audit only (holds the graph)
             l_nn = tm
@@ -542,6 +569,42 @@ def eval_objective(m, ds, prefs, uniform, report, device):
     return {"total": tot / n, **{k: v / n for k, v in per.items()}}
 
 
+def pred_step(m, opt_p, views, prefs, device):
+    """exp38: ONE Adam step of the predictors on MSE(stopgrad(h_k), P_k(stopgrad(r_k))), pooled over the step's preferences
+    (view a of each modality). Only P_k is updated. Returns the mean per-sample squared error over the two modalities."""
+    with torch.no_grad():
+        f1, f2 = trunk(m["enc_m1"], views[0][0].to(device)), trunk(m["enc_m2"], views[1][0].to(device))
+        H1, R1, H2, R2 = [], [], [], []
+        for lam_ in prefs:
+            (a_, b_), (c_, d_) = mix(lam_)
+            h1_, h2_ = head(m["enc_m1"], f1, a_, b_), head(m["enc_m2"], f2, c_, d_)
+            H1.append(h1_); R1.append(m["proj_r1"](h1_)); H2.append(h2_); R2.append(m["proj_r2"](h2_))
+        H1, R1, H2, R2 = (torch.cat(x) for x in (H1, R1, H2, R2))
+    opt_p.zero_grad()
+    lp = ((m["pred_1"](R1) - H1) ** 2).sum(1).mean() + ((m["pred_2"](R2) - H2) ** 2).sum(1).mean()
+    lp.backward(); opt_p.step()
+    return float(lp) / 2
+
+
+@torch.no_grad()
+def resid_diag(m, ds, device):
+    """exp38 per-epoch: on validation images at the centroid, per modality: held-out predictor MSE (per sample), mean norms of
+    h, P(r) and e = h - P(r) (alpha = 1), ||e|| / ||h||, and the variance of h explained by P(r)."""
+    for v in m.values():
+        v.eval()
+    X = next(iter(DataLoader(ds, batch_size=200, shuffle=False, num_workers=4)))
+    out = {}
+    (a_, b_), (c_, d_) = mix(PREFS["C"])
+    for k, (enc, x, w) in ((1, ("enc_m1", X[0][0], (a_, b_))), (2, ("enc_m2", X[1][0], (c_, d_)))):
+        h = head(m[enc], trunk(m[enc], x.to(device)), *w); s = m[f"pred_{k}"](m[f"proj_r{k}"](h)); e = h - s
+        out[f"m{k}"] = dict(pred_val_mse=float(((s - h) ** 2).sum(1).mean()), norm_h=float(h.norm(dim=1).mean()), norm_pred=float(s.norm(dim=1).mean()),
+                            norm_resid=float(e.norm(dim=1).mean()), resid_ratio=float((e.norm(dim=1) / h.norm(dim=1)).mean()),
+                            r2_h_from_pred=float(1 - ((h - s) ** 2).sum() / ((h - h.mean(0)) ** 2).sum()))
+    for v in m.values():
+        v.train()
+    return out
+
+
 def dw_ratio(enc):
     if not hasattr(getattr(enc, "classifier", None), "A_r"):          # plain AlexNet / ResNet-18 (exp17): no LoRA
         return None
@@ -552,7 +615,7 @@ def dw_ratio(enc):
 
 def main():
     global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX, LAM_CLUB, CLUB_OFF
-    global U_OBJ, RES_T, RES_IDX, COV_G, COVREF
+    global U_OBJ, RES_T, RES_IDX, COV_G, COVREF, RESID_ON, RESID_ALPHA
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS) + list(FIXED), default=None, help="fixed arm (exp29: also the plain `off` specialist)")
@@ -567,9 +630,12 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37", "exp38"], default="exp08",
                     help="exp37 = the exp29 recipe (arm D: all-layer LoRA, 9,600 pairs, mined unified U1, exclusive routing, PaLoRA) with the "
                          "Exp37 unique-objective options below")
+    ap.add_argument("--resid-schedule", choices=["noresid", "immediate", "delayed", "progressive"], default=None,
+                    help="exp38: residual pathway schedule alpha(t) (noresid = NoCLUB reference with a shadow predictor)")
+    ap.add_argument("--pred-lr", type=float, default=1e-3, help="exp38: Adam lr of the linear shared-component predictors (constant)")
     ap.add_argument("--dry-run", action="store_true", help="TEST ONLY (exp37 smoke): allow a shorter budget than the exp29 recipe")
     ap.add_argument("--u-objective", choices=["contrastive", "residual"], default="contrastive", help="exp37: residual regression onto --res-targets")
     ap.add_argument("--res-targets", default=None, help="exp37: npz from prep37.py (train_v/train_t: 9,600 pairs in trainer order; valid_v/valid_t: 200)")
@@ -612,7 +678,10 @@ def main():
     ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
     a = ap.parse_args()
     EXP_NAME = a.exp
-    if a.exp == "exp37":                       # exp37 runs the exp29 code path unchanged except the unique objectives
+    if a.exp == "exp38":                       # exp38 = the exp29 recipe + the residual pathway (CLUB off, no other change)
+        assert a.lam_club == 0 and a.resid_schedule is not None, "exp38: --lam-club 0 and --resid-schedule are required"
+        a.exp, RESID_ON = "exp29", True
+    elif a.exp == "exp37":                       # exp37 runs the exp29 code path unchanged except the unique objectives
         a.exp = "exp29"
         if a.cov_gamma_from:
             a.cov_gamma = float(json.load(open(a.cov_gamma_from))["gamma"][a.cov_level])
@@ -630,6 +699,7 @@ def main():
             COVREF = (rm, tuple(rcfg.get("train_lam") or PREFS["C"]))
     else:
         assert a.u_objective == "contrastive" and a.cov_gamma == 0 and not a.cov_ref, "--u-objective / --cov-* belong to --exp exp37"
+    assert (EXP_NAME == "exp38") == (a.resid_schedule is not None), "--resid-schedule belongs to --exp exp38"
     assert (a.arm == "fixed") == (a.lam is not None) or (a.exp == "exp29" and a.arm == "off" and a.lam is not None), \
         "--lam is required for, and only for, --arm fixed (exp29: also --arm off, the plain specialist)"
     assert a.lam not in FIXED or a.exp == "exp29", "mixed-preference specialists belong to --exp exp29"
@@ -712,6 +782,12 @@ def main():
     ck = run_dir("checkpoints", name)
     m = build(a.arm, a.device, a.latent, a.proj, a.head_hidden, placement=a.placement, lora_alpha=a.lora_alpha,
               adapter_init=a.adapter_init, seed=a.seed, encoder=a.encoder)
+    if RESID_ON:                                # exp38: linear shared-component predictors P_k: r (proj) -> h (latent)
+        torch.manual_seed(a.seed + 3838)
+        for k in (1, 2):
+            m[f"pred_{k}"] = torch.nn.Linear(a.proj, a.latent).to(a.device)
+        opt_p = optim.Adam(list(m["pred_1"].parameters()) + list(m["pred_2"].parameters()), lr=a.pred_lr)
+        a.save_epochs = sorted(set(a.save_epochs) | {int(round(f * a.epochs)) for f in (0.05, 0.1, 0.2, 0.3, 0.5, 0.75)})
     uniform = (a.arm == "off" and a.lam is None) or a.loss_weight == "uniform"
     LAMS = {**PREFS, **FIXED}
     if a.arm == "fixed" or (a.arm == "off" and a.lam is not None):              # exp29: plain specialist weighted by its lambda
@@ -809,9 +885,14 @@ def main():
     assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25", "exp27", "exp29") and 1 <= a.prefs_per_step < len(GRID)), \
         "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
     assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
+    if RESID_ON:                                       # exp38: the initialisation is a diagnostic checkpoint too
+        for k, v in m.items():
+            torch.save(v.state_dict(), ck / f"ep000_{k}.pth")
+        torch.save(opt_p.state_dict(), ck / "ep000_opt_pred.pth")
     for ep in range(1, a.epochs + 1):
         snap = {f: [p.detach().clone() for p in ps] for f, ps in FAMS.items()} if a.base_lr_mult is not None else None
         run, crit, nb = 0.0, 0.0, 0
+        pmse, alphas = [], []
         negstat, nnstat, routestat = [], [], []
         NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
         for batch in loader:
@@ -821,6 +902,10 @@ def main():
                 views, bidx = batch if a.exp in ("exp13", "exp18", "exp19", "exp22") else (batch, None)
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
             prefs = train_prefs(tau) if train_prefs is not None else schedule_prefs(a.schedule, GRID, step - 1, total_steps)
+            if RESID_ON:                                # exp38: one predictor step on detached (r, h) of this step's preferences
+                RESID_ALPHA = alpha_schedule(a.resid_schedule, (step - 1) / max(1, total_steps))
+                alphas.append(RESID_ALPHA)
+                pmse.append(pred_step(m, opt_p, views, prefs, a.device))
             if (step - 1) in diag_steps:
                 rs_, cs_ = torch.get_rng_state(), torch.cuda.get_rng_state_all()
                 d = {"step": step - 1, "epoch": ep, "frac": (step - 1) / max(1, total_steps - 1), "prefs": [list(p) for p in prefs],
@@ -929,10 +1014,15 @@ def main():
         if negstat:
             ns = np.mean(negstat, 0)
             neg_row = {"w_same_R": ns[0], "w_same_U1": ns[1], "uniform_same_R": ns[2], "eff_neg_frac": ns[3]}
+        if RESID_ON:
+            row_r = resid_diag(m, val_ds, a.device)
+            row_r.update(pred_train_mse=float(np.mean(pmse)), alpha_mean=float(np.mean(alphas)), alpha_end=alphas[-1])
         row = {"epoch": ep, "train_running": run / nb, "critic": crit / nb,
                "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device),
                "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device),
                "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
+        if RESID_ON:
+            row["resid"] = row_r
         if snap is not None:                    # actual parameter updates over the epoch (not gradient x lr)
             row["update_norms"] = {f: float(torch.sqrt(sum(((p.detach() - q) ** 2).sum() for p, q in zip(FAMS[f], snap[f]))))
                                    for f in FAMS if FAMS[f]}
@@ -969,12 +1059,16 @@ def main():
         if ep in a.save_epochs:
             for k, v in m.items():
                 torch.save(v.state_dict(), ck / f"ep{ep:03d}_{k}.pth")
+            if RESID_ON:
+                torch.save(opt_p.state_dict(), ck / f"ep{ep:03d}_opt_pred.pth")
         if ep % 10 == 0 or ep == 1:
             print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
                   f"train-eval {row['train_eval']['total']:.4f} best@{best[1]}  {time.time()-t0:.0f}s", flush=True)
         json.dump(log, open(ck / "train_log.json", "w"))
     for k, v in m.items():
         torch.save(v.state_dict(), ck / f"{k}.pth")
+    if RESID_ON:
+        torch.save(opt_p.state_dict(), ck / "opt_pred.pth")
     # reference embeddings for the restoration check (16 validation images, eval transform)
     recs = json.load(open(os.path.join(a.data, "metadata.json")))[N_TRAIN:N_TRAIN + 16]
     x1 = torch.stack([_EVAL(Image.open(os.path.join(a.data, r["M1_path"])).convert("RGB")) for r in recs]).to(a.device)

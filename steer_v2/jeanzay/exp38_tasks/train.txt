@@ -1,0 +1,12 @@
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant noresid --resid-schedule noresid --seed 42
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant noresid --resid-schedule noresid --seed 43
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant noresid --resid-schedule noresid --seed 44
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant immediate --resid-schedule immediate --seed 42
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant immediate --resid-schedule immediate --seed 43
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant immediate --resid-schedule immediate --seed 44
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant delayed --resid-schedule delayed --seed 42
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant delayed --resid-schedule delayed --seed 43
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant delayed --resid-schedule delayed --seed 44
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant progressive --resid-schedule progressive --seed 42
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant progressive --resid-schedule progressive --seed 43
+python "$E08/train.py" "${TB[@]}" --arm cond --schedule palora --variant progressive --resid-schedule progressive --seed 44
