@@ -12,6 +12,11 @@ COND37 = ("res", "distill", "resshuf", "covweak", "covmoderate", "covstrong", "c
 SPEC37 = {"noclub": ("U1", "U2"), "res": ("U1", "U2", "C"), "distill": ("U1", "U2"), "resshuf": ("U1", "U2"),
           "covweak": ("U1", "U2", "C"), "covmoderate": ("U1", "U2", "C"), "covstrong": ("U1", "U2", "C"), "covrefmoderate": ("U1", "U2")}
 BETAS35_CONTROL = (0.0, 1.0, 5.0)                # Exp35 new preference-independent (matched-capacity, centroid) controls
+# Exp39 arms: tag -> (directory stem, family kind); stems follow train_mb_v2's naming (lam_club in the name, then the tag)
+ARMS39 = {"A": "exclusive_pref_lc0.25", "B": "exclusive_pref_lc0", "G": "exclusive_pref_lc0.25", "P": "exclusive_pref_lc0.75",
+          "NB": "exclusive_pref_lc0.25", "E": "exclusive_pref_lc0.25", "E0": "exclusive_pref_lc0.25", "F01": "exclusive_pref_lc0.25",
+          "F05": "exclusive_pref_lc0.25", "K": "exclusive_pref_lc0.25", "FK": "exclusive_pref_lc0.25", "X": "fixedC_lc0.25"}
+SNAP39 = {"mosei_multitask": (20, 40, 60, 100), "humor": (10, 20, 30, 50)}   # 10 / 20 / 30 / 50 % of training
 SNAP35 = {"mosei_multitask": (20, 100), "avmnist": (10, 50), "mosei": (20, 100), "humor": (10, 50)}   # 10 % and 50 % of training
 
 
@@ -71,6 +76,13 @@ def registry(ds):
         R[f"V2_{tag}"] = (os.path.join(s36, f"steerv2_exclusive_pref_lc0.25_{tag}_seed{{seed}}"), SEEDS_V2, "V2", "conditioned")
         for e in SNAP35[ds]:
             R[f"V2_{tag}@e{e:03d}"] = (os.path.join(s36, f"steerv2_exclusive_pref_lc0.25_{tag}_seed{{seed}}", f"snap_e{e:03d}"), SEEDS_V2, "V2", "conditioned")
+    # ---- Experiment 39: CLUB formulation grid (PaLoRA annealing; critics + critic optimiser saved at SNAP39 and final) ------
+    s39 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "exp39_club_steering", "checkpoints", ds)
+    for tag, stem in ARMS39.items():
+        kind = "pinned" if tag == "X" else "conditioned"
+        R[f"V2_e39{tag}"] = (os.path.join(s39, f"steerv2_{stem}_e39{tag}_seed{{seed}}"), SEEDS_V2, "V2", kind)
+        for e in SNAP39.get(ds, ()):
+            R[f"V2_e39{tag}@e{e:03d}"] = (os.path.join(s39, f"steerv2_{stem}_e39{tag}_seed{{seed}}", f"snap_e{e:03d}"), SEEDS_V2, "V2", kind)
     R["B1_plain_C"] = R["V2_plain"]                              # the Exp31 centroid runs ARE the B1 / B2 centroid conditions
     R["B2_matched_C"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     return R

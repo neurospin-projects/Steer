@@ -41,7 +41,8 @@ from lib.paths import PHASES  # noqa: E402
 import pareto_ssl.multibench.benchmark_multibench as MB  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "exp37_unique_objectives"))
 import objectives37 as O37  # noqa: E402
-LAST_COV = [0.0, 0.0]     # Exp37: last unweighted L_cov1 / L_cov2 (logging only)
+LAST_COV = [0.0, 0.0]
+LAST_CLUB = [0.0, 0.0]    # Exp39: last unweighted CLUB estimates (logging only)     # Exp37: last unweighted L_cov1 / L_cov2 (logging only)
 
 EPOCHS = {"mosei": 200, "mosei_multitask": 200, "humor": 100, "avmnist": 100, "mosi": 100}   # the reported V1 budgets (reported_config.py)
 # AV-MNIST keeps the V1 image encoders (MultiBench LeNets) with LoRA on their output adapter only (V1's placement); adding
@@ -67,7 +68,16 @@ def groups(enc_v, enc_t, heads):
             "U2": base(enc_t) + fam(enc_t, ("A_u", "B_u")) + list(heads["t_u"].parameters()),
             # Exp37 symmetric covariance control: the r-side gradient of L_cov_k -> modality k's base, R adapters, shared head
             "Rsym1": base(enc_v) + fam(enc_v, ("A_r", "B_r")) + list(heads["v_r"].parameters()),
-            "Rsym2": base(enc_t) + fam(enc_t, ("A_r", "B_r")) + list(heads["t_r"].parameters())}
+            "Rsym2": base(enc_t) + fam(enc_t, ("A_r", "B_r")) + list(heads["t_r"].parameters()),
+            # Exp39: CLUB routes (C1/C2 = the U groups, as STEER V2; C1nb/C2nb = U adapters + unique head, no base) and the
+            # U adapter families on which the CLUB-to-unique gradient ratio is measured / capped
+            "C1": base(enc_v) + fam(enc_v, ("A_u", "B_u")) + list(heads["v_u"].parameters()),
+            "C2": base(enc_t) + fam(enc_t, ("A_u", "B_u")) + list(heads["t_u"].parameters()),
+            "C1nb": fam(enc_v, ("A_u", "B_u")) + list(heads["v_u"].parameters()),
+            "C2nb": fam(enc_t, ("A_u", "B_u")) + list(heads["t_u"].parameters()),
+            "U1ad": fam(enc_v, ("A_u", "B_u")), "U2ad": fam(enc_t, ("A_u", "B_u")),
+            "U1head": list(heads["v_u"].parameters()), "U2head": list(heads["t_u"].parameters()),
+            "base1": base(enc_v), "base2": base(enc_t)}
 
 
 def fwd(e, x, w_r, w_u):
@@ -77,13 +87,16 @@ def fwd(e, x, w_r, w_u):
 
 
 def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, lam_club, temperature, uniform,
-                    res_targets=None, cov=None, extra=None):
+                    res_targets=None, cov=None, extra=None, club_split=None):
     """Exp37 (defaults reproduce Exp31-36 exactly):
     res_targets = (e_v, e_t) unit-vector targets of the batch -> L_Uk = residual regression instead of NT-Xent;
     cov = dict(gamma, mode, ref=(r_v, r_t) or None) -> L_Uk += gamma * L_cov_k (asym: r detached; ref: a frozen trained shared
     reference replaces r_k). With cov mode 'sym', the r-side part of gamma * L_cov_k is appended to `extra` as
     (term, "Rsym1"/"Rsym2") so the caller routes it to that modality's shared head / R adapters / base.
-    lam_club = 0 with club_v None removes CLUB entirely (no critic evaluation)."""
+    lam_club = 0 with club_v None removes CLUB entirely (no critic evaluation).
+    Exp39 club_split = dict(alpha, weight 'pref'|'global', route 'base'|'nobase'): the CLUB term is NOT added to L_Uk; instead
+    coef_k * max(0, CLUB_k(u_k, sg r_k)) is appended to `extra` with group C<k> / C<k>nb, coef_k = alpha * lambda_Uk (pref) or
+    alpha (global), WITHOUT beta: the caller accumulates it in a separate buffer and applies beta (or the capped beta_eff)."""
     w_r, w_u1, w_u2 = lam
     hv_a, hv_b = fwd(enc_v, v_a, w_r, w_u1), fwd(enc_v, v_b, w_r, w_u1)
     ht_a, ht_b = fwd(enc_t, t_a, w_r, w_u2), fwd(enc_t, t_b, w_r, w_u2)
@@ -96,7 +109,14 @@ def objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam
     else:
         L_U1 = O37.residual_loss(zvu, zvu_b, res_targets[0])
         L_U2 = O37.residual_loss(ztu, ztu_b, res_targets[1])
-    if club_v is not None and lam_club != 0:
+    if club_split is not None:
+        w_ = (1 / 3, 1 / 3, 1 / 3) if uniform else (w_r, w_u1, w_u2)
+        for k, (crit, zu, zr) in ((1, (club_v, zvu, zvr)), (2, (club_t, ztu, ztr))):
+            coef = club_split["alpha"] * (w_[k] if club_split["weight"] == "pref" else 1.0)
+            if coef > 0 and extra is not None:
+                cv = torch.clamp(crit(zu, zr.detach()), min=0.0); LAST_CLUB[k - 1] = float(cv)
+                extra.append((coef * cv, f"C{k}" if club_split["route"] == "base" else f"C{k}nb"))
+    elif club_v is not None and lam_club != 0:
         L_U1 = L_U1 + lam_club * torch.clamp(club_v(zvu, zvr.detach()), min=0.0)
         L_U2 = L_U2 + lam_club * torch.clamp(club_t(ztu, ztr.detach()), min=0.0)
     w = (1 / 3, 1 / 3, 1 / 3) if uniform else (w_r, w_u1, w_u2)
@@ -129,7 +149,7 @@ def critic_backward(crit, x, y, chunk):
     return total - float(np.log(N))
 
 
-def step_accumulate(models, views, prefs, G, args, routing, res_targets=None, cov=None):
+def step_accumulate(models, views, prefs, G, args, routing, res_targets=None, cov=None, club_split=None, cbuf=None):
     """per-preference accumulation into .grad; exclusive: each objective term only into its permitted group.
     Exp37: res_targets / cov as in objective_terms; symmetric-covariance r-side terms are routed to Rsym1 / Rsym2."""
     enc_v, enc_t, heads, club_v, club_t = models
@@ -138,7 +158,7 @@ def step_accumulate(models, views, prefs, G, args, routing, res_targets=None, co
     for lam in prefs:
         extra = []
         terms, c = objective_terms(enc_v, enc_t, heads, club_v, club_t, v_a, v_b, t_a, t_b, lam, args.lam_club, 0.1, args.loss_weight == "uniform",
-                                   res_targets=res_targets, cov=cov, extra=extra)
+                                   res_targets=res_targets, cov=cov, extra=extra, club_split=club_split)
         comps += np.array(c) / len(prefs)
         if routing == "none":
             (sum(terms) / len(prefs) + sum(t for t, _ in extra) / len(prefs)).backward()
@@ -148,12 +168,69 @@ def step_accumulate(models, views, prefs, G, args, routing, res_targets=None, co
                 if not t.requires_grad:
                     continue
                 gs = torch.autograd.grad(t / len(prefs), G[g], retain_graph=j < len(todo) - 1, allow_unused=True)
+                if g.startswith("C") and cbuf is not None:          # Exp39: CLUB gradient kept apart (beta applied later)
+                    for p, x in zip(G[g], gs):
+                        if x is not None:
+                            cbuf[id(p)] = x.clone() if id(p) not in cbuf else cbuf[id(p)] + x
+                    continue
                 for p, x in zip(G[g], gs):
                     if x is not None:
                         p.grad = x.clone() if p.grad is None else p.grad + x
         tot += float(sum(terms)) / len(prefs)
         del terms, extra
     return tot, comps
+
+
+def club_alpha(kind, t):
+    """Exp39 CLUB ramp; t = fraction of training completed before this step. progressive: 0 for t <= 0.1, linear to 1 at 0.3."""
+    if kind == "const":
+        return 1.0
+    return 0.0 if t <= 0.1 else min(1.0, (10.0 * t - 1.0) / 2.0)
+
+
+def _nrm(ps, get):
+    v = [get(p) for p in ps]
+    v = [x for x in v if x is not None]
+    return float(torch.sqrt(sum((x.float() ** 2).sum() for x in v))) if v else 0.0
+
+
+def apply_club(G, cbuf, a, opt):
+    """Exp39: add beta_k * (accumulated routed CLUB gradient) to .grad, after ALL preferences of the step were accumulated.
+    beta_k = --lam-club, or with --club-cap c: min(beta_max, c * ||g_Uk|| / (||g_CLUBk|| + eps)) measured on the ACCUMULATED
+    routed gradients of modality k's U adapter family (where only L_Uk and CLUB_k arrive under exclusive routing); beta_k = 0
+    when g_Uk = 0. Plain floats: nothing is differentiated through the norms. Returns per-modality statistics: beta_k, raw
+    ratios beta ||g_C|| / ||g_SSL|| on U adapters, unique head and base (base: vs. the whole routed SSL gradient R + U_k), and
+    the AdamW-preconditioned ratio on U adapters (gradients divided by sqrt(v) + eps of the previous step)."""
+    st = {}
+    for k in (1, 2):
+        grp = G[f"C{k}" if a.club_route == "base" else f"C{k}nb"]
+        if not any(id(p) in cbuf for p in grp):
+            st.update({f"beta_eff_{k}": 0.0}); continue
+        gb, gg = (lambda p: cbuf.get(id(p))), (lambda p: p.grad)
+        nU, nC = _nrm(G[f"U{k}ad"], gg), _nrm(G[f"U{k}ad"], gb)
+        beta = a.lam_club if a.club_cap <= 0 else (0.0 if nU == 0 else min(a.club_beta_max, a.club_cap * nU / (nC + 1e-12)))
+        st[f"beta_eff_{k}"] = beta
+        if nU > 0:
+            st[f"ratio_ad_{k}"] = beta * nC / nU
+        nh = _nrm(G[f"U{k}head"], gg)
+        if nh > 0:
+            st[f"ratio_head_{k}"] = beta * _nrm(G[f"U{k}head"], gb) / nh
+        nb_ = _nrm(G[f"base{k}"], gg)
+        if a.club_route == "base" and nb_ > 0:
+            st[f"ratio_base_{k}"] = beta * _nrm(G[f"base{k}"], gb) / nb_
+        pre = []
+        for p in G[f"U{k}ad"]:
+            s_ = opt.state.get(p, {})
+            if "exp_avg_sq" in s_ and id(p) in cbuf and p.grad is not None:
+                d = 1.0 / (s_["exp_avg_sq"].sqrt() + 1e-8); pre.append((beta * cbuf[id(p)] * d, p.grad * d))
+        if pre:
+            den = float(torch.sqrt(sum((y ** 2).sum() for _, y in pre)))
+            if den > 0:
+                st[f"upd_ratio_ad_{k}"] = float(torch.sqrt(sum((x ** 2).sum() for x, _ in pre))) / den
+        for p in grp:
+            if id(p) in cbuf:
+                p.grad = beta * cbuf[id(p)] if p.grad is None else p.grad + beta * cbuf[id(p)]
+    return st
 
 
 def main():
@@ -194,7 +271,18 @@ def main():
     ap.add_argument("--cov-mode", choices=["asym", "sym"], default="asym", help="Exp37: asym = stopgrad shared head (primary); sym = control")
     ap.add_argument("--cov-ref", default=None, help="Exp37 trained-reference control: checkpoint dir of a frozen model whose shared heads "
                     "(at its own fixed preference) replace r_k in L_cov_k")
+    ap.add_argument("--exp39", action="store_true", help="Exp39: CLUB computed as a separate routed term (equal to STEER V2 at the defaults "
+                    "below up to float summation order) so it can be re-weighted, re-routed, ramped and capped")
+    ap.add_argument("--club-weight", choices=["pref", "global"], default="pref", help="Exp39: pref = lambda_Uk * beta (STEER V2); global = beta at every preference")
+    ap.add_argument("--club-route", choices=["base", "nobase"], default="base", help="Exp39: nobase = CLUB reaches only U adapters + unique head")
+    ap.add_argument("--club-ramp", choices=["const", "progressive"], default="const", help="Exp39: progressive = 0 to 10 %%, linear to 1 at 30 %%")
+    ap.add_argument("--critic-warmup", choices=["on", "off"], default="on", help="Exp39: off = no critic update while the CLUB multiplier is 0")
+    ap.add_argument("--club-cap", type=float, default=0.0, help="Exp39: c > 0 caps the accumulated CLUB-to-unique gradient ratio on U adapters")
+    ap.add_argument("--club-beta-max", type=float, default=None, help="Exp39: beta_max of the cap (default = --lam-club)")
     a = ap.parse_args()
+    a.club_beta_max = a.lam_club if a.club_beta_max is None else a.club_beta_max
+    assert a.exp39 or (a.club_weight, a.club_route, a.club_ramp, a.critic_warmup, a.club_cap) == ("pref", "base", "const", "on", 0.0), "Exp39 options need --exp39"
+    assert not a.exp39 or (a.routing == "exclusive" and a.lam_club > 0 and a.mode != "plain"), "Exp39: exclusive routing, beta > 0, adapters"
     a.epochs = a.epochs or EPOCHS[a.dataset]
     FIX = a.fix = (1 / 3, 1 / 3, 1 / 3) if a.fixed_lam is None else tuple(float(x) for x in a.fixed_lam.split(","))
     assert a.fixed_lam is None or (a.mode != "cond" and abs(sum(FIX) - 1) < 1e-6), "--fixed-lam is for plain/fixedC and must sum to 1"
@@ -257,6 +345,7 @@ def main():
         for v in (*heads.values(), enc_v, enc_t, club_v, club_t):
             v.train()
         run, comps, crit, nb, cgn_sum, prefs_first, cov_acc = 0.0, np.zeros(3), 0.0, 0, 0.0, None, np.zeros(2)
+        e39 = dict(alpha=0.0, n=0, critic_updates=0)
         for bi, batch in enumerate(loader):
             if a.max_batches is not None and bi == a.max_batches:
                 break
@@ -281,6 +370,13 @@ def main():
                 opt.step()
                 run += l; comps += c; nb += 1; cov_acc += np.array(LAST_COV)
                 continue
+            alpha = club_alpha(a.club_ramp, (step - 1) / steps) if a.exp39 else 1.0
+            if a.exp39 and alpha == 0 and a.critic_warmup == "off":   # Exp39 progressive without critic warm-up: critic idle
+                opt.zero_grad()
+                l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing, club_split=dict(alpha=0.0, weight=a.club_weight, route=a.club_route), cbuf={})
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0); opt.step()
+                run += l; comps += c; nb += 1; e39["alpha"] += 0.0; e39["n"] += 1
+                continue
             with torch.no_grad():                                   # critic step on detached head outputs (as V1)
                 cu_v, cr_v, cu_t, cr_t = [], [], [], []
                 for w_r, w_u1, w_u2 in prefs:
@@ -293,7 +389,16 @@ def main():
                 cgn = float(torch.nn.utils.clip_grad_norm_(list(club_v.parameters()) + list(club_t.parameters()), 1.0)); opt_c.step()
             cgn_sum += cgn
             opt.zero_grad()
-            l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing)
+            if a.exp39:
+                cbuf = {}
+                l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing,
+                                       club_split=dict(alpha=alpha, weight=a.club_weight, route=a.club_route), cbuf=cbuf)
+                st = apply_club(G, cbuf, a, opt)
+                e39["alpha"] += alpha; e39["n"] += 1; e39["critic_updates"] += a.critic_steps
+                for k_, v_ in st.items():
+                    e39[k_] = e39.get(k_, 0.0) + v_; e39["n_" + k_] = e39.get("n_" + k_, 0) + 1
+            else:
+                l, c = step_accumulate(models, (v_a, t_a, v_b, t_b), prefs, G, a, a.routing)
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             opt.step()
             run += l; comps += c; crit += float(cl); nb += 1
@@ -313,6 +418,11 @@ def main():
         row["critic_grad_norm"] = cgn_sum / max(nb, 1); row["prefs_first_batch"] = prefs_first
         if a.COV is not None:
             row["L_cov1_last_pref"], row["L_cov2_last_pref"] = (cov_acc / max(nb, 1)).tolist()
+        if a.exp39:                                                 # Exp39: per-epoch means of the CLUB control quantities
+            row["club_alpha"] = e39["alpha"] / max(e39["n"], 1); row["critic_updates"] = e39["critic_updates"]
+            row["critic_steps_active"] = e39["critic_updates"] // max(a.critic_steps, 1)
+            for k_ in [k for k in e39 if k.startswith(("beta_eff", "ratio_", "upd_ratio"))]:
+                row[k_] = e39[k_] / max(e39["n_" + k_], 1); row[k_ + "_steps"] = e39["n_" + k_]
         if a.epoch_diag:
             row.update(epoch_diag(models, val_loader, G, a))
         if str(ep) in [x.strip() for x in a.snapshot_epochs.split(",") if x.strip()]:      # training-trajectory snapshots (Exp35)
@@ -486,7 +596,9 @@ def meta(a, step, t0, enc_v, enc_t, head_params, extra):
                 ablation="full" if a.mode != "plain" else "neither", decomp_R_sites=[] if a.mode == "plain" else ["enc"],
                 steer_v2=dict(mode=a.mode, routing=a.routing, critic_chunk=a.critic_chunk, critic_steps=a.critic_steps, anneal_schedule=a.anneal_schedule,
                               exp37=dict(u_objective=a.u_objective, res_targets=a.res_targets, cov_gamma=a.cov_gamma, cov_level=a.cov_level,
-                                         cov_mode=a.cov_mode, cov_ref=a.cov_ref, club_removed=a.exp37), fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
+                                         cov_mode=a.cov_mode, cov_ref=a.cov_ref, club_removed=a.exp37),
+                              exp39=dict(on=a.exp39, club_weight=a.club_weight, club_route=a.club_route, club_ramp=a.club_ramp,
+                                         critic_warmup=a.critic_warmup, club_cap=a.club_cap, club_beta_max=a.club_beta_max), fixed_lam=list(a.fix) if a.mode != "cond" else None, loss_weight=a.loss_weight, prefs_per_update=a.prefs_per_update if a.mode == "cond" else 1,
                               minutes=(time.time() - t0) / 60, optimiser_updates=step, **extra,
                               n_params={"enc_v": sum(p.numel() for p in enc_v.parameters()), "enc_t": sum(p.numel() for p in enc_t.parameters()),
                                         "heads": sum(p.numel() for p in head_params),
