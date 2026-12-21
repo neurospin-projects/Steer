@@ -1,0 +1,1 @@
+python "$E33/downstream.py" --dataset humor --model V2_e39P --seed 44 --out "$O/downstream" --blocks landscape,components,lowlabel --lowlabel-reps fused_fixed,h1+h2,R_fused,u1,u2 --jobs 16

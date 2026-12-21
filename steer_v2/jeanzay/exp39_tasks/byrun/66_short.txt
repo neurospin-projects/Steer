@@ -1,0 +1,17 @@
+python "$E33/encoder_diag.py" --dataset humor --model V2_e39FK --seed 42 --out "$O/encoder"
+python "$E33/encoder_diag.py" --dataset humor --model V2_e39FK@e010 --seed 42 --out "$O/encoder"
+python "$E33/encoder_diag.py" --dataset humor --model V2_e39FK@e020 --seed 42 --out "$O/encoder"
+python "$E33/encoder_diag.py" --dataset humor --model V2_e39FK@e030 --seed 42 --out "$O/encoder"
+python "$E33/encoder_diag.py" --dataset humor --model V2_e39FK@e050 --seed 42 --out "$O/encoder"
+python "$E35/real35.py" --dataset humor --model V2_e39FK --seed 42 --out "$O/dep"
+python "$E39/obj39.py" --dataset humor --model V2_e39FK --seed 42 --out "$O/obj"
+python "$E35/clubgrad35.py" --dataset humor --model "V2_e39FK" --seed 42 --out "$O/clubgrad" --critic original
+python "$E35/clubgrad35.py" --dataset humor --model "V2_e39FK@e010" --seed 42 --out "$O/clubgrad" --critic original
+python "$E35/clubgrad35.py" --dataset humor --model "V2_e39FK@e020" --seed 42 --out "$O/clubgrad" --critic original
+python "$E35/clubgrad35.py" --dataset humor --model "V2_e39FK@e030" --seed 42 --out "$O/clubgrad" --critic original
+python "$E35/clubgrad35.py" --dataset humor --model "V2_e39FK@e050" --seed 42 --out "$O/clubgrad" --critic original
+python "$E36/critic36.py" --source real --dataset humor --model "V2_e39FK" --seed 42 --out "$O/critic"
+python "$E36/critic36.py" --source real --dataset humor --model "V2_e39FK@e010" --seed 42 --out "$O/critic"
+python "$E36/critic36.py" --source real --dataset humor --model "V2_e39FK@e020" --seed 42 --out "$O/critic"
+python "$E36/critic36.py" --source real --dataset humor --model "V2_e39FK@e030" --seed 42 --out "$O/critic"
+python "$E36/critic36.py" --source real --dataset humor --model "V2_e39FK@e050" --seed 42 --out "$O/critic"

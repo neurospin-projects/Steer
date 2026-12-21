@@ -1,0 +1,3 @@
+python "$E33/encoder_diag.py" --dataset humor --model B2_matched_R --seed 43 --out "$O/encoder"
+python "$E35/real35.py" --dataset humor --model B2_matched_R --seed 43 --out "$O/dep"
+python "$E39/obj39.py" --dataset humor --model B2_matched_R --seed 43 --out "$O/obj"

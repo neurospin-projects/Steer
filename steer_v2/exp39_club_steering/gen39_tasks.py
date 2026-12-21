@@ -25,14 +25,22 @@ SNAPARMS = ("A", "G", "P", "NB", "E", "E0", "F05", "K", "FK")
 REFS = {"mosei_multitask": ("V2_exclusive", "V2_matched", "B2_matched_R", "B2_matched_U1", "B2_matched_U2"),
         "humor": ("V2_exclusive", "V2_matched", "B2_matched_R", "B2_matched_U1", "B2_matched_U2")}
 L = {k: [] for k in ("train", "ds", "enc", "dep", "obj", "grad", "critic")}
+TIDX = {}                                                  # (ds, model base name, seed) -> training array index
+BYRUN = {}                                                 # (training index or "ref", "short" | "ds") -> eval lines
+
+
+def tidx(ds, m, s):
+    return TIDX.get((ds, m.split("@")[0], s), "ref")
 for ds in DS:
     for tag, fl in ARMS.items():
         base = COMMON.replace("--mode cond", "--mode fixedC") if tag == "X" else COMMON
         for s in SEEDS:
+            TIDX[(ds, f"V2_e39{tag}", s)] = len(L["train"])
             L["train"].append(f'python "$TRN" --dataset {ds} --seed {s} {base} {fl} --tag _e39{tag} --snapshot-epochs {",".join(map(str, SNAP[ds]))}')
     if ds == "humor":                                      # UR-FUNNY has no fixed-preference specialists yet (Exp34 trained MOSEI-mt / AV-MNIST)
         for lam in ("1,0,0", "0,1,0", "0,0,1"):
             for s in SEEDS:
+                TIDX[("humor", "B2_matched_" + {"1,0,0": "R", "0,1,0": "U1", "0,0,1": "U2"}[lam], s)] = len(L["train"])
                 L["train"].append(f'python "$TRN" --dataset humor --seed {s} --mode fixedC --routing exclusive --fixed-lam {lam} --lam-club 0.25 --ckpt-root "$CK34"')
     models = [f"V2_e39{t}" for t in ARMS] + list(REFS[ds])
     snaps = [f"V2_e39{t}@e{e:03d}" for t in SNAPARMS for e in SNAP[ds]]
@@ -47,6 +55,18 @@ for ds in DS:
         for m in [f"V2_e39{t}" for t in ARMS] + snaps:     # the runs' own saved critics
             L["grad"].append(f'python "$E35/clubgrad35.py" --dataset {ds} --model "{m}" --seed {s} --out "$O/clubgrad" --critic original')
             L["critic"].append(f'python "$E36/critic36.py" --source real --dataset {ds} --model "{m}" --seed {s} --out "$O/critic"')
+for k, v in L.items():
+    if k == "train":
+        continue
+    for line in v:
+        ds = line.split("--dataset ")[1].split()[0]; m = line.split("--model ")[1].split()[0].strip('"'); sd = int(line.split("--seed ")[1].split()[0])
+        BYRUN.setdefault((tidx(ds, m, sd), "ds" if k == "ds" else "short"), []).append(line)
+os.makedirs(os.path.join(T, "byrun"), exist_ok=True)
+for f in os.listdir(os.path.join(T, "byrun")):
+    os.remove(os.path.join(T, "byrun", f))
+for (i, kind), v in BYRUN.items():
+    open(os.path.join(T, "byrun", f"{i}_{kind}.txt"), "w").write("\n".join(v) + "\n")
+print("byrun files", len(BYRUN))
 os.makedirs(T, exist_ok=True)
 for k, v in L.items():
     open(os.path.join(T, f"{k}.txt"), "w").write("\n".join(v) + "\n"); print(k, len(v))

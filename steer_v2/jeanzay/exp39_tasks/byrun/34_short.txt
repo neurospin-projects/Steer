@@ -1,0 +1,5 @@
+python "$E33/encoder_diag.py" --dataset mosei_multitask --model V2_e39X --seed 43 --out "$O/encoder"
+python "$E35/real35.py" --dataset mosei_multitask --model V2_e39X --seed 43 --out "$O/dep"
+python "$E39/obj39.py" --dataset mosei_multitask --model V2_e39X --seed 43 --out "$O/obj"
+python "$E35/clubgrad35.py" --dataset mosei_multitask --model "V2_e39X" --seed 43 --out "$O/clubgrad" --critic original
+python "$E36/critic36.py" --source real --dataset mosei_multitask --model "V2_e39X" --seed 43 --out "$O/critic"
