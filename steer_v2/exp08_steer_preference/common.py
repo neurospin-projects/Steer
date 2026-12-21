@@ -156,6 +156,9 @@ def load(ck, which, device):
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
               adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0), encoder=cfg.get("encoder", "lora_alexnet"))
+    if cfg.get("club_target") == "other_h":                  # exp42: cross-modal CLUB on the other encoder output
+        for k_ in ("club_1", "club_2"):
+            m[k_] = CLUBInfoNCECritic(cfg.get("proj_dim", PROJ), cfg.get("latent_dim", LATENT), 512, 1, "relu").to(device)
     pre = {"best": "best_", "final": "", "cwes": "cwes_"}.get(which, f"{which}_")       # epNNN -> epNNN_ (exp14 milestones)
     for k in list(m):
         p = os.path.join(ck, f"{pre}{k}.pth")

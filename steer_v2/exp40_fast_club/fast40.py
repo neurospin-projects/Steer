@@ -179,7 +179,8 @@ def terms(T, m, views, prefs, cfg, device):
         L_U2 = T.nt_xent(zu2, zu2b)
         d = {"R": lam[0] * L_R / P, "U1": lam[1] * L_U1 / P, "U2": lam[2] * L_U2 / P, "_raw": (float(L_R), float(L_U1), float(L_U2))}
         if cfg["club"]:
-            for k, (crit, zu, zr) in ((1, (m["club_1"], zu1, zr1)), (2, (m["club_2"], zu2, zr2))):
+            tg = {"own": (zr1, zr2), "other_r": (zr2, zr1), "other_h": (h2a, h1a)}[cfg.get("club_target", "own")]   # exp42 cross-modal CLUB
+            for k, (crit, zu, zr) in ((1, (m["club_1"], zu1, tg[0])), (2, (m["club_2"], zu2, tg[1]))):
                 coef = cfg["club_alpha"] * (lam[k] if cfg["club_weight"] == "pref" else 1.0)
                 if coef > 0:
                     cv = torch.clamp(club_estimate(crit, zu, zr.detach(), cfg["fastclub"]), min=0.0)
@@ -288,6 +289,11 @@ def critic_update(T, m, opt_c, views, prefs, cfg, device, K):
         u1, r1, u2, r2 = m["proj_u1"](h1), m["proj_r1"](h1), m["proj_u2"](h2), m["proj_r2"](h2)
         if cfg.get("xres") and cfg.get("xres_alpha", 0) > 0:     # (Exp41 runs have no CLUB; kept for completeness)
             u1, u2 = m["proj_u1"](h1 - cfg["xres_alpha"] * m["pred_21"](h2)), m["proj_u2"](h2 - cfg["xres_alpha"] * m["pred_12"](h1))
+        ct = cfg.get("club_target", "own")                       # exp42: the critic models (u_k, target_k)
+        if ct == "other_r":
+            r1, r2 = r2, r1
+        elif ct == "other_h":
+            r1, r2 = h2, h1
     cl = None
     for _ in range(K):
         opt_c.zero_grad()

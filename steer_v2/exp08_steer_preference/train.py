@@ -425,7 +425,9 @@ def objective(m, views, prefs, uniform, device, comps=False):
         else:                                            # exp18 nnpos / exp19 oracle / exp22 batch + oracle
             l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH, oracle=ORACLE_J if U1_MODE in ("oracle", "mined") else None)
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
-        c1, c2 = (zu1.new_zeros(()), zu2.new_zeros(())) if CLUB_OFF else (m["club_1"](zu1, zr1.detach()), m["club_2"](zu2, zr2.detach()))
+        ct = FAST["club_target"] if FAST is not None else "own"          # exp42 cross-modal CLUB targets (validation objective too)
+        t1_, t2_ = {"own": (zr1, zr2), "other_r": (zr2, zr1), "other_h": (h2a, h1a)}[ct]
+        c1, c2 = (zu1.new_zeros(()), zu2.new_zeros(())) if CLUB_OFF else (m["club_1"](zu1, t1_.detach()), m["club_2"](zu2, t2_.detach()))
         L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
         if CAPTURE_U1ORIG:
             u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
@@ -661,7 +663,7 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37", "exp38", "exp40", "exp41"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37", "exp38", "exp40", "exp41", "exp42"], default="exp08",
                     help="exp37 = the exp29 recipe (arm D: all-layer LoRA, 9,600 pairs, mined unified U1, exclusive routing, PaLoRA) with the "
                          "Exp37 unique-objective options below")
     ap.add_argument("--resid-schedule", choices=["noresid", "immediate", "delayed", "progressive"], default=None,
@@ -715,6 +717,9 @@ def main():
     g40.add_argument("--club-ramp", choices=["const", "progressive"], default="const"); g40.add_argument("--critic-warmup", choices=["on", "off"], default="on")
     g40.add_argument("--club-cap", type=float, default=0.0); g40.add_argument("--club-beta-max", type=float, default=None)
     g40.add_argument("--critic-steps", type=int, default=1)
+    g40.add_argument("--club-target", choices=["own", "other_r", "other_h"], default="own",
+                     help="exp42: CLUB_k(u_k, sg target): own = r_k (STEER V2, within-modal); other_r = the OTHER modality's shared head; "
+                          "other_h = the OTHER modality's encoder output (cross-modal CLUB)")
     g40.add_argument("--val-every", type=int, default=1, help="exp40/41: validation / train-eval objectives every N epochs (+ epoch 1 and the last); "
                      "training is unaffected (the RNG state is restored around the evaluation); best / cwes only use evaluated epochs")
     g40.add_argument("--pref-chunk", type=int, default=0, help="exp40: preferences per grouped forward/backward chunk (0 = all; exact, bounds memory)")
@@ -723,19 +728,20 @@ def main():
     g40.add_argument("--xres-shuffle", action="store_true", help="exp41 control G: predictors fitted on randomly re-paired (h_1, h_2)")
     a = ap.parse_args()
     EXP_NAME = a.exp
-    if a.exp in ("exp40", "exp41"):            # exp40 / exp41 = the exp29 recipe through the optimised step (fast40.train_step)
+    if a.exp in ("exp40", "exp41", "exp42"):   # exp40 / 41 / 42 = the exp29 recipe through the optimised step (fast40.train_step)
         assert a.lam_club is not None and a.routing == "exclusive" and a.u1_form == "unified", "exp40/41: --lam-club, exclusive routing, unified U1"
         assert a.exp == "exp40" or (a.lam_club == 0 and a.xres_schedule is not None), "exp41: --lam-club 0 and --xres-schedule"
         assert a.exp == "exp41" or (a.xres_schedule is None and not a.xres_shuffle), "--xres-* belong to exp41"
+        assert (a.club_target != "own") == (a.exp == "exp42") and (a.exp != "exp42" or a.lam_club > 0), "--club-target other_* is exp42 (with --lam-club > 0)"
         XRES_ON = a.exp == "exp41"
         FAST = dict(batch=a.batch_prefs, group=a.group_backward, fastclub=a.fast_club, club=a.lam_club > 0, beta=a.lam_club,
                     beta_max=a.lam_club if a.club_beta_max is None else a.club_beta_max, cap=a.club_cap, club_weight=a.club_weight,
                     club_route=a.club_route, club_ramp=a.club_ramp, critic_warmup=a.critic_warmup == "on", critic_steps=a.critic_steps,
-                    club_alpha=1.0, xres=XRES_ON, xres_alpha=0.0, pref_chunk=a.pref_chunk, critic_chunk=a.critic_chunk)
+                    club_alpha=1.0, xres=XRES_ON, xres_alpha=0.0, pref_chunk=a.pref_chunk, critic_chunk=a.critic_chunk, club_target=a.club_target)
         a.exp = "exp29"
     else:
         assert (a.batch_prefs, a.group_backward, a.fast_club, a.club_weight, a.club_route, a.club_ramp, a.critic_warmup, a.club_cap, a.critic_steps,
-                a.xres_schedule, a.xres_shuffle, a.pref_chunk, a.val_every) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0, 1), "exp40/41 options need --exp exp40/exp41"
+                a.xres_schedule, a.xres_shuffle, a.pref_chunk, a.val_every, a.club_target) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0, 1, "own"), "exp40/41 options need --exp exp40/exp41"
     if a.exp == "exp38":                       # exp38 = the exp29 recipe + the residual pathway (CLUB off, no other change)
         assert a.lam_club == 0 and a.resid_schedule is not None, "exp38: --lam-club 0 and --resid-schedule are required"
         a.exp, RESID_ON = "exp29", True
@@ -846,6 +852,11 @@ def main():
             m[f"pred_{k}"] = torch.nn.Linear(a.proj, a.latent).to(a.device)
         opt_p = optim.Adam(list(m["pred_1"].parameters()) + list(m["pred_2"].parameters()), lr=a.pred_lr)
         a.save_epochs = sorted(set(a.save_epochs) | {int(round(f * a.epochs)) for f in (0.05, 0.1, 0.2, 0.3, 0.5, 0.75)})
+    if FAST is not None and FAST["club_target"] == "other_h":   # exp42: critics on (u_k, h_other): input 256 + 512
+        from pareto_ssl.factorcl import CLUBInfoNCECritic
+        torch.manual_seed(a.seed + 4242)
+        for k_ in ("club_1", "club_2"):
+            m[k_] = CLUBInfoNCECritic(a.proj, a.latent, 512, 1, "relu").to(a.device)
     if XRES_ON:                                 # exp41: linear cross-modal predictors P_21: h_2 -> h_1, P_12: h_1 -> h_2
         torch.manual_seed(a.seed + 4141)
         m["pred_21"], m["pred_12"] = torch.nn.Linear(a.latent, a.latent).to(a.device), torch.nn.Linear(a.latent, a.latent).to(a.device)
