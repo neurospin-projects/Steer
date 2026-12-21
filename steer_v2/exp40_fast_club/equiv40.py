@@ -5,6 +5,9 @@ grid may start), 1 = FAIL. Criteria PRESPECIFIED (EXP40_PROTOCOL.md, written bef
   T2 probe  final weights, R / U1 / U2 / C x shape / deformation / texture x reps h1, h2, fusedR, u1, u2 (held-out):
             |acc_fast - acc_legacy| <= max(3 pp, 2 x floor), allowed to fail in at most 5 % of the comparisons
   variants  (F05, K: unoptimised fast40 path vs optimised) the same T1 / T2 with the floor of the CLUB pair (A05)
+  SECOND GATE (--floor perturb, specified 2026-12-21 after the first gate showed the legacy trainer is deterministic, floor = 0):
+            floor of each pair = divergence of its reference rerun with TF32 disabled (a pure arithmetic perturbation);
+            same T1 / T2 rules (max(2 %, 2 x floor); max(3 pp, 2 x floor) for >= 95 % of probes).
     python3 steer_v2/exp40_fast_club/equiv40.py --ck <checkpoints dir> --eval <equiv eval dir> --out <json>
 """
 import argparse
@@ -39,18 +42,28 @@ def val_curve(ck, run):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--ck", required=True); ap.add_argument("--eval", required=True); ap.add_argument("--out", required=True)
+    ap.add_argument("--floor", choices=["repeat", "perturb"], default="repeat", help="perturb = second gate (legacy deterministic): floor from TF32-off reruns")
     a = ap.parse_args()
     R = lambda e, t: f"{e}_cond_{t}_s42"                                                     # noqa: E731
     res, ok_all = {}, True
     floors = {}
-    for grp in ("B", "A05"):
+    PERT = {"B": (R("exp29", "eqB_legacy"), R("exp29", "eqB_legacy32")), "A05": (R("exp29", "eqA05_legacy"), R("exp29", "eqA05_legacy32")),
+            "F05": (R("exp40", "eqF05_plain"), R("exp40", "eqF05_plain32")), "K": (R("exp40", "eqK_plain"), R("exp40", "eqK_plain32"))}
+    if a.floor == "perturb":                  # second gate: floor = divergence of the SAME reference under a pure arithmetic change (TF32 off)
+        for grp, (L1, L2) in PERT.items():
+            tr = np.abs(curve(a.ck, L1, "train_running") - curve(a.ck, L2, "train_running")) / curve(a.ck, L1, "train_running")
+            va = np.abs(val_curve(a.ck, L1) - val_curve(a.ck, L2)) / np.abs(val_curve(a.ck, L1))
+            A1, A2 = accs(a.eval, L1), accs(a.eval, L2)
+            floors[grp] = dict(train=float(tr.max()), val=float(np.nanmax(va)), acc={k: abs(A1[k] - A2[k]) for k in A1})
+    for grp in (("B", "A05") if a.floor == "repeat" else ()):
         L1, L2 = R("exp29", f"eq{grp}_legacy"), R("exp29", f"eq{grp}_legacyrep")
         tr = np.abs(curve(a.ck, L1, "train_running") - curve(a.ck, L2, "train_running")) / curve(a.ck, L1, "train_running")
         va = np.abs(val_curve(a.ck, L1) - val_curve(a.ck, L2)) / np.abs(val_curve(a.ck, L1))
         A1, A2 = accs(a.eval, L1), accs(a.eval, L2)
         floors[grp] = dict(train=float(tr.max()), val=float(np.nanmax(va)), acc={k: abs(A1[k] - A2[k]) for k in A1})
     pairs = {"B legacy vs fast": (R("exp29", "eqB_legacy"), R("exp40", "eqB_fast"), "B"), "A05 legacy vs fast": (R("exp29", "eqA05_legacy"), R("exp40", "eqA05_fast"), "A05"),
-             "F05 plain vs fast": (R("exp40", "eqF05_plain"), R("exp40", "eqF05_fast"), "A05"), "K plain vs fast": (R("exp40", "eqK_plain"), R("exp40", "eqK_fast"), "A05")}
+             "F05 plain vs fast": (R("exp40", "eqF05_plain"), R("exp40", "eqF05_fast"), "A05" if a.floor == "repeat" else "F05"),
+             "K plain vs fast": (R("exp40", "eqK_plain"), R("exp40", "eqK_fast"), "A05" if a.floor == "repeat" else "K")}
     for nm, (ref, new, fl) in pairs.items():
         F = floors[fl]
         tr = np.abs(curve(a.ck, ref, "train_running") - curve(a.ck, new, "train_running")) / curve(a.ck, ref, "train_running")

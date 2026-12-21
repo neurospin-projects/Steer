@@ -48,6 +48,7 @@ case "$MODE" in
     rm -rf "$CK"/exp40_*smoke* "$CK"/exp41_*smoke*
     echo "SMOKE OK" ;;
   equivgate) python "$E40/equiv40.py" --ck "$CK" --eval "$O/equiv" --out "$O/equiv40.json" ;;
+  equivgate2) python "$E40/equiv40.py" --ck "$CK" --eval "$O/equiv" --floor perturb --out "$O/equiv40_perturb.json" ;;
   bench)
     B="--exp exp40 --dry-run --placement all --epochs 2 --cwes --extra-train $XD --samples-per-epoch 2400 --u1-loss mined --mine-mode full --nn-weight 1.0 --u1-form unified --routing exclusive --arm cond --schedule palora --lam-club 0.25 --group-backward --fast-club --pref-chunk 5"
     mkdir -p "$O/bench"
@@ -57,7 +58,7 @@ case "$MODE" in
       wait $P; kill $SMI
     done
     rm -rf "$CK"/exp40_cond_bench* ;;
-  equiv|train|ref|byrun)
+  equiv|equivp|train|ref|byrun)
     F="$S/jeanzay/exp40_tasks/$MODE.txt"; [ "$MODE" = byrun ] && F="$S/jeanzay/exp40_tasks/byrun/${TF:?set TF}"
     cmd=$(sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" "$F"); [ -n "$cmd" ] || { echo "no task $SLURM_ARRAY_TASK_ID"; exit 0; }
     echo "$cmd"; eval "$cmd" ;;

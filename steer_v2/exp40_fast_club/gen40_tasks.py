@@ -75,6 +75,15 @@ EQ = [("legacy", "exp29", "--lam-club 0", "eqB_legacy"), ("legacy", "exp29", "--
       ("legacy", "exp29", "--lam-club 0.5", "eqA05_legacy"), ("legacy", "exp29", "--lam-club 0.5", "eqA05_legacyrep"), ("fast", "exp40", "--lam-club 0.5 " + FASTF, "eqA05_fast"),
       ("plain", "exp40", "--lam-club 0.25 --club-ramp progressive --club-cap 0.5", "eqF05_plain"), ("fast", "exp40", "--lam-club 0.25 --club-ramp progressive --club-cap 0.5 " + FASTF, "eqF05_fast"),
       ("plain", "exp40", "--lam-club 0.25 --critic-steps 5", "eqK_plain"), ("fast", "exp40", "--lam-club 0.25 --critic-steps 5 " + FASTF, "eqK_fast")]
+# perturbation floor (added after the first gate: the legacy trainer is deterministic, so legacy vs legacy-repeat = 0):
+# the same runs with TF32 disabled (NVIDIA_TF32_OVERRIDE=0) = a pure arithmetic perturbation of each reference
+EQP = [("legacy", "exp29", "--lam-club 0", "eqB_legacy32"), ("legacy", "exp29", "--lam-club 0.5", "eqA05_legacy32"),
+       ("plain", "exp40", "--lam-club 0.25 --club-ramp progressive --club-cap 0.5", "eqF05_plain32"), ("plain", "exp40", "--lam-club 0.25 --critic-steps 5", "eqK_plain32")]
+L["equivp"] = []
+for kind, exp, fl, tag in EQP:
+    r = f"{exp}_cond_{tag}_s42"
+    L["equivp"].append(f'NVIDIA_TF32_OVERRIDE=0 python "$E08/train.py" --exp {exp} {SH} {COND} {fl} --variant {tag} --seed 42 && '
+                       f'python "$E40/evalfast.py" --run {r} --which final --no-extra --out "$O/equiv"')
 for kind, exp, fl, tag in EQ:
     r = f"{exp}_cond_{tag}_s42"
     L["equiv"].append(f'python "$E08/train.py" --exp {exp} {SH} {COND} {fl} --variant {tag} --seed 42 && '
