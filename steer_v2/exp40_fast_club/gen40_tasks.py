@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); T = os.path.join(HERE, "..", 
 SEEDS = (42, 43, 44)
 REC = "--placement all --epochs 200 --cwes --extra-train \"$XD\" --samples-per-epoch 2400 --u1-loss mined --mine-mode full --nn-weight 1.0 --u1-form unified --routing exclusive"
 FASTF = "--group-backward --fast-club --pref-chunk 5"
+VALE = "--val-every 5"                                             # main grid only (equivalence runs validate every epoch)
 COND, FIXED = "--arm cond --schedule palora", "--arm fixed --lam C"
 E40 = {   # Exp39 manifest (train_mb_v2 --exp39 semantics) on Trifeature; beta 0.25 = the Exp39 real-data coefficient (Trifeature reference = 0.5)
     "A":   (COND, "--lam-club 0.25"),
@@ -46,7 +47,7 @@ def name(exp, tag, s):
 
 def train_cmd(exp, tag, s, spec):
     arm, fl = spec
-    return f'python "$E08/train.py" --exp {exp} {REC} {arm} {fl} {FASTF} --variant {tag} --seed {s}'
+    return f'python "$E08/train.py" --exp {exp} {REC} {arm} {fl} {FASTF} {VALE} --variant {tag} --seed {s}'
 
 
 def evals(exp, tag, s):

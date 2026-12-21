@@ -13,7 +13,7 @@ E="--export=ALL,EXP40_DATE=$EXP40_DATE"
 sm=$(sb --time=02:30:00 $E,MODE=smoke $S)
 eq=$(sb --dependency=afterok:$sm --array=0-$(n $T/equiv.txt) --time=01:00:00 $E,MODE=equiv $S)
 gt=$(sb --dependency=afterok:$eq --time=00:30:00 $E,MODE=equivgate $S)
-tr=$(sb --dependency=afterok:$gt --array=0-$(n $T/train.txt) --time=08:00:00 $E,MODE=train $S)
+tr=$(sb --dependency=afterok:$gt --array=0-$(n $T/train.txt) --time=07:00:00 $E,MODE=train $S)
 bn=$(sb --dependency=afterok:$sm --time=00:45:00 $E,MODE=bench $S)
 rf=$(sb --dependency=afterok:$sm --array=0-$(n $T/ref.txt) --time=03:00:00 $E,MODE=ref $S)
 ids="smoke $sm | equiv $eq | gate $gt | train $tr | bench $bn | ref $rf | byrun"

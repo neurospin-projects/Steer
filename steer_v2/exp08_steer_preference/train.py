@@ -715,6 +715,8 @@ def main():
     g40.add_argument("--club-ramp", choices=["const", "progressive"], default="const"); g40.add_argument("--critic-warmup", choices=["on", "off"], default="on")
     g40.add_argument("--club-cap", type=float, default=0.0); g40.add_argument("--club-beta-max", type=float, default=None)
     g40.add_argument("--critic-steps", type=int, default=1)
+    g40.add_argument("--val-every", type=int, default=1, help="exp40/41: validation / train-eval objectives every N epochs (+ epoch 1 and the last); "
+                     "training is unaffected (the RNG state is restored around the evaluation); best / cwes only use evaluated epochs")
     g40.add_argument("--pref-chunk", type=int, default=0, help="exp40: preferences per grouped forward/backward chunk (0 = all; exact, bounds memory)")
     g40.add_argument("--critic-chunk", type=int, default=256, help="exp40 --fast-club: rows per exact critic backward block")
     g40.add_argument("--xres-schedule", choices=["immediate", "progressive", "noresid"], default=None, help="exp41: cross-modal residual alpha(t)")
@@ -733,7 +735,7 @@ def main():
         a.exp = "exp29"
     else:
         assert (a.batch_prefs, a.group_backward, a.fast_club, a.club_weight, a.club_route, a.club_ramp, a.critic_warmup, a.club_cap, a.critic_steps,
-                a.xres_schedule, a.xres_shuffle, a.pref_chunk) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0), "exp40/41 options need --exp exp40/exp41"
+                a.xres_schedule, a.xres_shuffle, a.pref_chunk, a.val_every) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0, 1), "exp40/41 options need --exp exp40/exp41"
     if a.exp == "exp38":                       # exp38 = the exp29 recipe + the residual pathway (CLUB off, no other change)
         assert a.lam_club == 0 and a.resid_schedule is not None, "exp38: --lam-club 0 and --resid-schedule are required"
         a.exp, RESID_ON = "exp29", True
@@ -1103,9 +1105,10 @@ def main():
         if RESID_ON:
             row_r = resid_diag(m, val_ds, a.device)
             row_r.update(pred_train_mse=float(np.mean(pmse)), alpha_mean=float(np.mean(alphas)), alpha_end=alphas[-1])
+        do_val = ep % a.val_every == 0 or ep == 1 or ep == a.epochs
         row = {"epoch": ep, "train_running": run / nb, "critic": crit / nb,
-               "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device),
-               "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device),
+               "val": eval_objective(m, val_ds, val_prefs, uniform, report, a.device) if do_val else None,
+               "train_eval": eval_objective(m, trn_ds, val_prefs, uniform, report, a.device) if do_val else None,
                "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
         if RESID_ON:
             row["resid"] = row_r
@@ -1131,11 +1134,11 @@ def main():
                 row["u1_nn_positives"].update(coverage=q[2] / a.batch_size, effective_mass=NN_ALPHA * q[2] / a.batch_size)
         torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
         log.append(row)
-        if row["val"]["total"] < best[0]:
+        if do_val and row["val"]["total"] < best[0]:
             best = (row["val"]["total"], ep)
             for k, v in m.items():
                 torch.save(v.state_dict(), ck / f"best_{k}.pth")
-        if a.cwes:
+        if a.cwes and do_val:
             improved = False
             for c_, key in CW.items():
                 cw_hist[c_].append(row["val"][key])
@@ -1152,7 +1155,7 @@ def main():
                 torch.save(v.state_dict(), ck / f"ep{ep:03d}_{k}.pth")
             if RESID_ON or XRES_ON:
                 torch.save(opt_p.state_dict(), ck / f"ep{ep:03d}_opt_pred.pth")
-        if ep % 10 == 0 or ep == 1:
+        if (ep % 10 == 0 or ep == 1) and do_val:
             print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
                   f"train-eval {row['train_eval']['total']:.4f} best@{best[1]}  {time.time()-t0:.0f}s", flush=True)
         json.dump(log, open(ck / "train_log.json", "w"))
