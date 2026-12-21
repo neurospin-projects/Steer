@@ -1,8 +1,0 @@
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which final --full --out "$O/eval"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep010 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep020 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep040 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep060 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep100 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep150 --no-extra --out "$O/eval_snap"
-python "$E40/evalfast.py" --run exp41_fixed_H_C_s44 --which ep000 --no-extra --out "$O/eval_snap"

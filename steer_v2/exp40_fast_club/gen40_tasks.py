@@ -15,7 +15,10 @@ REC = "--placement all --epochs 200 --cwes --extra-train \"$XD\" --samples-per-e
 FASTF = "--group-backward --fast-club --pref-chunk 5"
 VALE = "--val-every 5"                                             # main grid only (equivalence runs validate every epoch)
 COND, FIXED = "--arm cond --schedule palora", "--arm fixed --lam C"
-E40 = {   # Exp39 manifest (train_mb_v2 --exp39 semantics) on Trifeature; beta 0.25 = the Exp39 real-data coefficient (Trifeature reference = 0.5)
+E40 = {   # F05h FIRST: the Exp42 stability reference (Trifeature coefficient beta 0.5 = beta_max, gradient cap c 0.5; user 2026-12-21)
+    "F05h": (COND, "--lam-club 0.5 --club-beta-max 0.5 --club-ramp progressive --club-cap 0.5"),
+}
+E40 |= {  # Exp39 manifest (train_mb_v2 --exp39 semantics) on Trifeature; beta 0.25 = the Exp39 real-data coefficient (Trifeature reference = 0.5)
     "A":   (COND, "--lam-club 0.25"),
     "A05": (COND, "--lam-club 0.5"),                                                  # established synthetic coefficient (= exp27 D, legacy trainer)
     "B":   (COND, "--lam-club 0"),                                                    # = exp29 club0 recipe (legacy trainer)
@@ -37,8 +40,8 @@ E41 = {   # cross-modal residual (no CLUB, no distillation, no covariance)
     "H": (FIXED, "--lam-club 0 --xres-schedule progressive"),
 }
 SNAP = ("ep010", "ep020", "ep040", "ep060", "ep100", "ep150", "ep000")
-SNAP40 = ("A", "E", "E0", "F05", "FK", "K")
-CRIT40 = ("A", "A05", "G", "P", "NB", "E", "E0", "F01", "F05", "K", "FK", "X")
+SNAP40 = ("A", "E", "E0", "F05", "F05h", "FK", "K")
+CRIT40 = ("A", "A05", "G", "P", "NB", "E", "E0", "F01", "F05", "F05h", "K", "FK", "X")
 
 
 def name(exp, tag, s):
@@ -60,7 +63,9 @@ def evals(exp, tag, s):
     return out
 
 
-runs = [("exp40", t, s, spec) for t, spec in E40.items() for s in SEEDS] + [("exp41", t, s, spec) for t, spec in E41.items() for s in SEEDS]
+DEFER = ("K", "FK")                                           # 5-critic-step arms: deferred (user 2026-12-21), own file train_deferred.txt
+runs = [("exp40", t, s, spec) for t, spec in E40.items() if t not in DEFER for s in SEEDS] + [("exp41", t, s, spec) for t, spec in E41.items() for s in SEEDS]
+runs_def = [("exp40", t, s, E40[t]) for t in DEFER for s in SEEDS]
 L = {"train": [], "equiv": [], "ref": []}
 BY = {}
 for i in range(0, len(runs), 2):
@@ -69,6 +74,7 @@ for i in range(0, len(runs), 2):
     j = len(L["train"])
     L["train"].append(" & P1=$!; ".join(cmds) + (" & P2=$!; wait $P1 && wait $P2" if len(cmds) == 2 else ""))
     BY[j] = [e for r in pair for e in evals(r[0], r[1], r[2])]
+L["train_deferred"] = [train_cmd(*r) for r in runs_def]          # one run per GPU (unoptimised-path decision pending)
 # short training-equivalence trajectories (prespecified in EXP40_PROTOCOL.md; analysed by equiv40.py)
 SH = REC.replace("--epochs 200", "--epochs 10") + " --dry-run"
 EQ = [("legacy", "exp29", "--lam-club 0", "eqB_legacy"), ("legacy", "exp29", "--lam-club 0", "eqB_legacyrep"), ("fast", "exp40", "--lam-club 0 " + FASTF, "eqB_fast"),
