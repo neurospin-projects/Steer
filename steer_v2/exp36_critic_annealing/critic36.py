@@ -98,7 +98,7 @@ class Trif:
         self.PG, self.SD = PG, SD
         T, Cm = PG.T, PG.C
         ck = os.path.join(str(PG.PHASES["exp29"].parent / "checkpoints"), a.run); self.d = ck
-        self.m, self.cfg = Cm.load(ck, "cwes", a.device)
+        self.m, self.cfg = Cm.load(ck, getattr(a, "which", "cwes"), a.device)          # Exp40: --which final / epNNN (default cwes as before)
         self.crit = {"v": self.m["club_1"], "t": self.m["club_2"]}
         self.original = {"v": copy.deepcopy(self.m["club_1"]), "t": copy.deepcopy(self.m["club_2"])} if self.cfg.get("lam_club", 0.5) else {}
         self.beta, self.lr, self.clip, self.dev = float(self.cfg.get("lam_club", 0.5)), float(self.cfg.get("lr", 3e-4)), None, a.device
@@ -122,7 +122,7 @@ class Trif:
                         for md in ("v", "t") for g in self.G}
         for v in self.m.values():
             v.eval()
-        self.tag = f"trifeature__{a.run}"
+        self.tag = f"trifeature__{a.run}" + ("" if getattr(a, "which", "cwes") == "cwes" else f"__{a.which}")
         self.mined = None
 
     def batch(self):
@@ -246,7 +246,7 @@ def grad_compare(P, critics, mod, batches):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", required=True, choices=["real", "trifeature"]); ap.add_argument("--dataset"); ap.add_argument("--model"); ap.add_argument("--seed", type=int)
-    ap.add_argument("--run"); ap.add_argument("--out", required=True); ap.add_argument("--device", default="cuda"); ap.add_argument("--small", action="store_true")
+    ap.add_argument("--run"); ap.add_argument("--which", default="cwes", help="Trifeature checkpoint (Exp40: final / epNNN)"); ap.add_argument("--out", required=True); ap.add_argument("--device", default="cuda"); ap.add_argument("--small", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
     P = Real(a) if a.source == "real" else Trif(a)

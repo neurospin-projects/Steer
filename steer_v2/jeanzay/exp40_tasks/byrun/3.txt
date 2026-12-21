@@ -1,0 +1,2 @@
+python "$E40/evalfast.py" --run exp40_cond_B_s42 --which final --full --out "$O/eval"
+python "$E40/evalfast.py" --run exp40_cond_B_s43 --which final --full --out "$O/eval"

@@ -213,6 +213,9 @@ class MinedViews(TrifeatureTrainDataset):
         p = int(self.partners[idx])
         r = self.records[p if p >= 0 else idx]
         img = Image.open(_remap(r["M1_path"], self.data_dir)).convert("RGB")
+        if XRES_ON:                                       # exp41: the partner's own M2 view, for its cross-modal residual
+            img2 = Image.open(_remap(r["M2_path"], self.data_dir)).convert("RGB")
+            return super().__getitem__(idx), idx, _aug_for(PAIR[0])(img), p, _aug_for(PAIR[1])(img2)
         return super().__getitem__(idx), idx, _aug_for(PAIR[0])(img), p
 
 
@@ -238,6 +241,9 @@ class MinedExpanded(ExpandedTrain):
         p = int(self.partners[idx])
         r = self.records[p if p >= 0 else idx]
         img = Image.open(_remap(r["M1_path"], self.data_dir)).convert("RGB")
+        if XRES_ON:                                       # exp41: the partner's own M2 view, for its cross-modal residual
+            img2 = Image.open(_remap(r["M2_path"], self.data_dir)).convert("RGB")
+            return super().__getitem__(idx), idx, _aug_for(PAIR[0])(img), p, _aug_for(PAIR[1])(img2)
         return super().__getitem__(idx), idx, _aug_for(PAIR[0])(img), p
 
 
@@ -269,6 +275,8 @@ COV_G = 0.0               # gamma of the asymmetric cross-covariance penalty ins
 COVREF = None             # trained-reference control: (frozen model dict, its fixed preference)
 # Experiment 38 (end-to-end residual pathway): u_k = proj_uk(h_k - alpha * stopgrad(P_k(r_k))), P_k = m["pred_k"] (linear)
 RESID_ON = False          # the pathway exists (m has pred_1 / pred_2)
+FAST = None               # exp40 / exp41: dict of the optimised-step configuration (steer_v2/exp40_fast_club/fast40.py), else None
+XRES_ON, XRES_ALPHA = False, 0.0   # exp41: cross-modal residual e_1 = h_1 - alpha sg(P_21(h_2)), e_2 = h_2 - alpha sg(P_12(h_1))
 RESID_ALPHA = 0.0         # alpha(t): residualisation strength (1 at inference for residual models; lambda-independent)
 
 
@@ -377,7 +385,10 @@ def objective(m, views, prefs, uniform, device, comps=False):
         h1a, h1b = head(m["enc_m1"], f1a, a, b), head(m["enc_m1"], f1b, a, b)
         h2a, h2b = head(m["enc_m2"], f2a, c, d), head(m["enc_m2"], f2b, c, d)
         zr1, zr2 = m["proj_r1"](h1a), m["proj_r2"](h2a)
-        if RESID_ON and RESID_ALPHA > 0:                 # exp38: unique heads read the residual (each view with its own r)
+        if XRES_ON and XRES_ALPHA > 0:                   # exp41: unique heads read the cross-modal residual
+            zu1, zu1b = m["proj_u1"](h1a - XRES_ALPHA * m["pred_21"](h2a).detach()), m["proj_u1"](h1b - XRES_ALPHA * m["pred_21"](h2b).detach())
+            zu2, zu2b = m["proj_u2"](h2a - XRES_ALPHA * m["pred_12"](h1a).detach()), m["proj_u2"](h2b - XRES_ALPHA * m["pred_12"](h1b).detach())
+        elif RESID_ON and RESID_ALPHA > 0:               # exp38: unique heads read the residual (each view with its own r)
             zu1, zu1b = m["proj_u1"](resid(m, h1a, zr1, 1)), m["proj_u1"](resid(m, h1b, m["proj_r1"](h1b), 1))
             zu2, zu2b = m["proj_u2"](resid(m, h2a, zr2, 2)), m["proj_u2"](resid(m, h2b, m["proj_r2"](h2b), 2))
         else:
@@ -605,6 +616,26 @@ def resid_diag(m, ds, device):
     return out
 
 
+@torch.no_grad()
+def xres_diag(m, ds, device):
+    """exp41 per-epoch, validation images at the centroid: held-out predictor MSE and R^2 of h_k from the cross-modal prediction,
+    norms of h, prediction and e (alpha = 1), ||e|| / ||h||."""
+    for v in m.values():
+        v.eval()
+    X = next(iter(DataLoader(ds, batch_size=200, shuffle=False, num_workers=4)))
+    (a_, b_), (c_, d_) = mix(PREFS["C"])
+    h1 = head(m["enc_m1"], trunk(m["enc_m1"], X[0][0].to(device)), a_, b_); h2 = head(m["enc_m2"], trunk(m["enc_m2"], X[1][0].to(device)), c_, d_)
+    out = {}
+    for k, h, s in ((1, h1, m["pred_21"](h2)), (2, h2, m["pred_12"](h1))):
+        e = h - s
+        out[f"m{k}"] = dict(pred_val_mse=float(((s - h) ** 2).sum(1).mean()), norm_h=float(h.norm(dim=1).mean()), norm_pred=float(s.norm(dim=1).mean()),
+                            norm_resid=float(e.norm(dim=1).mean()), resid_ratio=float((e.norm(dim=1) / h.norm(dim=1)).mean()),
+                            r2_h_from_pred=float(1 - ((h - s) ** 2).sum() / ((h - h.mean(0)) ** 2).sum()))
+    for v in m.values():
+        v.train()
+    return out
+
+
 def dw_ratio(enc):
     if not hasattr(getattr(enc, "classifier", None), "A_r"):          # plain AlexNet / ResNet-18 (exp17): no LoRA
         return None
@@ -615,7 +646,7 @@ def dw_ratio(enc):
 
 def main():
     global U1_SHAPE_SIM, U1_MODE, SHAPE_TEMP, NN_ALPHA, NN_THRESH, ORACLE_J, LAM_CLUB_U1, MINED_P, MINED_TERM, U1_FORM, MINED_IDX, LAM_CLUB, CLUB_OFF
-    global U_OBJ, RES_T, RES_IDX, COV_G, COVREF, RESID_ON, RESID_ALPHA
+    global U_OBJ, RES_T, RES_IDX, COV_G, COVREF, RESID_ON, RESID_ALPHA, FAST, XRES_ON, XRES_ALPHA
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["cond", "fixed", "off"], required=True)
     ap.add_argument("--lam", choices=list(PREFS) + list(FIXED), default=None, help="fixed arm (exp29: also the plain `off` specialist)")
@@ -630,7 +661,7 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37", "exp38"], default="exp08",
+    ap.add_argument("--exp", choices=["exp08", "exp09", "exp10", "exp10a", "exp11", "exp13", "exp14", "exp17", "exp18", "exp19", "exp20", "exp22", "exp24", "exp25", "exp26", "exp27", "exp29", "exp37", "exp38", "exp40", "exp41"], default="exp08",
                     help="exp37 = the exp29 recipe (arm D: all-layer LoRA, 9,600 pairs, mined unified U1, exclusive routing, PaLoRA) with the "
                          "Exp37 unique-objective options below")
     ap.add_argument("--resid-schedule", choices=["noresid", "immediate", "delayed", "progressive"], default=None,
@@ -676,8 +707,33 @@ def main():
     ap.add_argument("--latent", type=int, default=512, help="encoder output dimension (V1 512)")
     ap.add_argument("--proj", type=int, default=256, help="each head's output dimension (V1 256)")
     ap.add_argument("--head-hidden", type=int, default=None, help="head hidden width (V1: = --latent)")
+    g40 = ap.add_argument_group("exp40 / exp41 optimised step and CLUB variants (steer_v2/exp40_fast_club/fast40.py)")
+    g40.add_argument("--batch-prefs", action="store_true", help="exp40: one stacked forward for all preferences (factored LoRA)")
+    g40.add_argument("--group-backward", action="store_true", help="exp40: one autograd.grad per routed group instead of per group and preference")
+    g40.add_argument("--fast-club", action="store_true", help="exp40: exact decomposition of the CLUB critic's first layer")
+    g40.add_argument("--club-weight", choices=["pref", "global"], default="pref"); g40.add_argument("--club-route", choices=["base", "nobase"], default="base")
+    g40.add_argument("--club-ramp", choices=["const", "progressive"], default="const"); g40.add_argument("--critic-warmup", choices=["on", "off"], default="on")
+    g40.add_argument("--club-cap", type=float, default=0.0); g40.add_argument("--club-beta-max", type=float, default=None)
+    g40.add_argument("--critic-steps", type=int, default=1)
+    g40.add_argument("--pref-chunk", type=int, default=0, help="exp40: preferences per grouped forward/backward chunk (0 = all; exact, bounds memory)")
+    g40.add_argument("--critic-chunk", type=int, default=256, help="exp40 --fast-club: rows per exact critic backward block")
+    g40.add_argument("--xres-schedule", choices=["immediate", "progressive", "noresid"], default=None, help="exp41: cross-modal residual alpha(t)")
+    g40.add_argument("--xres-shuffle", action="store_true", help="exp41 control G: predictors fitted on randomly re-paired (h_1, h_2)")
     a = ap.parse_args()
     EXP_NAME = a.exp
+    if a.exp in ("exp40", "exp41"):            # exp40 / exp41 = the exp29 recipe through the optimised step (fast40.train_step)
+        assert a.lam_club is not None and a.routing == "exclusive" and a.u1_form == "unified", "exp40/41: --lam-club, exclusive routing, unified U1"
+        assert a.exp == "exp40" or (a.lam_club == 0 and a.xres_schedule is not None), "exp41: --lam-club 0 and --xres-schedule"
+        assert a.exp == "exp41" or (a.xres_schedule is None and not a.xres_shuffle), "--xres-* belong to exp41"
+        XRES_ON = a.exp == "exp41"
+        FAST = dict(batch=a.batch_prefs, group=a.group_backward, fastclub=a.fast_club, club=a.lam_club > 0, beta=a.lam_club,
+                    beta_max=a.lam_club if a.club_beta_max is None else a.club_beta_max, cap=a.club_cap, club_weight=a.club_weight,
+                    club_route=a.club_route, club_ramp=a.club_ramp, critic_warmup=a.critic_warmup == "on", critic_steps=a.critic_steps,
+                    club_alpha=1.0, xres=XRES_ON, xres_alpha=0.0, pref_chunk=a.pref_chunk, critic_chunk=a.critic_chunk)
+        a.exp = "exp29"
+    else:
+        assert (a.batch_prefs, a.group_backward, a.fast_club, a.club_weight, a.club_route, a.club_ramp, a.critic_warmup, a.club_cap, a.critic_steps,
+                a.xres_schedule, a.xres_shuffle, a.pref_chunk) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0), "exp40/41 options need --exp exp40/exp41"
     if a.exp == "exp38":                       # exp38 = the exp29 recipe + the residual pathway (CLUB off, no other change)
         assert a.lam_club == 0 and a.resid_schedule is not None, "exp38: --lam-club 0 and --resid-schedule are required"
         a.exp, RESID_ON = "exp29", True
@@ -788,6 +844,13 @@ def main():
             m[f"pred_{k}"] = torch.nn.Linear(a.proj, a.latent).to(a.device)
         opt_p = optim.Adam(list(m["pred_1"].parameters()) + list(m["pred_2"].parameters()), lr=a.pred_lr)
         a.save_epochs = sorted(set(a.save_epochs) | {int(round(f * a.epochs)) for f in (0.05, 0.1, 0.2, 0.3, 0.5, 0.75)})
+    if XRES_ON:                                 # exp41: linear cross-modal predictors P_21: h_2 -> h_1, P_12: h_1 -> h_2
+        torch.manual_seed(a.seed + 4141)
+        m["pred_21"], m["pred_12"] = torch.nn.Linear(a.latent, a.latent).to(a.device), torch.nn.Linear(a.latent, a.latent).to(a.device)
+        opt_p = optim.Adam(list(m["pred_21"].parameters()) + list(m["pred_12"].parameters()), lr=a.pred_lr)
+        shuf_gen = torch.Generator().manual_seed(a.seed + 4242)
+    if FAST is not None:                        # exp40 / 41 diagnostic checkpoints: 0 / 5 / 10 / 20 / 30 / 50 / 75 % (+ final)
+        a.save_epochs = sorted(set(a.save_epochs) | {int(round(f * a.epochs)) for f in (0.05, 0.1, 0.2, 0.3, 0.5, 0.75)})
     uniform = (a.arm == "off" and a.lam is None) or a.loss_weight == "uniform"
     LAMS = {**PREFS, **FIXED}
     if a.arm == "fixed" or (a.arm == "off" and a.lam is not None):              # exp29: plain specialist weighted by its lambda
@@ -885,19 +948,27 @@ def main():
     assert a.prefs_per_step is None or (a.arm == "cond" and a.exp in ("exp14", "exp24", "exp25", "exp27", "exp29") and 1 <= a.prefs_per_step < len(GRID)), \
         "--prefs-per-step K (1 <= K < 15) belongs to conditional exp14 / exp24 / exp25 runs"
     assert not a.cwes or a.exp in ("exp11", "exp14", "exp20", "exp24", "exp25", "exp27", "exp29"), "--cwes belongs to --exp exp11 / exp14 / exp20 / exp24"
-    if RESID_ON:                                       # exp38: the initialisation is a diagnostic checkpoint too
+    if RESID_ON or FAST is not None:                   # exp38 / 40 / 41: the initialisation is a diagnostic checkpoint too
         for k, v in m.items():
             torch.save(v.state_dict(), ck / f"ep000_{k}.pth")
-        torch.save(opt_p.state_dict(), ck / "ep000_opt_pred.pth")
+        if RESID_ON or XRES_ON:
+            torch.save(opt_p.state_dict(), ck / "ep000_opt_pred.pth")
+    if FAST is not None:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp40_fast_club"))
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp11_adapter_placement"))
+        import fast40 as F40
+        G40 = F40.groups(sys.modules[__name__], m)
     for ep in range(1, a.epochs + 1):
         snap = {f: [p.detach().clone() for p in ps] for f, ps in FAMS.items()} if a.base_lr_mult is not None else None
         run, crit, nb = 0.0, 0.0, 0
         pmse, alphas = [], []
+        f40 = {}
         negstat, nnstat, routestat = [], [], []
         NN_ALPHA = a.nn_weight * min(1.0, (ep - 1) / max(1, a.nn_warmup))
         for batch in loader:
             if (a.exp in ("exp22", "exp26") and mine_part is not None) or MINED24:
-                views, bidx, xpart, pidx = batch
+                views, bidx, xpart, pidx = batch[:4]
+                xpart2 = batch[4] if XRES_ON else None
             else:
                 views, bidx = batch if a.exp in ("exp13", "exp18", "exp19", "exp22") else (batch, None)
             tau = min(1.0, step / max(1, total_steps - 1)); step += 1
@@ -930,11 +1001,12 @@ def main():
                 picked[ii] += 1
                 prefs = [prefs[i] for i in sorted(ii)]
             head_evals += len(prefs)
-            crit += 0.0 if CLUB_OFF else critic_step(m, opt_c, views, prefs, a.device)
+            if FAST is None:
+                crit += 0.0 if CLUB_OFF else critic_step(m, opt_c, views, prefs, a.device)
             opt.zero_grad()
             if MINED24:
                 U1_SHAPE_SIM = torch.zeros(1, device=a.device)       # sentinel: switches on the modified L_U1 (shape cosine unused)
-                MINED_P = (xpart.to(a.device), (pidx >= 0).to(a.device))
+                MINED_P = (xpart.to(a.device), (pidx >= 0).to(a.device)) + ((xpart2.to(a.device),) if XRES_ON else ())
                 if U1_FORM is not None:                                 # unified U1 objective: record / partner indices
                     MINED_IDX = (bidx, pidx, None)
             elif a.u1_loss != "ntxent":
@@ -964,7 +1036,19 @@ def main():
                         MINED_IDX = (bidx, pidx, mine_conf[bidx])
             if U_OBJ == "residual":
                 RES_IDX = bidx.numpy()
-            if a.exp in ("exp27", "exp29"):               # exclusive routing: per-preference accumulation into .grad
+            if FAST is not None:                           # exp40 / 41: optimised step (critic, routed gradients, CLUB beta / cap, AdamW)
+                tf = (step - 1) / max(1, total_steps)
+                FAST["club_alpha"] = F40.club_alpha(a.club_ramp, tf)
+                if XRES_ON:
+                    XRES_ALPHA = FAST["xres_alpha"] = alpha_schedule(a.xres_schedule, tf)
+                    alphas.append(XRES_ALPHA)
+                    pmse.append(F40.pred_step(sys.modules[__name__], m, opt_p, views, prefs, a.device, FAST["batch"], a.xres_shuffle, shuf_gen))
+                l40, raw40, st40, c40 = F40.train_step(sys.modules[__name__], m, opt, opt_c, views, prefs, FAST, G40, a.device)
+                loss = torch.tensor(l40); crit += c40 or 0.0
+                st40["club_alpha"] = FAST["club_alpha"]; st40["critic_active"] = float(c40 is not None)
+                for k_, v_ in st40.items():
+                    f40[k_] = f40.get(k_, []) + [v_]
+            elif a.exp in ("exp27", "exp29"):             # exclusive routing: per-preference accumulation into .grad
                 loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs),
                                       exclusive=a.routing == "exclusive")
             else:
@@ -989,7 +1073,9 @@ def main():
             U1_SHAPE_SIM = None
             if a.pref_agg == "sum" and a.exp not in ("exp27", "exp29"):
                 loss = loss * len(prefs)
-            if a.exp in ("exp27", "exp29"):
+            if FAST is not None:
+                pass                                        # exp40 / 41: fast40.train_step already stepped the optimiser
+            elif a.exp in ("exp27", "exp29"):
                 opt.step()                                  # one optimiser step after accumulating every preference
             elif a.exp == "exp25" and MINED_TERM is not None:
                 mined = MINED_TERM * (len(prefs) if a.pref_agg == "sum" else 1)
@@ -1023,6 +1109,11 @@ def main():
                "dw_m1": dw_ratio(m["enc_m1"]), "dw_m2": dw_ratio(m["enc_m2"])}
         if RESID_ON:
             row["resid"] = row_r
+        if FAST is not None:                    # exp40: per-epoch means (and cap activity) of the CLUB control quantities
+            row["fast40"] = {k_: float(np.mean(v_)) for k_, v_ in f40.items()}
+        if XRES_ON:
+            row["xres"] = xres_diag(m, val_ds, a.device)
+            row["xres"].update(pred_train_mse=float(np.mean(pmse)), alpha_mean=float(np.mean(alphas)), alpha_end=alphas[-1])
         if snap is not None:                    # actual parameter updates over the epoch (not gradient x lr)
             row["update_norms"] = {f: float(torch.sqrt(sum(((p.detach() - q) ** 2).sum() for p, q in zip(FAMS[f], snap[f]))))
                                    for f in FAMS if FAMS[f]}
@@ -1059,7 +1150,7 @@ def main():
         if ep in a.save_epochs:
             for k, v in m.items():
                 torch.save(v.state_dict(), ck / f"ep{ep:03d}_{k}.pth")
-            if RESID_ON:
+            if RESID_ON or XRES_ON:
                 torch.save(opt_p.state_dict(), ck / f"ep{ep:03d}_opt_pred.pth")
         if ep % 10 == 0 or ep == 1:
             print(f"{name} ep{ep:3d} train {row['train_running']:.4f} val {row['val']['total']:.4f} "
@@ -1067,7 +1158,7 @@ def main():
         json.dump(log, open(ck / "train_log.json", "w"))
     for k, v in m.items():
         torch.save(v.state_dict(), ck / f"{k}.pth")
-    if RESID_ON:
+    if RESID_ON or XRES_ON:
         torch.save(opt_p.state_dict(), ck / "opt_pred.pth")
     # reference embeddings for the restoration check (16 validation images, eval transform)
     recs = json.load(open(os.path.join(a.data, "metadata.json")))[N_TRAIN:N_TRAIN + 16]
