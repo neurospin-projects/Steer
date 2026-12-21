@@ -115,6 +115,8 @@ def evaluate(c, U, R, prefs, B, dev, gen, cond=False, only=None):
             acc["club"].append(float(pos.mean() - T.mean())); acc["pos"].append(float(pos.mean())); acc["neg"].append(float(neg.mean()))
             yl = np.r_[np.ones(B), np.zeros(min(len(neg), 20 * B))]; sc = np.r_[pos.cpu().numpy(), neg[torch.randperm(len(neg), generator=gen)[:20 * B]].cpu().numpy()]
             acc["auc"].append(float(roc_auc_score(yl, sc)))
+            if P < 2:                                             # pinned (one-preference) model: no cross-preference copy exists
+                acc["pfn_minus_neg"].append(float("nan")); continue
             q = (p + 1 + int(torch.randint(0, P - 1, (1,), generator=gen))) % P              # another preference, same samples
             yq = R[q, idx]
             if cond:

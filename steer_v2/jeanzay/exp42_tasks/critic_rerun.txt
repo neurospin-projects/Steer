@@ -1,0 +1,3 @@
+python "$E42/critic42.py" --run exp29_fixed_unifullexcl_C_s42 --which final --out "$O/critic42"
+python "$E42/critic42.py" --run exp29_fixed_unifullexcl_C_s43 --which final --out "$O/critic42"
+python "$E42/critic42.py" --run exp29_fixed_unifullexcl_C_s44 --which final --out "$O/critic42"

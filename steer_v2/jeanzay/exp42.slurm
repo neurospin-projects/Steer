@@ -27,7 +27,7 @@ case "$MODE" in
     python "$E42/critic42.py" --run exp27_cond_d9600unifullexcl_s42 --which final --small --out "$O/smoke"
     python "$E42/semgrad42.py" --run exp27_cond_d9600unifullexcl_s42 --which final --small --out "$O/smoke"
     echo "SMOKE OK" ;;
-  critic|semgrad)
+  critic|semgrad|critic_rerun)
     cmd=$(sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" "$S/jeanzay/exp42_tasks/$MODE.txt"); [ -n "$cmd" ] || { echo "no task $SLURM_ARRAY_TASK_ID"; exit 0; }
     echo "$cmd"; eval "$cmd" ;;
   *) echo "unknown MODE $MODE"; exit 1 ;;
