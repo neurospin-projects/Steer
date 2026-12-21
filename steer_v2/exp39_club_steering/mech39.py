@@ -148,6 +148,24 @@ def main():
                 pairs = [(t1, t2) for i, t1 in enumerate(means) for t2 in list(means)[i + 1:]]
                 dist = sum(np.abs(means[t1] - means[t2]).sum() > 0.5 for t1, t2 in pairs)
                 L.append(f"| {arm} | " + " | ".join(cells) + f" | {rep}/{len(tasks)} | {dist}/{len(pairs)} |")
+        # ---- 4b G_t = A_test(lambda_t*) - A_test(centroid), lambda_t* = validation argmax (fixed head), per seed
+        L += ["", "## 4b. Benefit of task-specific preference selection G_t = A_test(λ*_t) - A_test(λ_C) (fixed fused head; mean ± SD over seeds, seeds with G > 0)",
+              "", "| arm | " + " | ".join(tasks) + " | mean G over tasks |", "|---|" + "---|" * (len(tasks) + 1)]
+        for arm in ARMS:
+            T = DS.get((d, M[arm]), {})
+            if not T or arm == "X":
+                continue
+            cells, allg = [], []
+            for t in tasks:
+                S = T.get(t, {})
+                g = []
+                for s_ in S.values():
+                    fx = s_["cells"].get(("landscape", "fixed"), {})
+                    if fx and CEN in fx:
+                        ls = max(fx, key=lambda l: fx[l][0]); g.append(fx[ls][1] - fx[CEN][1])
+                allg += g
+                cells.append(f"{np.mean(g):+.2f} ± {np.std(g, ddof=1):.2f} ({sum(x > 0 for x in g)}/{len(g)})" if len(g) > 1 else "—")
+            L.append(f"| {arm} | " + " | ".join(cells) + f" | {f(mean(allg), 2, True)} |")
         # ---- 5 specialist recovery (label-free objectives)
         L += ["", "## 5. Specialist recovery (own objective; lower is better): conditional at its own vertex vs fixed-preference specialist and matched centroid",
               "", "| arm | L_R @R (spec / matched C) | L_U1 @U1 (spec / matched C) | L_U2 @U2 (spec / matched C) | fraction of the specialist gain recovered R / U1 / U2 |", "|---|---|---|---|---|"]
