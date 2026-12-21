@@ -426,8 +426,10 @@ def objective(m, views, prefs, uniform, device, comps=False):
             l_nn, NN_LAST = nn_positive(zu1, zu1b, U1_SHAPE_SIM, NN_THRESH, oracle=ORACLE_J if U1_MODE in ("oracle", "mined") else None)
             nt = nt_xent(zu1, zu1b) + NN_ALPHA * l_nn
         ct = FAST["club_target"] if FAST is not None else "own"          # exp42 cross-modal CLUB targets (validation objective too)
-        t1_, t2_ = {"own": (zr1, zr2), "other_r": (zr2, zr1), "other_h": (h2a, h1a)}[ct]
-        c1, c2 = (zu1.new_zeros(()), zu2.new_zeros(())) if CLUB_OFF else (m["club_1"](zu1, t1_.detach()), m["club_2"](zu2, t2_.detach()))
+        if FAST is not None and FAST.get("fcl"):          # STEER-FactorCL-C1: the validation objective logs the SSL terms only
+            ct = None
+        t1_, t2_ = {"own": (zr1, zr2), "other_r": (zr2, zr1), "other_h": (h2a, h1a), None: (zr1, zr2)}[ct]
+        c1, c2 = (zu1.new_zeros(()), zu2.new_zeros(())) if (CLUB_OFF or ct is None) else (m["club_1"](zu1, t1_.detach()), m["club_2"](zu2, t2_.detach()))
         L_U1 = nt + LAM_CLUB_U1 * torch.clamp(c1, min=0.0)
         if CAPTURE_U1ORIG:
             u1o_acc = u1o_acc + (1.0 / 3.0 if uniform else lam[1]) * (L_U1 - (NN_ALPHA * l_nn if U1_MODE == "mined_full" and U1_SHAPE_SIM is not None else 0.0))
@@ -717,6 +719,9 @@ def main():
     g40.add_argument("--club-ramp", choices=["const", "progressive"], default="const"); g40.add_argument("--critic-warmup", choices=["on", "off"], default="on")
     g40.add_argument("--club-cap", type=float, default=0.0); g40.add_argument("--club-beta-max", type=float, default=None)
     g40.add_argument("--critic-steps", type=int, default=1)
+    g40.add_argument("--fcl-c1", action="store_true", help="exp42: STEER-FactorCL-C1 (steer_v2/exp42_factorcl/fcl42.py): dedicated unnormalised CLUB heads, "
+                     "cross-modal C1 targets without stop-gradient, conditional NCE / NCE-CLUB on views (a, b), signed CLUB, encoder-then-critic "
+                     "(1 step, Adam 1e-4, recomputed inputs), within-preference negatives")
     g40.add_argument("--club-target", choices=["own", "other_r", "other_h"], default="own",
                      help="exp42: CLUB_k(u_k, sg target): own = r_k (STEER V2, within-modal); other_r = the OTHER modality's shared head; "
                           "other_h = the OTHER modality's encoder output (cross-modal CLUB)")
@@ -730,18 +735,22 @@ def main():
     EXP_NAME = a.exp
     if a.exp in ("exp40", "exp41", "exp42"):   # exp40 / 41 / 42 = the exp29 recipe through the optimised step (fast40.train_step)
         assert a.lam_club is not None and a.routing == "exclusive" and a.u1_form == "unified", "exp40/41: --lam-club, exclusive routing, unified U1"
-        assert a.exp == "exp40" or (a.lam_club == 0 and a.xres_schedule is not None), "exp41: --lam-club 0 and --xres-schedule"
+        assert a.exp != "exp41" or (a.lam_club == 0 and a.xres_schedule is not None), "exp41: --lam-club 0 and --xres-schedule"
         assert a.exp == "exp41" or (a.xres_schedule is None and not a.xres_shuffle), "--xres-* belong to exp41"
-        assert (a.club_target != "own") == (a.exp == "exp42") and (a.exp != "exp42" or a.lam_club > 0), "--club-target other_* is exp42 (with --lam-club > 0)"
+        assert (a.exp != "exp42") or (a.lam_club > 0 and ((a.club_target != "own") != a.fcl_c1)), "exp42: --lam-club > 0 and exactly one of --club-target other_* / --fcl-c1"
+        assert a.exp == "exp42" or (a.club_target == "own" and not a.fcl_c1), "--club-target other_* / --fcl-c1 are exp42"
+        assert not a.fcl_c1 or (a.club_cap == 0 and a.club_ramp == "const" and a.club_weight == "pref" and a.club_route == "base" and a.critic_steps == 1), \
+            "--fcl-c1 uses the official FactorCL optimisation: no cap, no ramp, no global weighting / nobase, 1 critic step"
         XRES_ON = a.exp == "exp41"
         FAST = dict(batch=a.batch_prefs, group=a.group_backward, fastclub=a.fast_club, club=a.lam_club > 0, beta=a.lam_club,
                     beta_max=a.lam_club if a.club_beta_max is None else a.club_beta_max, cap=a.club_cap, club_weight=a.club_weight,
                     club_route=a.club_route, club_ramp=a.club_ramp, critic_warmup=a.critic_warmup == "on", critic_steps=a.critic_steps,
-                    club_alpha=1.0, xres=XRES_ON, xres_alpha=0.0, pref_chunk=a.pref_chunk, critic_chunk=a.critic_chunk, club_target=a.club_target)
+                    club_alpha=1.0, xres=XRES_ON, xres_alpha=0.0, pref_chunk=a.pref_chunk, critic_chunk=a.critic_chunk, club_target=a.club_target,
+                    fcl=a.fcl_c1)
         a.exp = "exp29"
     else:
         assert (a.batch_prefs, a.group_backward, a.fast_club, a.club_weight, a.club_route, a.club_ramp, a.critic_warmup, a.club_cap, a.critic_steps,
-                a.xres_schedule, a.xres_shuffle, a.pref_chunk, a.val_every, a.club_target) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0, 1, "own"), "exp40/41 options need --exp exp40/exp41"
+                a.xres_schedule, a.xres_shuffle, a.pref_chunk, a.val_every, a.club_target, a.fcl_c1) == (False, False, False, "pref", "base", "const", "on", 0.0, 1, None, False, 0, 1, "own", False), "exp40/41 options need --exp exp40/exp41"
     if a.exp == "exp38":                       # exp38 = the exp29 recipe + the residual pathway (CLUB off, no other change)
         assert a.lam_club == 0 and a.resid_schedule is not None, "exp38: --lam-club 0 and --resid-schedule are required"
         a.exp, RESID_ON = "exp29", True
@@ -880,6 +889,12 @@ def main():
         val_prefs = GRID
     report = list(PREFS.values()) if a.arm == "cond" else val_prefs
     enc_head = ["enc_m1", "enc_m2", "proj_r1", "proj_r2", "proj_u1", "proj_u2"]
+    if FAST is not None and FAST.get("fcl"):         # exp42 STEER-FactorCL-C1: dedicated heads + NCE critic train with the encoder
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp42_factorcl"))
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp40_fast_club"))
+        import fcl42 as FCL
+        FCL.build_extra(m, a.proj, a.device, a.seed)
+        enc_head = enc_head + list(FCL.HEADS) + ["infonce_cond"]
     named = [(n, p) for k in enc_head for n, p in m[k].named_parameters()]
     if a.base_lr_mult is None:
         groups = [{"params": [p for n, p in named if not any(s in n for s in LORA_KEYS)], "lr": a.lr}]
@@ -896,6 +911,9 @@ def main():
     opt = optim.AdamW(groups, weight_decay=1e-4)
     opt_c = optim.Adam(list(m["club_1"].parameters()) + list(m["club_2"].parameters()), lr=a.lr)
     sch, sch_c = (optim.lr_scheduler.CosineAnnealingLR(o, T_max=a.epochs) for o in (opt, opt_c))
+    if FAST is not None and FAST.get("fcl"):         # official FactorCL critic optimiser: Adam 1e-4, no weight decay, no scheduler
+        opt_c = optim.Adam(FCL.critic_params(m), lr=1e-4)
+        sch_c = optim.lr_scheduler.LambdaLR(opt_c, lambda e_: 1.0)
     MINED24 = a.exp in ("exp24", "exp25") or (a.exp in ("exp27", "exp29") and a.u1_loss == "mined")   # the 9,600-pair mining data path
     if a.u1_loss != "ntxent" and not MINED24:
         emb = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp13_u1_hard_negatives", "assets",
@@ -970,7 +988,7 @@ def main():
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp40_fast_club"))
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp11_adapter_placement"))
         import fast40 as F40
-        G40 = F40.groups(sys.modules[__name__], m)
+        G40 = FCL.groups(sys.modules[__name__], m) if FAST.get("fcl") else F40.groups(sys.modules[__name__], m)
     for ep in range(1, a.epochs + 1):
         snap = {f: [p.detach().clone() for p in ps] for f, ps in FAMS.items()} if a.base_lr_mult is not None else None
         run, crit, nb = 0.0, 0.0, 0
@@ -1056,7 +1074,10 @@ def main():
                     XRES_ALPHA = FAST["xres_alpha"] = alpha_schedule(a.xres_schedule, tf)
                     alphas.append(XRES_ALPHA)
                     pmse.append(F40.pred_step(sys.modules[__name__], m, opt_p, views, prefs, a.device, FAST["batch"], a.xres_shuffle, shuf_gen))
-                l40, raw40, st40, c40 = F40.train_step(sys.modules[__name__], m, opt, opt_c, views, prefs, FAST, G40, a.device)
+                if FAST.get("fcl"):
+                    l40, raw40, st40, c40 = FCL.train_step(sys.modules[__name__], m, opt, opt_c, views, prefs, FAST, G40, a.device)
+                else:
+                    l40, raw40, st40, c40 = F40.train_step(sys.modules[__name__], m, opt, opt_c, views, prefs, FAST, G40, a.device)
                 loss = torch.tensor(l40); crit += c40 or 0.0
                 st40["club_alpha"] = FAST["club_alpha"]; st40["critic_active"] = float(c40 is not None)
                 for k_, v_ in st40.items():

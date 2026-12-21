@@ -156,6 +156,12 @@ def load(ck, which, device):
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
               adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0), encoder=cfg.get("encoder", "lora_alexnet"))
+    if cfg.get("fcl_c1"):                                    # exp42 STEER-FactorCL-C1: dedicated heads and critics
+        sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp42_factorcl"),
+                        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp40_fast_club"),
+                        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp11_adapter_placement")]
+        import fcl42
+        fcl42.build_extra(m, cfg.get("proj_dim", PROJ), device, cfg.get("seed", 0))
     if cfg.get("club_target") == "other_h":                  # exp42: cross-modal CLUB on the other encoder output
         for k_ in ("club_1", "club_2"):
             m[k_] = CLUBInfoNCECritic(cfg.get("proj_dim", PROJ), cfg.get("latent_dim", LATENT), 512, 1, "relu").to(device)

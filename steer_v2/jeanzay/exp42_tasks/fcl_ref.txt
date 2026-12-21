@@ -1,0 +1,6 @@
+python "$E42/mon42.py" --run exp27_cond_d9600unifullexcl_s42 --which final --out "$O/mon42"
+python "$E42/mon42.py" --run exp27_cond_d9600unifullexcl_s43 --which final --out "$O/mon42"
+python "$E42/mon42.py" --run exp27_cond_d9600unifullexcl_s44 --which final --out "$O/mon42"
+python "$E42/mon42.py" --run exp29_cond_unifullexcl_club0_s42 --which final --out "$O/mon42"
+python "$E42/mon42.py" --run exp29_cond_unifullexcl_club0_s43 --which final --out "$O/mon42"
+python "$E42/mon42.py" --run exp29_cond_unifullexcl_club0_s44 --which final --out "$O/mon42"
