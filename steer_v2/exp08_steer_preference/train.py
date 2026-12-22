@@ -278,6 +278,7 @@ RESID_ON = False          # the pathway exists (m has pred_1 / pred_2)
 FAST = None               # exp40 / exp41: dict of the optimised-step configuration (steer_v2/exp40_fast_club/fast40.py), else None
 XRES_ON, XRES_ALPHA = False, 0.0   # exp41: cross-modal residual e_1 = h_1 - alpha sg(P_21(h_2)), e_2 = h_2 - alpha sg(P_12(h_1))
 RESID_ALPHA = 0.0         # alpha(t): residualisation strength (1 at inference for residual models; lambda-independent)
+TBH = None                # exp43 Stage A: TensorBoard monitoring hook (steer_v2/exp43_disentangle/hookA.py); None = inert
 
 
 def resid(m, h, zr, k):
@@ -518,7 +519,11 @@ def exclusive_step(m, views, prefs, uniform, device, groups, scale, exclusive=Tr
         terms, OBJ_TERMS = OBJ_TERMS, None
         for t, gname in zip(terms, ("R", "U1", "U2")):
             ps = groups[gname]
+            if TBH is not None:                       # exp43 monitoring: read-only (raw gradients on diagnostic steps)
+                TBH.pre_term(gname, t, scale)
             gs = torch.autograd.grad(t * scale, ps, retain_graph=gname != "U2", allow_unused=True)
+            if TBH is not None:
+                TBH.term(gname, t, lam, ps, gs)
             for q, g_ in zip(ps, gs):
                 if g_ is not None:
                     q.grad = g_.clone() if q.grad is None else q.grad + g_
@@ -731,8 +736,12 @@ def main():
     g40.add_argument("--critic-chunk", type=int, default=256, help="exp40 --fast-club: rows per exact critic backward block")
     g40.add_argument("--xres-schedule", choices=["immediate", "progressive", "noresid"], default=None, help="exp41: cross-modal residual alpha(t)")
     g40.add_argument("--xres-shuffle", action="store_true", help="exp41 control G: predictors fitted on randomly re-paired (h_1, h_2)")
+    ap.add_argument("--tb", default=None, help="exp43 Stage A: TensorBoard log dir (monitoring only; exp29 exclusive legacy path)")
+    ap.add_argument("--tb-every", type=int, default=10, help="exp43: scalar logging interval (optimiser steps)")
+    ap.add_argument("--tb-diag-every", type=int, default=200, help="exp43: routing check / update norms interval (steps)")
     a = ap.parse_args()
     EXP_NAME = a.exp
+    global TBH
     if a.exp in ("exp40", "exp41", "exp42"):   # exp40 / 41 / 42 = the exp29 recipe through the optimised step (fast40.train_step)
         assert a.lam_club is not None and a.routing == "exclusive" and a.u1_form == "unified", "exp40/41: --lam-club, exclusive routing, unified U1"
         assert a.exp != "exp41" or (a.lam_club == 0 and a.xres_schedule is not None), "exp41: --lam-club 0 and --xres-schedule"
@@ -989,6 +998,11 @@ def main():
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp11_adapter_placement"))
         import fast40 as F40
         G40 = FCL.groups(sys.modules[__name__], m) if FAST.get("fcl") else F40.groups(sys.modules[__name__], m)
+    if a.tb:                                    # exp43 Stage A monitoring (read-only hook)
+        assert a.exp == "exp29" and a.routing == "exclusive" and FAST is None and a.arm == "fixed", "--tb: exp29 fixed, exclusive routing, legacy step"
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp43_disentangle"))
+        from hookA import StageAHook
+        TBH = StageAHook(a.tb, m, egroups, a.batch_size, a.tb_every, a.tb_diag_every, total_steps, a.device)
     for ep in range(1, a.epochs + 1):
         snap = {f: [p.detach().clone() for p in ps] for f, ps in FAMS.items()} if a.base_lr_mult is not None else None
         run, crit, nb = 0.0, 0.0, 0
@@ -1085,6 +1099,8 @@ def main():
             elif a.exp in ("exp27", "exp29"):             # exclusive routing: per-preference accumulation into .grad
                 loss = exclusive_step(m, views, prefs, uniform, a.device, egroups, (len(prefs) if a.pref_agg == "sum" else 1) / len(prefs),
                                       exclusive=a.routing == "exclusive")
+                if TBH is not None:
+                    TBH.after_accum(m)
             else:
                 loss, _ = objective(m, views, prefs, uniform, a.device)
             if a.exp in ("exp22", "exp24", "exp25", "exp26") or (a.exp in ("exp27", "exp29") and MINED24):
@@ -1111,6 +1127,8 @@ def main():
                 pass                                        # exp40 / 41: fast40.train_step already stepped the optimiser
             elif a.exp in ("exp27", "exp29"):
                 opt.step()                                  # one optimiser step after accumulating every preference
+                if TBH is not None:
+                    TBH.after_step(opt, ep, len(loader), (pidx >= 0) if MINED24 else None)
             elif a.exp == "exp25" and MINED_TERM is not None:
                 mined = MINED_TERM * (len(prefs) if a.pref_agg == "sum" else 1)
                 rp = [q for gname in ROUTES[a.route] for q in rgroups[gname]]
@@ -1164,6 +1182,8 @@ def main():
             row["u1_nn_positives"] = {"same_U1": q[0], "same_R": q[1], "n_candidates": q[2], "alpha": NN_ALPHA}
             if a.exp in ("exp22", "exp24", "exp25", "exp26", "exp27", "exp29"):
                 row["u1_nn_positives"].update(coverage=q[2] / a.batch_size, effective_mass=NN_ALPHA * q[2] / a.batch_size)
+        if TBH is not None and do_val:
+            TBH.epoch(ep, row, m, val_ds, val_prefs[0])
         torch.set_rng_state(rs); torch.cuda.set_rng_state_all(cs)
         log.append(row)
         if do_val and row["val"]["total"] < best[0]:
