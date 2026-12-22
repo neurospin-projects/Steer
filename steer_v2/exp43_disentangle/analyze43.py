@@ -34,6 +34,11 @@ def fmt(x, f="{:.1f}"):
     return "—" if x is None else f.format(x)
 
 
+def mpt(m):  # mon42 stores fixed-centroid models under "pinned"
+    pts = (m or {}).get("points", {})
+    return pts.get("C") or pts.get("pinned") or {}
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--root", required=True); ap.add_argument("--ck", required=True); a = ap.parse_args()
     E = {k: jl(os.path.join(a.root, "eval", f"{r}__final.json")) for k, r in RUNS.items()}
@@ -57,7 +62,7 @@ def main():
     L.append("\n## Independent dependence diagnostics (held-out)\n")
     L.append("| run | fresh-critic AUC u1·r2 | u2·r1 | u1·r1 | u2·r2 | erank u1 | erank u2 | evalfast CKA m1 / m2 | HSIC/null m1 / m2 |\n|---|---|---|---|---|---|---|---|---|")
     for k in RUNS:
-        c = (M[k] or {}).get("points", {}).get("C", {})
+        c = mpt(M[k])
         sd = c.get("ssl_dependence", {})
         sep = (E[k] or {}).get("separation", {}).get(CEN, {})
         L.append(f"| {k} | " + " | ".join(fmt(sd.get(p, {}).get("auc"), "{:.3f}") for p in ("u1|r2", "u2|r1", "u1|r1", "u2|r2")) +
@@ -103,7 +108,7 @@ def main():
         informative = A_ >= 30 and sA >= 30
         s1 = sH <= sA - 10 and sH <= sC - 10
         s2 = H_ >= A_ - 3 and H_ >= C_ - 3
-        mh = (M["B hsic"] or {}).get("points", {}).get("C", {}); mc = (M["B control"] or {}).get("points", {}).get("C", {})
+        mh = mpt(M["B hsic"]); mc = mpt(M["B control"])
         oth = "r2" if k == "U1" else "r1"
         erh, erc = mh.get("erank", {}).get(own), mc.get("erank", {}).get(own)
         lh, lc = (BL["B hsic"] or [{}])[-1], (BL["B control"] or [{}])[-1]
