@@ -27,6 +27,17 @@
 - What remains is far above chance: at least 57 % deformation and 50-57 % texture can still be read.
 - h1, h2, u1 and u2 give exactly the same probe values as F (largest difference 0.00).
 
+**Unique heads (frozen, so identical in F, control and B-linear):**
+
+| | linear / MLP |
+|---|---|
+| shape in u1 (unwanted) | 70.1 / 79.8 [69.0 / 78.0] |
+| shape in u2 (unwanted) | 84.8 / 94.7 [88.5 / 92.0] |
+| deformation in u1 (wanted) | 80.7 / 83.7 [83.0 / 88.0] |
+| texture in u2 (wanted) | 55.0 / 65.8 [56.0 / 66.0] |
+
+This experiment does not address the shape in the unique heads.
+
 ## 2. Variance and information (200 validation pairs)
 
 | | F | control, 1,000 | B-linear, 1,000 |
