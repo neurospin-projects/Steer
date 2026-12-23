@@ -83,6 +83,10 @@ def registry(ds):
         R[f"V2_e39{tag}"] = (os.path.join(s39, f"steerv2_{stem}_e39{tag}_seed{{seed}}"), SEEDS_V2, "V2", kind)
         for e in SNAP39.get(ds, ()):
             R[f"V2_e39{tag}@e{e:03d}"] = (os.path.join(s39, f"steerv2_{stem}_e39{tag}_seed{{seed}}", f"snap_e{e:03d}"), SEEDS_V2, "V2", kind)
+    # ---- STEER_EXP50 on real data: conditional negatives (A), + removal inside the objectives (B); steer_exp50/train50mb.py ------
+    s50 = os.path.join(os.environ.get("STEER_V2_OUT", "icml_outputs"), "steer_exp50mb", "checkpoints", ds)
+    for c50 in ("A", "B"):
+        R[f"V2_s50{c50}"] = (os.path.join(s50, f"steer_exp50mb{os.environ.get('S50_TAG', '')}_{c50}_seed{{seed}}"), SEEDS_V2, "V2", "conditioned")
     R["B1_plain_C"] = R["V2_plain"]                              # the Exp31 centroid runs ARE the B1 / B2 centroid conditions
     R["B2_matched_C"] = (R["V2_matched"][0], SEEDS_V2, "V2", "pinned")
     return R

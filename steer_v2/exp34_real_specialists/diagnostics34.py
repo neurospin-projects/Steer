@@ -99,7 +99,7 @@ def labels_for(ds, split, n_expected, task, y_from_loader):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", required=True, choices=["mosei_multitask", "avmnist"]); ap.add_argument("--model", required=True)
+    ap.add_argument("--dataset", required=True, choices=["mosei_multitask", "avmnist", "humor"]); ap.add_argument("--model", required=True)
     ap.add_argument("--seed", type=int, required=True); ap.add_argument("--out", required=True); ap.add_argument("--device", default="cuda")
     ap.add_argument("--jobs", type=int, default=12); ap.add_argument("--max-train", type=int, default=None, help="SMOKE ONLY")
     a = ap.parse_args()
