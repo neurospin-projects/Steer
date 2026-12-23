@@ -156,6 +156,9 @@ def load(ck, which, device):
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
               adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0), encoder=cfg.get("encoder", "lora_alexnet"))
+    if cfg.get("shared_dim"):                                # exp51 PCA extension: smaller output layer on the two shared heads only
+        for k_ in ("proj_r1", "proj_r2"):
+            m[k_].net[2] = torch.nn.Linear(m[k_].net[2].in_features, cfg["shared_dim"]).to(device)
     if cfg.get("fcl_c1"):                                    # exp42 STEER-FactorCL-C1: dedicated heads and critics
         sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp42_factorcl"),
                         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp40_fast_club"),
