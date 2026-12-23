@@ -1,6 +1,6 @@
 # EXP49 protocol: cross-modal CLUB as stage B, from Exp48 F
 
-Frozen 2026-12-23, before any Jean Zay run. Trifeature V2, seed 42, one pilot of 300 updates. No preference and no steering. Code: `train49.py`, `analyze49.py`; critics from `exp44_club_reliable/critic44.py`.
+Frozen 2026-12-23; the critic procedure was revised the same day, before any result was seen. Trifeature V2, seed 42, one pilot of 300 updates. No preference and no steering. Code: `train49.py`, `analyze49.py`; critics from `exp44_club_reliable/critic44.py`.
 
 ## Question
 
@@ -35,13 +35,30 @@ Exp48 F (`exp48_red128_condmine_s42`): encoders 256-d, four heads 128-d, conditi
 - **Two critics per direction,** 256 -> 512 -> 512 -> 1, ReLU, independently initialised, Adam 1e-4. The penalty uses the mean of their two estimates, set to 0 when negative (Exp27 / Exp44 convention). Signed values are logged.
 - **No gradient cap.** Exp44 limited the CLUB gradient to half of the contrastive one, which reduced the effective coefficient to 0.04-0.15. Here beta = 0.5 is applied as specified. The ratio of the two gradients is logged.
 - **Fitting:** both augmented views of the 9,600 training pairs (19,200 rows), 1,280 pairs held out for validation. Early stopping on the held-out loss and best weights restored, for both critics.
-- **Reliability (Exp44 thresholds, unchanged):** the two critics must agree with cosine >= 0.7 on d CLUB / d u (tangential) and on the head-parameter gradient, and norm ratios must lie in [0.5, 2].
-- **Cycle:** 10 updates with frozen critics; recompute the representations (from cached images in C and D); refit both critics from their current weights; check.
-- **From scratch:** every 50 updates both critics are replaced by newly initialised ones. A warm pair that disagrees is refitted from scratch immediately.
-- **Stop:** B or D stops when a pair fitted from scratch disagrees. Thresholds are not relaxed.
-- **Controls** fit scratch pairs every 50 updates as a diagnostic only.
+- **Fresh batches:** each critic batch is a new random draw of 128 rows; embeddings are recomputed with the updated model before every refresh.
 
-Changes from Exp44, each answering a problem found there: two averaged critics instead of one; early stopping for every critic in use; scratch pairs instead of comparing against warm ones; no cap.
+### Continuous reliability (B and D)
+
+1. Fit and check the critics, then freeze them.
+2. `block` representation updates. The block starts at 1 and never exceeds 5.
+3. Recompute the embeddings and refresh both critics from their current weights. The number of critic updates is adaptive: training continues until the held-out loss stops improving.
+4. Check again. Representation updates resume only if the check passes.
+
+| check | requirement (never relaxed) |
+|---|---|
+| convergence | early stopping reached within 30,000 updates per critic |
+| agreement of the two critics | cosine >= 0.7 and norm ratio in [0.5, 2], on d CLUB / d u (tangential) and on the unique-head parameter gradient |
+| held-out loss | the two critics within 0.1 nats |
+| audit every 25 updates | an independent critic fitted from scratch must agree with each critic in use, by the same thresholds |
+
+- **Block size:** +1 after 5 stable refreshes in a row. -1 when the critics in use had gone stale, meaning that refreshing them improves the held-out loss by more than 0.1 nats. Back to 1 after a recovery.
+- **Recovery:** any failed check pauses the representation updates and refits both critics from scratch, at most 3 times. Failures and attempts are counted and reported.
+- **Failure:** if no attempt passes, the last reliable model is restored and saved, and the run stops.
+- **Exhausted dependence:** when u and r become independent, the CLUB gradient is only noise and critics cannot agree. If recovery fails but both new critics find nothing (held-out AUC <= 0.55 and loss >= -0.05 nats), the direction is reported as exhausted and its penalty is off until the next refresh. This is reported separately and is not counted as passing the agreement test.
+- **Controls** fit scratch pairs every 50 updates, as a diagnostic only.
+- **Checkpoints at 50, 100 and 200 updates** in all four runs, with linear and MLP probes and fresh evaluation critics. Probe results are written to TensorBoard after training and never influence it.
+
+Changes from Exp44, each answering a problem found there: two averaged critics instead of one; early stopping for every critic in use; refresh after 1-5 updates instead of 10; independent audits; return to the last reliable model; no cap.
 
 ## Evaluation
 
@@ -64,6 +81,7 @@ Changes from Exp44, each answering a problem found there: two averaged critics i
 
 ## Expectations written beforehand
 
-- The main risk is evasion, as in Exp44: the heads lower the estimate of the critics in use while new critics and probes still find shape. The logged "stale - fresh" loss measures this directly.
+- The main risk is evasion, as in Exp44: the heads lower the estimate of the critics in use while new critics and probes still find shape. The stale loss and the audits measure this directly.
+- Reliable critics are necessary but not sufficient: the critics can stay reliable while shape remains readable by the MLP. That outcome would count against CLUB itself, not against the critic training.
 - Encoder shape in D should stay high, because L_R needs it for r1 and r2.
 - One seed: any result is a pilot result.
