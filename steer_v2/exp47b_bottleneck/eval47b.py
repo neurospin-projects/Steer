@@ -2,7 +2,7 @@
 h~ = h + sigma_eval * eps (sigma_eval in {0, 0.25, 0.35}, same draws for every model); heads are read as head(h~), as in training. sigma_eval = 0 = clean.
 probes      refitted at each level: linear (4 stacked train draws, C / 4, C chosen on val) and MLP (evalfast network; a new train draw every epoch, early stopping on
             val); accuracy = mean over 5 draws on held-out 3000 and test 200; bits = H - cross-entropy, floored at 0 (lower bound on what the decoder reads)
-dependence  fresh InfoNCE critics (mon42 recipe) fitted on train, scored on held-out: AUC for u1|r2, u2|r1, u1|r1, u2|r2, h1|h2; RBF-HSIC ratio to its permutation null
+dependence  fresh InfoNCE critics (mon42 recipe) fitted on train, scored on held-out: AUC for u1|r2, u2|r1, u1|r1, u2|r2, h1|h2 (independent noise draws); RBF-HSIC ratio to its permutation null
 geometry    effective rank, mean cosine to the mean direction (1 = collapse), dead dimensions;  retrieval r1 <-> r2 on held-out (instance R@1 / R@10, same-shape P@1)
 Heads whose objective had zero weight are never evaluated.    python3 steer_v2/exp47b_bottleneck/eval47b.py --run <name> --out <dir>
 """
@@ -97,8 +97,9 @@ def main():
             dep, geo, g2 = {}, {}, torch.Generator().manual_seed(0)
             for x, y in DEP:
                 if x in reps and y in reps:
-                    c = M42.fit(torch.cat(Z[x]["train"][:K_FIT]), torch.cat(Z[y]["train"][:K_FIT]), 1000, 128, dev, 11)
-                    dep[f"{x}|{y}"] = M42.crit_metrics(c, Z[x]["heldout"][0], Z[y]["heldout"][0], 128, g2, dev) | dict(hsic_ratio=hsic_rbf(N[x]["heldout"][0], N[y]["heldout"][0])["ratio"])
+                    Yt, j = Z[y]["train"], min(1, len(Z[y]["heldout"]) - 1)          # y read from ANOTHER noise draw: two heads of one h~ share its noise
+                    c = M42.fit(torch.cat(Z[x]["train"][:K_FIT]), torch.cat([Yt[(d + 1) % len(Yt)] for d in range(min(K_FIT, len(Yt)))]), 1000, 128, dev, 11)
+                    dep[f"{x}|{y}"] = M42.crit_metrics(c, Z[x]["heldout"][0], Z[y]["heldout"][j], 128, g2, dev) | dict(hsic_ratio=hsic_rbf(N[x]["heldout"][0], N[y]["heldout"][j])["ratio"])
             for r in reps:
                 z = Z[r]["heldout"][0]; geo[r] = dict(erank=M42.erank(z), dead=int((z.std(0) < 1e-4).sum()), norm=float(z.norm(dim=1).mean()),
                                                       mean_cos=float((torch.nn.functional.normalize(z, dim=1) @ torch.nn.functional.normalize(z.mean(0), dim=0)).mean()))
