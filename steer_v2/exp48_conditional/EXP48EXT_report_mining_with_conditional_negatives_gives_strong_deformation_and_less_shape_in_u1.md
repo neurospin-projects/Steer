@@ -39,6 +39,21 @@ D = 256/64, E = 256/128, F = E + mining.
 
 The shared heads keep all of the shape, but they also carry a lot of unique information. In F, r1 gains deformation along with the encoder.
 
+### Cross-modality check: does a shared head carry the *other* modality's unique factor?
+
+Probes refitted on the finished checkpoints (`cross48.py`, no training). Held-out 3,000 [test 200], chance 10.
+
+| | probe | A | B | C | D | E | F | `exp29_off_unifull_C` (seed 42) |
+|---|---|---|---|---|---|---|---|---|
+| texture in r1 (deformation modality) | linear | 11.2 [9.0] | 11.0 [8.5] | 10.2 [13.5] | 10.2 [12.5] | 9.6 [8.0] | 10.8 [12.0] | 10.6 [11.5] |
+| | MLP | 10.5 [12.5] | 10.7 [10.0] | 10.7 [9.0] | 10.2 [10.5] | 10.0 [9.0] | 10.0 [10.5] | 10.0 [11.0] |
+| deformation in r2 (texture modality) | linear | 11.0 [11.5] | 10.5 [10.0] | 10.6 [9.0] | 9.7 [13.0] | 10.5 [9.0] | 10.5 [6.0] | 10.4 [12.5] |
+| | MLP | 11.0 [10.0] | 9.7 [9.0] | 10.5 [11.5] | 10.6 [11.5] | 9.6 [11.5] | 9.5 [10.5] | 10.4 [14.5] |
+
+**All values are at chance, for both probes and both test sets.** The encoders h1 and h2 are at chance too (held-out 8.8-11.0). The same probe code reproduces the saved same-modality values exactly (24 of 24), so the null is not a probe failure.
+
+This is expected by construction: modality 1 contains no texture, modality 2 no deformation, and the two factors are independent. It is a sanity check, not evidence of disentanglement. The leakage in r1 and r2 is entirely **within** a modality: r1 keeps deformation (F: 67.8 / 78.0) and r2 keeps texture (F: 61.5 / 62.0).
+
 ## 3. Encoders, and what is lost in the heads
 
 | | probe | D | E | F |
