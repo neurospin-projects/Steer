@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "exp42_factorcl"), os.path.join(HERE, "..", "exp40_fast_club")]
 import mon42 as M42                                               # noqa: E402
 from common import load, trunk, head, mix, DATA                   # noqa: E402
-from evalfast import hsic_rbf                                      # noqa: E402
+from evalfast import hsic_rbf, lin_cka                                      # noqa: E402
 from probe_encoders import Imgs, CS, N_TRAIN, N_TEST               # noqa: E402
 from lib.paths import PHASES                                       # noqa: E402
 
@@ -69,6 +69,7 @@ def probe_job(kind, Z, y):
 def main():
     import eval47b as W                                            # workers import the module
     ap = argparse.ArgumentParser(); ap.add_argument("--run", required=True); ap.add_argument("--out", required=True); ap.add_argument("--n-jobs", type=int, default=22)
+    ap.add_argument("--sigmas", type=float, nargs="+", default=list(SIG), help="channel noise levels (Exp48: 0 only)")
     a = ap.parse_args(); dev, t0 = "cuda", time.time(); m, cfg = load(os.path.join(str(PHASES["exp29"].parent / "checkpoints"), a.run), "final", dev); act = cfg["active"]
     recs = json.load(open(os.path.join(DATA, "metadata.json"))); held = json.load(open(os.path.join(DATA, "metadata_heldout.json")))
     split = {"train": recs[:N_TRAIN], "val": recs[N_TRAIN:N_TRAIN + N_TEST], "test": recs[N_TRAIN + N_TEST:N_TRAIN + 2 * N_TEST], "heldout": held}
@@ -81,7 +82,7 @@ def main():
         with torch.no_grad():
             H = {s: [torch.cat([head(m[e], trunk(m[e], x[i:i + 500].to(dev)), *mix(lam)[k]) for i in range(0, len(x), 500)]) for k, (e, x) in enumerate(zip(("enc_m1", "enc_m2"), xs))]
                  for s, xs in X.items()}
-        for sg in SIG:
+        for sg in a.sigmas:
             gen = torch.Generator(dev).manual_seed(4748); Z = {r: {} for r in reps}
             with torch.no_grad():
                 for s in ("train", "val", "test", "heldout"):
@@ -99,7 +100,7 @@ def main():
                 if x in reps and y in reps:
                     Yt, j = Z[y]["train"], min(1, len(Z[y]["heldout"]) - 1)          # y read from ANOTHER noise draw: two heads of one h~ share its noise
                     c = M42.fit(torch.cat(Z[x]["train"][:K_FIT]), torch.cat([Yt[(d + 1) % len(Yt)] for d in range(min(K_FIT, len(Yt)))]), 1000, 128, dev, 11)
-                    dep[f"{x}|{y}"] = M42.crit_metrics(c, Z[x]["heldout"][0], Z[y]["heldout"][j], 128, g2, dev) | dict(hsic_ratio=hsic_rbf(N[x]["heldout"][0], N[y]["heldout"][j])["ratio"])
+                    dep[f"{x}|{y}"] = M42.crit_metrics(c, Z[x]["heldout"][0], Z[y]["heldout"][j], 128, g2, dev) | dict(hsic_ratio=hsic_rbf(N[x]["heldout"][0], N[y]["heldout"][j])["ratio"], cka=lin_cka(N[x]["heldout"][0], N[y]["heldout"][j]))
             for r in reps:
                 z = Z[r]["heldout"][0]; geo[r] = dict(erank=M42.erank(z), dead=int((z.std(0) < 1e-4).sum()), norm=float(z.norm(dim=1).mean()),
                                                       mean_cos=float((torch.nn.functional.normalize(z, dim=1) @ torch.nn.functional.normalize(z.mean(0), dim=0)).mean()))
