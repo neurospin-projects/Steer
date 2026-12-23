@@ -120,6 +120,7 @@ Fixed isotropic noise on the unit-norm heads of the local Exp07 checkpoints; lin
 
 - **Shared heads:** the unwanted factor becomes hard to read before shape deteriorates.
 - **Unique heads:** it does not; shape is the more robust factor in u1. Their positives must change. Hence two ingredients.
+- **Update after Exp47 (2026-12-23).** The shared-head result holds on Exp27 D. The u1 result does not: with mined positives, u1 loses shape faster than deformation. u2 still keeps shape at least as well as texture. The Step B gate was not passed, by one seed on the u2 condition.
 - **Limit of this test.** Noise sensitivity ranks factors by how strongly they are encoded for these probes. It does not show that they occupy separate subspaces, nor that the heads are disentangled. The probes here are linear, refitted on one noisy draw; frozen and nonlinear probes are added in Exp47.
 - **Inconclusive test, reported for completeness.** I checked whether r1's deformation lies outside span(r2). In the pure L_R model it is at chance inside that span (11.7) and 31.4 outside, but random subspaces of the same size give 13 (`LOC/nullctl.txt`). The span is too small to decide. In the STEER-objective model it is readable inside the span as well (48.5). The localisation claim is *not* supported.
 
