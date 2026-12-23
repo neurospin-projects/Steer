@@ -27,7 +27,7 @@ Exp48 F (`exp48_red128_condmine_s42`): encoders 256-d, four heads 128-d, conditi
 - **Loss:** L_R + [L_U1(F) + 0.5 CLUB(u1, sg r2)] + [L_U2(F) + 0.5 CLUB(u2, sg r1)]. L_R is constant in A and B.
 - **Contrastive objectives of F, unchanged:** conditional weights at full strength, bandwidth recalibrated every 6 updates, mined partner weight 1.
 - **Routing:** CLUB(u1, r2) reaches proj_u1 and, in D, encoder 1. CLUB(u2, r1) reaches proj_u2 and, in D, encoder 2. Checked by assertion every 10 updates. Frozen parts are checked for zero change every 10 updates.
-- **Optimiser:** new AdamW, 3e-4 constant, weight decay 1e-4, batch 128, as in Exp44. F ended with a learning rate near 0, so C may drift. C is the control for this.
+- **Optimiser:** new AdamW, 3e-4 as in Exp44, after a linear warm-up over 20 updates, weight decay 1e-4, batch 128, identical in all four runs. F's optimiser state was not saved; without warm-up the first update raised L_R from 3.5 to 5.5 in a local test, with it the jump disappears. F also ended with a learning rate near 0, so C may drift. C is the control for this.
 - **Matching:** the four runs share the start, batches, augmentations and number of updates. Critic work has its own random streams.
 
 ## CLUB and critics

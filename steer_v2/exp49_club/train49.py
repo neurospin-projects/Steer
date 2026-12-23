@@ -116,7 +116,7 @@ def refresh(P, m, pool, budget, fresh, tb, step):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--config", choices=list(CFG), required=True); ap.add_argument("--start", default="exp48_red128_condmine_s42"); ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--steps", type=int, default=300); ap.add_argument("--beta", type=float, default=0.5); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--block", type=int, default=10); ap.add_argument("--fresh-every", type=int, default=5)
+    ap.add_argument("--steps", type=int, default=300); ap.add_argument("--beta", type=float, default=0.5); ap.add_argument("--lr", type=float, default=3e-4); ap.add_argument("--warmup", type=int, default=20, help="linear learning-rate warm-up (new optimiser on pretrained weights)"); ap.add_argument("--block", type=int, default=10); ap.add_argument("--fresh-every", type=int, default=5)
     ap.add_argument("--budget", type=int, default=30000); ap.add_argument("--workers", type=int, default=11); ap.add_argument("--match", default="", help="CLUB run whose stopping step is also saved (controls)")
     ap.add_argument("--tag", default=""); ap.add_argument("--test-cos", type=float, default=0.0, help="TEST ONLY: agreement threshold"); a = ap.parse_args()
     from torch.utils.tensorboard import SummaryWriter
@@ -204,7 +204,7 @@ def main():
                 raise RuntimeError(f"non-finite value at step {step}: {info}")
             for p, x_, y_ in zip(params, gS, gC):
                 p.grad = x_ if y_ is None else y_ if x_ is None else x_ + y_
-            opt.step(); step += 1
+            opt.param_groups[0]["lr"] = info["train/lr"] = a.lr * min(1.0, (step + 1) / max(1, a.warmup)); opt.step(); step += 1
             for k, v in info.items():
                 tb.add_scalar(k, v, step)
             hist.append(dict(step=step, **{k: round(v, 5) for k, v in info.items() if k.startswith(("loss", "club", "grad_ratio"))}))
