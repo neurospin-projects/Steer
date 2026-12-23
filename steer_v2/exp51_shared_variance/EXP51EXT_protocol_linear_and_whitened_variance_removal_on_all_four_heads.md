@@ -33,7 +33,7 @@ Can a variance penalty remove unique information from r1, r2 and shape from u1, 
 ## Two properties of the whitened penalty, known before the runs
 
 1. **Shared heads can lower it substantially only by crossing eps.** With 15 groups, S_B has rank at most 14. If all 128 directions keep variance well above eps, the penalty is at least 114/128 = 0.89. It approaches 0 only when the other directions fall below eps. A low value is therefore not evidence of removal: standardised probes may still read those directions.
-2. **It is weak on the unique heads.** S_B has rank at most 14, so the penalty is at most 14/128 = 0.11 because of the division by d. In the dry run its gradient was 1-3 % of the contrastive gradient on u1 and u2. The formula and the weight are kept as specified. If the median ratio stays below 5 %, the head is read as **not tested**, not as a failure of whitening.
+2. **It is weak on the unique heads.** S_B has rank at most 14, so the penalty is at most 14/128 = 0.11 because of the division by d. In the dry run its median gradient was 0.3 % (u1) and 0.9 % (u2) of the contrastive gradient, on a weakly trained test checkpoint. The formula and the weight are kept as specified. If the median ratio stays below 5 %, the head is read as **not tested**, not as a failure of whitening.
 
 ## Evaluation
 
