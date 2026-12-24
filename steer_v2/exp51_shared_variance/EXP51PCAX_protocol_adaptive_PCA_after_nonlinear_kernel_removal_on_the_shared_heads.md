@@ -1,4 +1,6 @@
-# EXP51 protocol: adaptive PCA after nonlinear kernel removal, on the shared heads
+# EXP51 protocol: adaptive PCA after nonlinear kernel removal, on the shared heads and, by amendment, on all four heads
+
+**The amendment at the end replaces "unique heads unchanged": PCA is applied to r1, r2, u1 and u2.**
 
 Frozen 2026-12-24, before any probe of the projected models. Trifeature V2, seed 42, pilot. **Nothing is trained.** Code: `pca51all.py`, `escape51.py` and `eval47b.py` (unchanged), `analyze51pcax.py`. Background: [Exp51PCA](EXP51PCA_report_adaptive_PCA_keeps_shape_and_brings_unique_factors_close_to_chance_without_training_and_further_training_brings_them_back.md), [Exp51KERNEL](EXP51KERNEL_report_kernel_penalty_does_not_remove_nonlinear_shape_from_unique_heads_but_cleans_the_main_directions_of_shared_heads.md), [Exp51BAL](EXP51BAL_report_balanced_gaussian_and_polynomial_kernel_strongly_reduces_shape_in_u2_and_keeps_texture_but_not_in_u1_or_shared_heads.md).
 
@@ -55,3 +57,34 @@ Linear (primary) and MLP probes, held-out 3,000 and test 200: shape and deformat
 - Balanced A: r1 near the limit of 20. Balanced B: r1 probably above 20 for the MLP, because its balanced removal on r1 was about half as strong as in B-nonlinear.
 - The model with the cleanest shared heads is thus probably not the one with the cleanest u2.
 - PCA removes information from the output of the head, not from the encoder. One seed; stop for discussion.
+
+## Amendment, 2026-12-24: PCA on all four heads
+
+Requested by the user after the version above was frozen. Written before any probe of a projected unique head.
+
+**Seen before this amendment:** the shared-head version was run locally on B-nonlinear as a test of the chain. After PCA (k = 12), the strongest leakage is 11.1 / 11.8 in r1 and 10.4 / 10.5 in r2 (at chance), with shape 98.1 and 100. The rules for r1 and r2 are unchanged, and the shared heads of the new models are the same functions.
+
+**Procedure**
+
+- **r1, r2:** as above, one common basis and one k. They are compared with each other, so they need the same space.
+- **u1, u2:** same 9,600 clean training images, same 99.5 % rule, no labels, but one basis and one k for each head. They are never compared with each other.
+- **Sources:** all four, B-linear strong included, since Exp51PCA projected only its shared heads. "Before" is now all four heads with 128 components in PCA coordinates.
+- **Outputs:** checkpoints `exp51_pca4_*`, tables `EXP51PCA4_tables.md`.
+
+**Rules for u1 and u2** (those of Exp51BAL, against the common start, B-linear strong before PCA; strongest leakage of shape):
+
+| verdict | condition |
+|---|---|
+| near chance | at most 20 for both probes |
+| reduced | MLP at least 10 points below the start, linear not up by more than 3 |
+| no sufficient reduction | otherwise |
+
+- Wanted factor (linear) at most 3 points below the start, otherwise "wanted factor lost".
+- **PCA helps a head** if the strongest leakage falls by at least 5 points for one probe against its own "before", rises by less than 5 for the other, and the wanted factor loses at most 3 points (linear). This separates the effect of PCA from that of the removal before it.
+- **Selective in all four heads:** r1 and r2 near chance or better, u1 and u2 at least "reduced", with the wanted factors kept.
+
+**Known and expected**
+
+- Components kept in the unique heads: B-linear strong u1 95, u2 112; B-nonlinear u1 90, u2 115, of 128. For the shared heads: 14 and 12.
+- In the unique heads, shape is readable from the directions with variance of at least 1e-4, which PCA keeps. **PCA is therefore expected to change little in u1 and u2.** The penalty of the shared heads concentrates shape into a few directions and shrinks the rest; the penalty of the unique heads does not concentrate anything.
+- The threshold is not lowered for the unique heads: choosing it after seeing factor probes would use the labels.

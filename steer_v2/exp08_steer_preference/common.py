@@ -156,6 +156,8 @@ def load(ck, which, device):
     m = build(cfg["arm"], device, cfg.get("latent_dim", LATENT), cfg.get("proj_dim", PROJ), cfg.get("head_hidden"),
               placement=cfg.get("placement", "final"), lora_alpha=cfg.get("lora_alpha", LORA_ALPHA),
               adapter_init=cfg.get("adapter_init", "steer"), seed=cfg.get("seed", 0), encoder=cfg.get("encoder", "lora_alexnet"))
+    for k_, d_ in (cfg.get("head_dims") or {}).items():      # exp51 PCA on all heads: output size of each head
+        m[k_].net[2] = torch.nn.Linear(m[k_].net[2].in_features, d_).to(device)
     if cfg.get("shared_dim"):                                # exp51 PCA extension: smaller output layer on the two shared heads only
         for k_ in ("proj_r1", "proj_r2"):
             m[k_].net[2] = torch.nn.Linear(m[k_].net[2].in_features, cfg["shared_dim"]).to(device)
