@@ -32,3 +32,11 @@ An advantage is **present** if it is at least 1 point and its 95 % paired bootst
 Questions, answered in this order: do different tasks choose different preferences; does a preference per task beat one global preference; does 54E beat the best single representation of P; does the penalty add to A1; is the gain larger with few labels; position against FactorCL, CoMM and the specialists; does anything remain once length, speaker and video are controlled.
 
 Movement of a representation with the preference is reported, but it does not count as useful information by itself.
+
+## Addition on 2026-12-24: seeds 43 and 44
+
+Requested by the user. For UR-FUNNY written after the results of seed 42 were known (no advantage present), before any result of seeds 43 and 44 was read. For MOSEI written before any A1 or 54E result.
+
+- Launch condition: runs finished, finite losses, no collapsed encoder at the centroid, complete evaluation (`health58.py`). It does not depend on which model is better.
+- Per comparison (54E - P, 54E - A1), as in Exp56: present in both 43 and 44 = confirmed; in one = not settled; in none = not confirmed. The result of seed 42 is always shown beside it.
+- The mean over the three seeds and the SD between seeds are shown, without a verdict. Baselines: same seeds, same rule for the comparisons with FactorCL and CoMM (secondary).

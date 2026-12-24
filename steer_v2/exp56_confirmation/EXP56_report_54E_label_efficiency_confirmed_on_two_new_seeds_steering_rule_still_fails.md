@@ -56,7 +56,7 @@ Shape is at 100 % for every model, so the mean over three factors is carried by 
 | 44 | deformation | -1.0 (-2.0, -0.1) [-3.2] | +1.6 (+0.7, +2.5) [+0.8] * | +2.6 (+1.8, +3.4) [+4.1] * |
 | 44 | mean | -0.1 (-0.5, +0.3) [-0.2] | +4.8 (+4.4, +5.2) [+4.9] * | +4.9 (+4.5, +5.3) [+5.1] * |
 
-At the centroid alone, 54E is as good as P (+0.6, +0.2, -0.1). The gain appears when the preference may be chosen, and the choice is stable: r2 at R for shape, u1 at U1 for deformation, h2 at U2 for texture, in 29, 29 and 27 or more of 30 draws.
+At the centroid alone, 54E is as good as P (+0.6, +0.2, -0.1). The gain appears when the preference may be chosen, and the choice is stable: r2 at R for shape, u1 at U1 for deformation, h2 at U2 for texture, in 30, 29 and 27 of 30 draws.
 
 ## By number of labels (secondary)
 
