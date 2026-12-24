@@ -5,6 +5,7 @@ D = C with one change: each HEAD receives its own objective (acquisition + coeff
 E = C with one change: the COMPLETE objective of each unique head (acquisition + removal) is multiplied by a detached scalar eta_i, the same at all preferences. eta_i = median |grad L_R| / median |grad L_Ui| of the acquisition terms on the
     shared base of encoder i (no adapters), at the centroid, no labels. eta = 1 for 20 updates, then recomputed every 50 from the last 10 measurements (one every 5 updates), changed by at most x2, always within [1/4, 4]
 AN, CN = A and C with one change: no exclusive routing. Each objective updates every encoder parameter it reaches (shared base, R adapters, U adapters), as in ordinary backpropagation; the heads keep their own objective.  Protocol: STEER_EXP50_NR_protocol_*.md
+    C1 = C with one change: adapter learning rate x1 instead of x10. It equals steer_exp50_lr A1 until the removal starts, so it continues from the complete state A1 saved at epoch 30 (read only).  Protocol: STEER_EXP50_C1_protocol_*.md
     AN has no removal (penalties are measured for the logs only). Both add read-only probes and gradient norms during the first 40 epochs
 Model, acquisition, mining, routing, 15 PaLoRA preferences, kernel, balancing, optimiser, schedule, seeds and number of loader workers are those of B
     python3 steer_v2/steer_exp50/train50c.py --config C        (an interrupted run continues from its last saved state)"""
@@ -172,20 +173,53 @@ def conflicts(m, groups, x1, x2, ctx, coef):
     return out
 
 
+def branch(path, m, opt, sch, st, steps):
+    """C1: takes over the complete state saved by A1 (weights, optimiser, scheduler, calibration buffers, log, random states). Loading is strict: anything missing or left over is an error"""
+    d = torch.load(path, map_location="cuda", weights_only=False); a1 = d["st"]; assert set(a1) == {"epoch", "step", "buf", "s", "log", "minutes"} and set(d["m"]) == set(m) and a1["step"] == steps and a1["epoch"] == d["sch"]["last_epoch"], "not the expected state of A1"
+    g, h = d["opt"]["param_groups"], opt.state_dict()["param_groups"]; assert [{k: v for k, v in q.items() if k != "lr"} for q in g] == [{k: v for k, v in q.items() if k != "lr"} for q in h] and d["sch"]["T_max"] == sch.T_max, "optimiser or schedule differ"
+    for k in m:
+        m[k].load_state_dict(d["m"][k])
+    opt.load_state_dict(d["opt"]); sch.load_state_dict(d["sch"]); st.update(a1); r = d["rng"]
+    random.setstate(r["python"]); np.random.set_state(r["numpy"]); torch.set_rng_state(r["torch"].cpu()); torch.cuda.set_rng_state_all([q.cpu() for q in r["cuda"]]); print("branched from", path, "after epoch", st["epoch"], "update", st["step"], flush=True)
+
+
+def same_as(ck, m):
+    """largest difference between the present weights and a saved snapshot"""
+    return max(float((v.float() - w.to(v.device).float()).abs().max()) for k in NETS for v, w in zip(m[k].state_dict().values(), torch.load(ck / f"{k}.pth", map_location="cpu", weights_only=True).values()))
+
+
+def sizes(m, Xv):
+    """C1, read-only: per layer, encoder and vertex, the median activation norm (final = encoder output before normalisation) and the adapter-to-base weight ratio; CKA of the encoder between vertices"""
+    sys.path.insert(0, os.path.join(HERE, "..", "steer_exp50_lr")); import measure50f as ME      # noqa: E702
+    o, H = {}, {}
+    with torch.no_grad():
+        for p in ("C", "R", "U1", "U2"):
+            lam = PREFS[p]
+            for k in (1, 2):
+                for ly, z in ME.layers(m[f"enc_m{k}"], Xv[k], (lam[0], lam[k])):
+                    o[f"size/{p}_M{k}_{ly}"] = float(z.norm(dim=1).median())
+                H[p, k] = encode(m, k, Xv[k], lam)
+            for (mm, ly), (b, d) in ME.Y.effective(m, lam).items():
+                o[f"adapter_over_base/{p}_{mm}_{ly}"] = float(sum(d.values()).norm() / b.norm()) if d else 0.0
+        for k in (1, 2):
+            o |= {f"cka/h{k}_{p}_{q}": MO.cka(H[p, k], H[q, k]) for p, q in (("C", "R"), ("C", "U1"), ("C", "U2"), ("R", "U1"), ("R", "U2"), ("U1", "U2"))}
+    return o
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--config", choices=["C", "D", "E", "AN", "CN"], required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--kernel", choices=["combo", "gauss"], default="combo")
-    ap.add_argument("--workers", type=int, default=20, help="20 as in A and B: the augmentations depend on it"); ap.add_argument("--tag", default=""); ap.add_argument("--test-epochs", type=int, default=0, help="TEST ONLY: compress the schedule to this many epochs"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--config", choices=["C", "D", "E", "AN", "CN", "C1"], required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--kernel", choices=["combo", "gauss"], default="combo")
+    ap.add_argument("--workers", type=int, default=20, help="20 as in A and B: the augmentations depend on it"); ap.add_argument("--tag", default=""); ap.add_argument("--test-epochs", type=int, default=0, help="TEST ONLY: compress the schedule to this many epochs"); ap.add_argument("--branch", default="", help="C1: run folder of A1 (default steer_exp50_lr_A1_s<seed>), or scratch"); a = ap.parse_args()
     from torch.utils.tensorboard import SummaryWriter
     from probe_encoders import Imgs
     global EP, EP_A, RAMP, EVERY_EP
     if a.test_epochs:
         EP, EP_A, RAMP, EVERY_EP = a.test_epochs, 1, 1, 1
-    EP_R = EP_A + RAMP; dev, t0 = "cuda", time.time(); root = E.PHASES["exp29"].parent; name = f"steer_exp50{a.tag}_{a.config}_s{a.seed}"; ck = root / "checkpoints" / name; out = root / "steer_exp50"; equal, balance = a.config == "D", a.config == "E"; free, removal = a.config in ("AN", "CN"), a.config != "AN"
+    EP_R = EP_A + RAMP; dev, t0 = "cuda", time.time(); root = E.PHASES["exp29"].parent; name = f"steer_exp50{a.tag}_{a.config}_s{a.seed}"; ck = root / "checkpoints" / name; out = root / "steer_exp50"; equal, balance = a.config == "D", a.config == "E"; free, removal = a.config in ("AN", "CN"), a.config != "AN"; one = a.config == "C1"; mult = 1 if one else LORA_LR_MULT; src = root / "checkpoints" / (a.branch or f"steer_exp50_lr_A1_s{a.seed}")
     if (ck / "DONE").exists():
         print("already trained", name); return
     ck.mkdir(parents=True, exist_ok=True); m = make(a.seed, dev); groups = free_groups(m) if free else T.exclusive_groups(m); is_ad = lambda n: any(s in n for s in T.LORA_KEYS)      # noqa: E731
     named = [(n, p) for k in NETS for n, p in m[k].named_parameters()]
-    opt = torch.optim.AdamW([{"params": [p for n, p in named if not is_ad(n)], "lr": 3e-4}, {"params": [p for n, p in named if is_ad(n)], "lr": 3e-4 * LORA_LR_MULT}], weight_decay=1e-4)
+    opt = torch.optim.AdamW([{"params": [p for n, p in named if not is_ad(n)], "lr": 3e-4}, {"params": [p for n, p in named if is_ad(n)], "lr": 3e-4 * mult}], weight_decay=1e-4)
     sch = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EP)
     ds = E.MinedViews(DATA, str(E.PHASES["exp14"] / "dataset" / "trifeature_v2_A_C_train_extra7200"), np.load(os.path.join(HERE, "..", "exp22_mined_positives", "assets", f"mining9600_s{a.seed}.npz"))["full"]); assert len(ds) == 9600
     gs, gl = torch.Generator(), torch.Generator()
@@ -199,10 +233,12 @@ def main():
         for k in m:
             m[k].load_state_dict(d["m"][k])
         print("continues after epoch", st["epoch"], flush=True)
+    elif one and a.branch != "scratch":
+        branch(src / "state_ep030.pt", m, opt, sch, st, EP_A * len(dl))
     if balance:
         st.setdefault("eta", {"U1": 1.0, "U2": 1.0}); st.setdefault("norms", {1: [], 2: []})
     tb = SummaryWriter(str(out / "tb" / name), purge_step=st["step"] or None); L = len(dl); total = EP * L; prev_min = st["minutes"]
-    tr = MO.Track(tb, str(out / "live" / f"{name}.csv"), st["step"], total, prev_min, t0); evals = MO.eval_epochs(EP, EP_R, RAMP, L, NCAL) | ({e: "early training" for e in range(5, EP_R, 5) if e not in MO.eval_epochs(EP, EP_R, RAMP, L, NCAL)} if free else {}); shg = torch.Generator(dev).manual_seed(77)
+    tr = MO.Track(tb, str(out / "live" / f"{name}.csv"), st["step"], total, prev_min, t0); evals = MO.eval_epochs(EP, EP_R, RAMP, L, NCAL) | ({e: "early training" for e in range(5, EP_R, 5) if e not in MO.eval_epochs(EP, EP_R, RAMP, L, NCAL)} if free else {}); evals = {e: "C1" for e in (30, 40, 50, 60, 80, 100, 120, 150, 175, 200)} | {EP_R + 1 + NCAL // L: "just after removal starts"} if one else evals; big = [e["size/worst"] for e in st["log"] if "size/worst" in e][:1]; shg = torch.Generator(dev).manual_seed(77)
     print(name, "| data ready", f"{time.time() - t0:.0f} s | updates {total} | adapters {sum(p.numel() for n, p in named if is_ad(n))} | parameters {sum(p.numel() for _, p in named)}", flush=True)
 
     @torch.no_grad()
@@ -229,11 +265,22 @@ def main():
         path.mkdir(parents=True, exist_ok=True)
         for k, v in m.items():                                         # club_1, club_2 = untrained parts of the common loader; no objective uses them
             torch.save(v.state_dict(), path / f"{k}.pth")
-        cfg = dict(name=name, configuration=a.config, arm="cond", lam=None, loss_weight="lambda", sigma=0.0, seed=a.seed, latent_dim=256, proj_dim=128, head_hidden=None, placement="all", encoder="lora_alexnet", lora_alpha=LORA_ALPHA, lora_rank=LORA_RANK, lora_lr_mult=LORA_LR_MULT, adapter_init="steer",
+        cfg = dict(name=name, configuration=a.config, arm="cond", lam=None, loss_weight="lambda", sigma=0.0, seed=a.seed, latent_dim=256, proj_dim=128, head_hidden=None, placement="all", encoder="lora_alexnet", lora_alpha=LORA_ALPHA, lora_rank=LORA_RANK, lora_lr_mult=mult, adapter_init="steer",
                   routing="none" if free else "exclusive", schedule="palora", prefs_per_step=len(GRID), active=["R", "U1", "U2"], kernel=a.kernel, rho=Q.RHO, penalties_applied=removal, conditioning="continuous", neighbour_fraction=Q.FRAC, equal_head_weights=equal, acquisition_balance=dict(eta=st["eta"], bounds=[1 / ETA_MAX, ETA_MAX]) if balance else None, penalties_start_update=st["start"], first_coefficients=st["first"], last_coefficients=st["coef"], updates=st["step"], epochs=ep_, minutes=st["minutes"], command=" ".join(sys.argv))
         json.dump(cfg, open(path / "config.json", "w"), indent=1); json.dump(st["log"], open(path / "train_log.json", "w")); (path / "DONE").touch()
 
+    def look():
+        """C1: sizes on the validation images; warns if an encoder output is more than 10 times its largest value at the start"""
+        with MO.keep_rng():
+            q = sizes(m, Xv)
+        q["size/worst"] = w = max(v for k, v in q.items() if k.startswith("size/") and k.endswith("_final")); big[:] = big or [w]; tr(st["epoch"], st["step"], q); st["log"].append(dict(kind="size", step=st["step"], epoch=st["epoch"], **{k: float(f"{v:.5g}") for k, v in q.items()}))
+        print(f"    encoder output before normalisation, C | R | U1 | U2: h1 {' | '.join('%.3g' % q[f'size/{p}_M1_final'] for p in ('C', 'R', 'U1', 'U2'))}; h2 {' | '.join('%.3g' % q[f'size/{p}_M2_final'] for p in ('C', 'R', 'U1', 'U2'))}; largest adapter/base {max(v for k, v in q.items() if k.startswith('adapter')):.2f}" + (f"  WARNING: more than 10 x the first value {big[0]:.3g}" if w > 10 * big[0] else ""), flush=True)
+
+    if one and st["epoch"] == EP_A and a.branch != "scratch":         # the state of A1, saved again under this name for the evaluation at epoch 30
+        print("largest difference to the epoch-30 snapshot of A1:", same_as(src / "snapshots" / f"ep{EP_A:03d}", m), flush=True); save(ck / "snapshots" / f"ep{EP_A:03d}", EP_A); look()
     for ep in range(st["epoch"], EP):
+        if one and ep == EP_R and (src / "snapshots" / f"ep{EP_R:03d}" / "DONE").exists():
+            print("before removal, largest difference to the weights of A1 at the same epoch:", same_as(src / "snapshots" / f"ep{EP_R:03d}", m), flush=True)
         gs.manual_seed(a.seed * 100000 + 500 + ep); gl.manual_seed(a.seed * 100000 + 50500 + ep)
         if ep >= EP_R and (ep - EP_R) % EVERY_EP == 0:                 # median squared distances at the centroid, every 10 epochs
             Z = features(Xt, C); sub = np.random.default_rng(0).choice(9600, 3000, replace=False); st["med"] = {k: Q.median_sqdist(Z[k][sub]) for k in HEADS}; st["start"] = st["step"] if st["start"] is None else st["start"]
@@ -295,10 +342,12 @@ def main():
             with MO.keep_rng():
                 lv = probe(features, PREFS)
             tr(ep + 1, st["step"], lv); st["log"].append(dict(kind="validation", step=st["step"], epoch=ep + 1, when=evals[ep + 1], **{k: round(v, 2) for k, v in lv.items()})); print(f"  VALIDATION after epoch {ep + 1} ({evals[ep + 1]})\n{probe.show(lv)}", flush=True)
+            if one:
+                look()
             cn = next((e for e in reversed(st["log"]) if e["kind"] == "step" and "neighbourhood/neighbours_mean/M1" in e), None)
             if cn:
                 g_ = lambda k: cn[f"neighbourhood/{k}"]; print(f"    neighbourhoods: overlap between modalities {g_('overlap_modalities'):.2f} (chance {g_('overlap_modalities_chance'):.2f}); weight on the same shape (label, display only) {cn['LOG_ONLY_weight_on_same_shape/M1']:.2f} / {cn['LOG_ONLY_weight_on_same_shape/M2']:.2f}", flush=True)      # noqa: E731
-        if (ep + 1) % every == 0 or ep + 1 == EP:
+        if (ep + 1) % every == 0 or ep + 1 == EP or one and ep + 1 in evals:
             geo = geometry(st["step"]); tr(ep + 1, st["step"], geo); st["log"].append(dict(kind="geometry", step=st["step"], epoch=ep + 1, **geo)); save(ck / "snapshots" / f"ep{ep + 1:03d}", ep + 1)
             if ep + 1 < EP:                                            # written whole, then renamed
                 torch.save(dict(m={k: v.state_dict() for k, v in m.items()}, opt=opt.state_dict(), sch=sch.state_dict(), st=st), ck / "state.tmp"); os.replace(ck / "state.tmp", ck / "state.pt")
