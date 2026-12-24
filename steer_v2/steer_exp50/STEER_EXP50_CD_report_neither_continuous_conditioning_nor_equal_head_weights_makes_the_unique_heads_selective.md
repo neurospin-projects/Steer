@@ -65,9 +65,9 @@ At the R vertex the encoder itself holds little texture (15.9/11.6 in h2, D), so
 
 The rule compares the weight on images of the same shape in C with that of the groups in B: 0.918 against 0.798 (M1) and 0.832 against 0.765 (M2), so better in both. On identical heads the answer is mixed: in C's own heads, groups would do better for M1 (0.986) and worse for M2 (0.765). A better reference did not give cleaner heads.
 
-## What the penalty sees
+## What the penalty sees (corrected 2026-12-24)
 
-The penalty on u2 is already 0.017 in A, where shape is read at 98 %, and 0.002-0.003 in B, C and D, where it is still read at 82-97 % at the centroid. These are medians over the training preferences, not values at the centroid. They suggest that the penalty is nearly satisfied while shape remains easy to decode. This is a reading made after the results, not a test.
+The penalty on u2 is 0.017 in A and 0.002-0.003 in B, C and D **on average over the training preferences**. The centroid is not one of them. Logged at the centroid, it is 0.016 in C and 0.007 in D, against 0.002 and 0.001 at the U2 vertex, and about 0 with shuffled references (medians over the last 20 % of training; not logged for A and B). An earlier version of this section suggested that the penalty was nearly satisfied. That is not shown at the centroid: it is small there, but clearly above chance. Whether it responds to the remaining shape is tested by the [diagnostic](STEER_EXP50_DIAG_protocol_does_the_removal_penalty_see_the_shape_left_in_the_unique_heads.md).
 
 ## UR-FUNNY C
 
