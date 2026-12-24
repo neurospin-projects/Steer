@@ -18,4 +18,4 @@ export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz_${SLURM_JOB_ID}_${SLURM_A
 IFS=, read -ra A <<< "$RUNS"; IFS=: read -r X d c s <<< "${A[$SLURM_ARRAY_TASK_ID]}"; r="REF_$d"; cd "$SCRATCH/icml_v2/steer_v2/exp53_realdata" || exit 1; echo "run: $X $d $c $s"
 timeout -k 30 900 python validate53.py --dataset "$d" --quick > "$STEER_V2_OUT/logs/${SLURM_JOB_NAME}_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.checks" 2>&1 && timeout -k 30 600 python check53.py --dataset "$d" >> "$STEER_V2_OUT/logs/${SLURM_JOB_NAME}_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.checks" 2>&1 || { echo "CHECKS FAILED"; exit 1; }
 echo "checks passed $(date)"; REFARG=; case $c in vision|text|joint) REFARG="--reference ${!r}";; esac
-python train53.py --exp "$X" --dataset "$d" --config "$c" --sampling "$s" $REFARG; F=$?; echo "FINISHED $X $d $c $s failures=$F $(date)"; exit $F
+if [[ " CoMM FactorCL SimCLR " == *" $c "* ]]; then python ../exp58_realdata_steer/base58.py --dataset "$d" --method "$c" --sampling "$s"; else python train53.py --exp "$X" --dataset "$d" --config "$c" --sampling "$s" $REFARG; fi; F=$?; echo "FINISHED $X $d $c $s failures=$F $(date)"; exit $F
