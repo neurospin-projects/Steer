@@ -7,7 +7,7 @@ import numpy as np
 
 ap = argparse.ArgumentParser(); J = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "icml_outputs", "jeanzay"); ap.add_argument("--dir", default=os.path.join(J, "steer_exp50")); ap.add_argument("--ck", default=os.path.join(J, "checkpoints")); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--tag", default=""); a = ap.parse_args()
 D, cfg, log, PC = {}, {}, {}, {}; EV = lambda n: json.load(open(os.path.join(a.dir, "eval", n + ".json")))      # noqa: E731
-for c in "ABCD":
+for c in "ABCDE":
     n = f"steer_exp50{a.tag}_{c}_s{a.seed}"; p = os.path.join(a.dir, "eval", n + ".json")
     if os.path.exists(p):
         D[c] = json.load(open(p)); cfg[c] = json.load(open(os.path.join(a.ck, n, "config.json"))); log[c] = json.load(open(os.path.join(a.ck, n, "train_log.json")))
@@ -85,6 +85,12 @@ def compare(x, y):
 for c in D:
     p = os.path.join(a.ck, f"steer_exp50{a.tag}_{c}_s{a.seed}", "reference.json"); read[c]["reference"] = json.load(open(p)) if os.path.exists(p) else None
 table("Quality of the conditioning variable: weight given to images of the same shape (label used here only), same final heads, batches of 128 images", ["run", "heads of", "k-means groups (B)", "continuous (C, D)", "groups found, of 15"], [[c, k, f"{q['same_shape_weight_groups']:.3f}", f"{q['same_shape_weight_continuous']:.3f}", q["groups"]] for c in D if read[c]["reference"] for k, q in read[c]["reference"].items()])
+if "C" in D and "E" in D:                                          # acquisition balance: protocol STEER_EXP50_ACQ
+    q = compare("C", "E"); d_ = lambda r, f, p, k: v("E", "refit", p, r, f, k) - v("C", "refit", p, r, f, k); LM = ("linear", "mlp")      # noqa: E731
+    q["texture_gain"] = {f"{r} at {p}": {k: d_(r, "U2", p, k) for k in LM} for r in ("h2", "u2") for p in ("C", "U2")}; q["texture_recovered"] = all(d_("h2", "U2", p, k) >= 10 for p in ("C", "U2") for k in LM) and all(d_("u2", "U2", p, k) > 0 for p in ("C", "U2") for k in LM)
+    q["deformation_kept"] = all(d_(r, "U1", p, k) >= -3 for r in ("h1", "u1") for p in ("C", "U1") for k in LM); q["shape_kept_in_r"] = all(d_(r, "R", p, k) >= -3 for r in ("r1", "r2") for p in ("C", "R") for k in LM); q["no_head_dirtier"] = all(z["unwanted"]["E"]["mlp"] < z["unwanted"]["C"]["mlp"] + 10 for z in q["heads"].values())
+    q["success"] = q["texture_recovered"] and q["deformation_kept"] and q["shape_kept_in_r"] and q["encoder_steering_maintained"] and q["no_head_dirtier"]; read["C_vs_E"] = q; ee = [e for e in log["E"] if e["kind"] == "step" and "eta/U1" in e]
+    table("E: acquisition balance over training (median per window)", ["updates", "eta U1", "eta U2"] + [f"{n_} M{k}" for k in (1, 2) for n_ in ("norm L_R", "norm L_U", "cosine")], [[f"{x0}-{x1_}"] + [f"{np.median([e[k] for e in ee if x0 <= e['step'] < x1_]):.3f}" for k in ["eta/U1", "eta/U2"] + [f"base_gradient_centroid/{n_}_M{k}" for k in (1, 2) for n_ in ("LR", "LU", "cos")]] for x0, x1_ in ((0, 180), (180, 540), (540, 720), (720, 1800), (1800, 2700), (2700, 3601)) if any(x0 <= e["step"] < x1_ for e in ee)])
 if "B" in D and "C" in D:                                          # question 1: conditioning
     q = compare("B", "C"); rb, rc = read["B"]["reference"], read["C"]["reference"]; q["reference_better"] = {k: rc[k]["same_shape_weight_continuous"] >= rb[k]["same_shape_weight_groups"] for k in rc} if rb and rc else None
     n1, n2 = ([r for r in HE if q[s_][r]] for s_ in ("selective_at_the_centroid", "selective_at_the_own_vertex")); better = [k for k, z in q["heads"].items() if z["unwanted"]["C"]["mlp"] <= z["unwanted"]["B"]["mlp"] - 10 and z["unwanted"]["C"]["linear"] <= z["unwanted"]["B"]["linear"] + 3]; worse = [k for k, z in q["heads"].items() if z["unwanted"]["C"]["mlp"] >= z["unwanted"]["B"]["mlp"] + 10]

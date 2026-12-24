@@ -82,4 +82,20 @@ sd = []; Ds = run(cE, cH, True, True, shadow=sd); ch = [q for o in hd for q in h
 ma, mb, da, db = {}, {}, {}, {}; a2 = run(cE, cE, True, False, meas=ma, detail=da); b2 = run(cE, cH, True, True, meas=mb, detail=db); check("measuring does not change the update", max(gap(a2, A, params), gap(b2, B_, params)) < 1e-9)
 check("encoder coefficients are calibrated on the same numbers in C and D", all(abs(ma[k] - mb[k]) < 1e-9 * (1 + ma[k]) for k in ma if k[0] == "E") and all(abs(ma[f"H{k[1:]}"] - ma[k]) < 1e-12 for k in ma if k[0] == "E"))
 check("per-preference strength: 10 active preferences per head", len(da) == 40 and len(db) == 40 and all(v == v and abs(v) < 1e9 for d in db.values() for v in d.values()))
+# 3. E: eta multiplies the complete unique objectives, nothing else
+et = {"U1": .5, "U2": 3.0}; G = run(cE, cE, True, False, eta=et); ref = {k: torch.zeros_like(q) for k, q in params.items()}
+for lam in prefs:                                             # by hand
+    acq, pen = X.terms(m, x1, x2, lam, ctx, True); l_ = sum(lam[j] / 15 * et.get(o, 1.0) * (acq[o] + sum(cE[k] * pen[k] for k in pen if X.OF[k] == o)) for j, o in enumerate(("R", "U1", "U2")) if lam[j] > 0)
+    for o in gr:
+        if o in acq:
+            part = lam[("R", "U1", "U2").index(o)] / 15 * et.get(o, 1.0) * (acq[o] + sum(cE[k] * pen[k] for k in pen if X.OF[k] == o)); sel = [k for k in params if id(params[k]) in {id(q) for q in gr[o]}]
+            for k, t in zip(sel, torch.autograd.grad(part, [params[k] for k in sel], retain_graph=True, allow_unused=True)):
+                ref[k] += 0 if t is None else t
+check("E = lambda_R L_R + eta_i lambda_Ui L_Ui by hand, complete objectives", gap(G, ref, params) < 1e-9, f"{gap(G, ref, params):.1e}"); check("eta = 1 gives C", gap(run(cE, cE, True, False, eta={"U1": 1.0, "U2": 1.0}), A, params) < 1e-12)
+mc, me_, dc, de = {}, {}, {}, {}; run(cE, cE, True, False, meas=mc, detail=dc); run(cE, cE, True, False, meas=me_, detail=de, eta=et)
+check("E: removal / acquisition is unchanged, in every head and at every preference in the encoder", all(abs(mc[f"E/rem/{k}"] / mc[f"E/acq/{k}"] - me_[f"E/rem/{k}"] / me_[f"E/acq/{k}"]) < 1e-9 for k in X.HEADS) and all(abs(dc[q]["encoder_ratio"] - de[q]["encoder_ratio"]) < 1e-9 for q in dc))
+check("E: the same factor at every preference", all(abs(de[q]["head_acquisition_applied"] / dc[q]["head_acquisition_applied"] - et.get(X.OF[q[0]], 1.0)) < 1e-9 for q in dc if dc[q]["head_acquisition_applied"] > 0))
+before = grads(lambda: None); nb_ = X.base_norms(m, x1, x2, ctx); acq = X.terms(m, x1, x2, X.C, ctx, False)[0]; kb = [k for k in ke if k.startswith("enc_m2") and not any(q in k for q in ("A_r", "B_r", "A_u", "B_u"))]; hand = [torch.cat([(torch.zeros_like(params[k]) if t is None else t).flatten() for k, t in zip(kb, torch.autograd.grad(acq[o], [params[k] for k in kb], retain_graph=True, allow_unused=True))]).norm() for o in ("R", "U2")]
+check("E: measured norms = gradients on the base only, and no .grad is written", abs(nb_[2][0] / float(hand[0]) - 1) < 1e-9 and abs(nb_[2][1] / float(hand[1]) - 1) < 1e-9 and all(q.grad is None for q in params.values()))
+check("E: eta is the ratio of medians, with limits x2 and [1/4, 4]", abs(X.new_eta([(1, 2, 0), (3, 2, 0), (2, 2, 0)], 1.0) - 1) < 1e-6 and X.new_eta([(9, 1, 0)], 1.0) == 2 and X.new_eta([(9, 1, 0)], 3.0) == 4 and X.new_eta([(1, 90, 0)], .3) == .25)
 print("VERIFY", "FAIL: " + "; ".join(bad) if bad else "PASS"); sys.exit(bool(bad))

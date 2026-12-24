@@ -2,6 +2,8 @@
 C = B with one change: the removal is conditioned continuously on r of the other modality (conditional.py), not on k-means groups. It starts at epoch 40, where the penalties of A and B started
 D = C with one change: each HEAD receives its own objective (acquisition + coefficient x removal) with the same weight at every sampled preference where its weight is not exactly zero. The total weight per update is that
     of C.  The ENCODERS keep the preference-weighted objective of C.  Two coefficients per head by the same rule: from preference-weighted head gradients (encoder, as in C) and from the equal-weight ones (head)
+E = C with one change: the COMPLETE objective of each unique head (acquisition + removal) is multiplied by a detached scalar eta_i, the same at all preferences. eta_i = median |grad L_R| / median |grad L_Ui| of the acquisition terms on the
+    shared base of encoder i (no adapters), at the centroid, no labels. eta = 1 for 20 updates, then recomputed every 50 from the last 10 measurements (one every 5 updates), changed by at most x2, always within [1/4, 4]
 Model, acquisition, mining, routing, 15 PaLoRA preferences, kernel, balancing, optimiser, schedule, seeds and number of loader workers are those of B
     python3 steer_v2/steer_exp50/train50c.py --config C        (an interrupted run continues from its last saved state)"""
 import argparse
@@ -29,6 +31,7 @@ T = E.T; HEADS = ("r1", "r2", "u1", "u2"); NETS = E.NETS; GRID = T.GRID; C = PRE
 OF = {"r1": "R", "r2": "R", "u1": "U1", "u2": "U2"}
 EP, EP_A, RAMP, EVERY_EP = 200, 30, 10, 10                         # epochs
 NCAL, MEAS, RECAL = 20, 5, 50                                       # updates
+ETA_MAX, ETA_KEEP = 4.0, 10                                         # E: bounds [1/4, 4]; measurements in the median
 
 
 def terms(m, x1, x2, lam, ctx, need_pen):
@@ -70,14 +73,14 @@ def _add(ps, gs):
 flat = lambda gs: torch.cat([g.flatten() for g in gs if g is not None]).double()      # noqa: E731
 
 
-def accumulate(m, groups, prefs, x1, x2, ctx, cE, cH, need_pen, equal, meas=None, detail=None, shadow=None):
+def accumulate(m, groups, prefs, x1, x2, ctx, cE, cH, need_pen, equal, meas=None, detail=None, shadow=None, eta=None):
     """adds the routed gradient to .grad, one preference at a time.   encoder: l_o / N (acq_o + sum cE D), always.   heads: the same with cH (C), or w_o (acq_o + sum cH D) at each of the n_o preferences with l_o > 0 (D),
     w_o = (sum of l_o / N) / n_o, so that the total weight is that of C.
     meas: norms of the summed head gradients of acquisition and removal, "E" preference-weighted, "H" with the head weights.   detail: removal strength at each active preference (index in GRID)
     shadow: list filled with the head gradients the preference-weighted objective would give (only for gradient clipping on real data)"""
-    enc, hd = split(m, groups); N, tot, mg, sh = len(prefs), {}, {}, {}; even = {o: sum(l_[j] for l_ in prefs) / N / max(1, sum(l_[j] > 0 for l_ in prefs)) for j, o in enumerate(("R", "U1", "U2"))}
+    eta = eta or {}; enc, hd = split(m, groups); N, tot, mg, sh = len(prefs), {}, {}, {}; even = {o: sum(l_[j] for l_ in prefs) / N / max(1, sum(l_[j] > 0 for l_ in prefs)) for j, o in enumerate(("R", "U1", "U2"))}
     for ip, lam in enumerate(prefs):
-        acq, pen = terms(m, x1, x2, lam, ctx, need_pen); w = dict(zip(("R", "U1", "U2"), lam)); wE = {o: w[o] / N for o in acq}; wH = even if equal else wE
+        acq, pen = terms(m, x1, x2, lam, ctx, need_pen); w = dict(zip(("R", "U1", "U2"), lam)); w0 = {o: w[o] / N for o in acq}; wE = {o: v * eta[o] if o in eta else v for o, v in w0.items()}; wH = {o: v * eta[o] if o in eta else v for o, v in even.items()} if equal else wE      # eta (E only) multiplies acquisition and removal together
         if meas is not None or detail is not None:
             for k, p in pen.items():
                 o = OF[k]; ps = list(m[f"proj_{k}"].parameters()); ga, gr = (flat(torch.autograd.grad(l_, ps, retain_graph=True)) for l_ in (acq[o], p))
@@ -97,14 +100,27 @@ def accumulate(m, groups, prefs, x1, x2, ctx, cE, cH, need_pen, equal, meas=None
                 if shadow is not None:
                     sh[o] = [x + y for x, y in zip(sh[o], g[len(enc[o]):])] if o in sh else list(g[len(enc[o]):])
                 _add(hd[o], torch.autograd.grad(wH[o] * lH, hd[o], retain_graph=more))
-            tot[o] = tot.get(o, 0) + wE[o] * acq[o].detach()
+            tot[o] = tot.get(o, 0) + w0[o] * acq[o].detach()      # logged without eta
         for k, p in pen.items():
-            tot[f"D_{k}"] = tot.get(f"D_{k}", 0) + p.detach() * wE[OF[k]]; tot[f"w_{k}"] = tot.get(f"w_{k}", 0) + wE[OF[k]]
+            tot[f"D_{k}"] = tot.get(f"D_{k}", 0) + p.detach() * w0[OF[k]]; tot[f"w_{k}"] = tot.get(f"w_{k}", 0) + w0[OF[k]]
     if meas is not None:
         meas.update({f"{s_}/{nm}/{k}": float(v.norm()) for (s_, nm, k), v in mg.items()})
     if shadow is not None:
         shadow += [g for v in sh.values() for g in v]
     return {k: float(v) for k, v in tot.items()}
+
+
+def base_norms(m, x1, x2, ctx):
+    """E: norms of the acquisition gradients of L_R and L_Ui on the shared base of encoder i, at the centroid, not weighted; and their cosine"""
+    acq, _ = terms(m, x1, x2, C, ctx, False); o = {}
+    for k in (1, 2):
+        ps = [p for n, p in m[f"enc_m{k}"].named_parameters() if not any(a in n for a in ("A_r", "B_r", "A_u", "B_u"))]; gr, gu = (flat(torch.autograd.grad(acq[q], ps, retain_graph=True, allow_unused=True, materialize_grads=True)) for q in ("R", f"U{k}")); o[k] = float(gr.norm()), float(gu.norm()), float(F.cosine_similarity(gr, gu, 0))
+    return o
+
+
+def new_eta(norms, old=1.0):
+    """median |L_R| / median |L_Ui|, at most x2 from the last value, within [1/4, 4]"""
+    e = float(np.median([q[0] for q in norms])) / (float(np.median([q[1] for q in norms])) + 1e-8); return float(np.clip(np.clip(e, old / 2, old * 2), 1 / ETA_MAX, ETA_MAX))
 
 
 def watch(nb, ctx, z, n, gen):
@@ -139,14 +155,14 @@ def conflicts(m, groups, x1, x2, ctx, coef):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--config", choices=["C", "D"], required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--kernel", choices=["combo", "gauss"], default="combo")
+    ap = argparse.ArgumentParser(); ap.add_argument("--config", choices=["C", "D", "E"], required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--kernel", choices=["combo", "gauss"], default="combo")
     ap.add_argument("--workers", type=int, default=20, help="20 as in A and B: the augmentations depend on it"); ap.add_argument("--tag", default=""); ap.add_argument("--test-epochs", type=int, default=0, help="TEST ONLY: compress the schedule to this many epochs"); a = ap.parse_args()
     from torch.utils.tensorboard import SummaryWriter
     from probe_encoders import Imgs
     global EP, EP_A, RAMP, EVERY_EP
     if a.test_epochs:
         EP, EP_A, RAMP, EVERY_EP = a.test_epochs, 1, 1, 1
-    EP_R = EP_A + RAMP; dev, t0 = "cuda", time.time(); root = E.PHASES["exp29"].parent; name = f"steer_exp50{a.tag}_{a.config}_s{a.seed}"; ck = root / "checkpoints" / name; out = root / "steer_exp50"; equal = a.config == "D"
+    EP_R = EP_A + RAMP; dev, t0 = "cuda", time.time(); root = E.PHASES["exp29"].parent; name = f"steer_exp50{a.tag}_{a.config}_s{a.seed}"; ck = root / "checkpoints" / name; out = root / "steer_exp50"; equal, balance = a.config == "D", a.config == "E"
     if (ck / "DONE").exists():
         print("already trained", name); return
     ck.mkdir(parents=True, exist_ok=True); m = make(a.seed, dev); groups = T.exclusive_groups(m); is_ad = lambda n: any(s in n for s in T.LORA_KEYS)      # noqa: E731
@@ -165,6 +181,8 @@ def main():
         for k in m:
             m[k].load_state_dict(d["m"][k])
         print("continues after epoch", st["epoch"], flush=True)
+    if balance:
+        st.setdefault("eta", {"U1": 1.0, "U2": 1.0}); st.setdefault("norms", {1: [], 2: []})
     tb = SummaryWriter(str(out / "tb" / name), purge_step=st["step"] or None); L = len(dl); total = EP * L; prev_min = st["minutes"]
     tr = MO.Track(tb, str(out / "live" / f"{name}.csv"), st["step"], total, prev_min, t0); evals = MO.eval_epochs(EP, EP_R, RAMP, L, NCAL); shg = torch.Generator(dev).manual_seed(77)
     print(name, "| data ready", f"{time.time() - t0:.0f} s | updates {total} | adapters {sum(p.numel() for n, p in named if is_ad(n))} | parameters {sum(p.numel() for _, p in named)}", flush=True)
@@ -194,7 +212,7 @@ def main():
         for k, v in m.items():                                         # club_1, club_2 = untrained parts of the common loader; no objective uses them
             torch.save(v.state_dict(), path / f"{k}.pth")
         cfg = dict(name=name, configuration=a.config, arm="cond", lam=None, loss_weight="lambda", sigma=0.0, seed=a.seed, latent_dim=256, proj_dim=128, head_hidden=None, placement="all", encoder="lora_alexnet", lora_alpha=LORA_ALPHA, lora_rank=LORA_RANK, lora_lr_mult=LORA_LR_MULT, adapter_init="steer",
-                  routing="exclusive", schedule="palora", prefs_per_step=len(GRID), active=["R", "U1", "U2"], kernel=a.kernel, rho=Q.RHO, penalties_applied=True, conditioning="continuous", neighbour_fraction=Q.FRAC, equal_head_weights=equal, penalties_start_update=st["start"], first_coefficients=st["first"], last_coefficients=st["coef"], updates=st["step"], epochs=ep_, minutes=st["minutes"], command=" ".join(sys.argv))
+                  routing="exclusive", schedule="palora", prefs_per_step=len(GRID), active=["R", "U1", "U2"], kernel=a.kernel, rho=Q.RHO, penalties_applied=True, conditioning="continuous", neighbour_fraction=Q.FRAC, equal_head_weights=equal, acquisition_balance=dict(eta=st["eta"], bounds=[1 / ETA_MAX, ETA_MAX]) if balance else None, penalties_start_update=st["start"], first_coefficients=st["first"], last_coefficients=st["coef"], updates=st["step"], epochs=ep_, minutes=st["minutes"], command=" ".join(sys.argv))
         json.dump(cfg, open(path / "config.json", "w"), indent=1); json.dump(st["log"], open(path / "train_log.json", "w")); (path / "DONE").touch()
 
     for ep in range(st["epoch"], EP):
@@ -223,8 +241,13 @@ def main():
                 ramp = min(1.0, max(0.0, (since - NCAL + 1) / (RAMP * L))) if since >= NCAL else 0.0
                 coef = {w_: {k: ramp * v for k, v in st["coef"][w_].items()} for w_ in "EH"}
             meas = {} if on and (since < NCAL or step % MEAS == 0) else None; detail = {} if on and since >= NCAL and step % 50 == 0 else None
+            if balance and (step < NCAL or step % MEAS == 0):          # read-only; numbers only
+                for k, q_ in base_norms(m, x1, x2, ctx).items():
+                    st["norms"][k].append(q_); del st["norms"][k][:-(NCAL if step < NCAL else ETA_KEEP)]
+            if balance and step >= NCAL and (step - NCAL) % RECAL == 0:
+                st["eta"] = {f"U{k}": new_eta(st["norms"][k], st["eta"][f"U{k}"]) for k in (1, 2)}
             opt.zero_grad(set_to_none=True); prefs = schedule_prefs("palora", GRID, step, total)
-            q = accumulate(m, groups, prefs, x1, x2, ctx, coef["E"], coef["H"], on, equal, meas, detail)
+            q = accumulate(m, groups, prefs, x1, x2, ctx, coef["E"], coef["H"], on, equal, meas, detail, eta=st["eta"] if balance else None)
             if not all(math.isfinite(v) for v in q.values()):
                 raise RuntimeError(f"non-finite loss at update {step}: {q}")
             if meas:
@@ -234,6 +257,8 @@ def main():
             if step % 10 == 0:
                 info = {f"loss_weighted/L_{o}": q[o] for o in ("R", "U1", "U2")} | {f"penalty/{k}": q[f"D_{k}"] / q[f"w_{k}"] for k in HEADS if f"D_{k}" in q} | {"schedule/conditional_ramp": rho, "schedule/removal_ramp": ramp, "schedule/lr": opt.param_groups[0]["lr"]}
                 info |= {f"coefficient_{n_}/{k}": v for w_, n_ in (("E", "encoder"), ("H", "head")) for k, v in coef[w_].items()} | ({f"removal_over_acquisition_head/{k}": coef["H"].get(k, 0.0) * meas[f"H/rem/{k}"] / meas[f"H/acq/{k}"] for k in HEADS} if meas else {})
+                if balance:
+                    info |= {f"eta/U{k}": st["eta"][f"U{k}"] for k in (1, 2)} | {f"base_gradient_centroid/{n_}_M{k}": st["norms"][k][-1][j] for k in (1, 2) for j, n_ in enumerate(("LR", "LU", "cos"))}
                 if on and step % 50 == 0:
                     y_ = inside[ctx["im"]]; hz = {k: encode(m, k, (x1[:2 * E.B], x2)[k - 1], C).detach() for k in (1, 2)}; zc = {k: m[f"proj_{k}"](hz[int(k[1])]).detach() for k in HEADS}
                     info |= conflicts(m, groups, x1, x2, ctx, coef["E"]) | watch(ctx["nb"], ctx, zc, E.B, shg) | {f"LOG_ONLY_weight_on_same_shape/M{k}": float((n_ * (y_[:, None] == y_[None])).sum(1).mean()) for k, n_ in ctx["nb"].items()}
