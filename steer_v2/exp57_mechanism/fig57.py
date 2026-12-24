@@ -47,7 +47,7 @@ for i, (b, u, t) in enumerate(ENC):
     for j, tr in enumerate(("original", "standardised", "whitened", "pca95")):
         for m in M:
             p = "C" if m == "P" else u; y = [A[m, p, b, tr, t, f] for f in fr]; ax[i, j].errorbar([100 * f for f in fr], [v[0] for v in y], yerr=[v[1] for v in y], color=COL[m], marker=MK[m], label=m, elinewidth=.8); rows += [[b, p, tr, m, t, f, v[3], v[0], v[1], v[2]] for f, v in zip(fr, y)]
-        ax[i, j].set(xscale="log", title=f"{t}, {tr.replace('pca95', 'PCA 95 % of variance')}"); ax[i, j].set_xticks([1, 5, 10, 25, 100], ["1", "5", "10", "25", "100"]); ax[i, j].minorticks_off()
+        ax[i, j].set(xscale="log", title=f"{t}, {tr.replace('pca95', 'PCA 95 %')}"); ax[i, j].set_xticks([1, 5, 10, 25, 100], ["1", "5", "10", "25", "100"]); ax[i, j].minorticks_off()
 [q.set_xlabel("labels, %") for q in ax[1]]; [q.set_ylabel("accuracy, held-out") for q in ax[:, 0]]; finish(fig, "fig3_label_efficiency_by_transform", rows, ax[0, 0])
 
 g = {(x["model"], x["pref"], x["rep"]): x for x in R["spectra"]}; pts = {p: (1 / 3, 1 / 3, 1 / 3) if p == "C" else dict(R=(1, 0, 0), U1=(0, 1, 0), U2=(0, 0, 1)).get(p) or tuple(float(v) for v in p[1:].split("_")) for p in {x["pref"] for x in R["spectra"]}}; fig, ax = plt.subplots(2, 4, figsize=(9.2, 4.8)); rows = [["encoder", "model", "factor", "preference", "share of variance between classes, %"]]
