@@ -5,9 +5,9 @@ import os
 
 import numpy as np
 
-ap = argparse.ArgumentParser(); J = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "icml_outputs", "jeanzay"); ap.add_argument("--dir", default=os.path.join(J, "steer_exp50")); ap.add_argument("--ck", default=os.path.join(J, "checkpoints")); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--tag", default=""); a = ap.parse_args()
+ap = argparse.ArgumentParser(); J = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "icml_outputs", "jeanzay"); ap.add_argument("--dir", default=os.path.join(J, "steer_exp50")); ap.add_argument("--ck", default=os.path.join(J, "checkpoints")); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--tag", default=""); ap.add_argument("--runs", nargs="+", default=list("ABCDE")); ap.add_argument("--name", default="CD", help="file names: STEER_EXP50_<name>_tables.md"); a = ap.parse_args()
 D, cfg, log, PC = {}, {}, {}, {}; EV = lambda n: json.load(open(os.path.join(a.dir, "eval", n + ".json")))      # noqa: E731
-for c in "ABCDE":
+for c in a.runs:
     n = f"steer_exp50{a.tag}_{c}_s{a.seed}"; p = os.path.join(a.dir, "eval", n + ".json")
     if os.path.exists(p):
         D[c] = json.load(open(p)); cfg[c] = json.load(open(os.path.join(a.ck, n, "config.json"))); log[c] = json.load(open(os.path.join(a.ck, n, "train_log.json")))
@@ -17,7 +17,7 @@ assert D, "no evaluation found"
 FAC = {"h1": "U1", "r1": "U1", "u1": "U1", "h2": "U2", "r2": "U2", "u2": "U2"}; NAME = {"R": "shape", "U1": "deformation", "U2": "texture"}; PT = list(next(iter(D.values()))["points"]); lam = next(iter(D.values()))["points"]; HE = ("r1", "r2", "u1", "u2"); OWN = {"r1": "R", "r2": "R", "u1": "U1", "u2": "U2"}
 v = lambda c, kind, p, r, f, k, t="heldout": 100 * D[c][kind][p][f"{r}|{f}|{k}"][t]      # noqa: E731
 cell = lambda c, kind, p, r, f: f"{v(c, kind, p, r, f, 'linear'):.1f}/{v(c, kind, p, r, f, 'mlp'):.1f} [{v(c, kind, p, r, f, 'linear', 'test'):.1f}/{v(c, kind, p, r, f, 'mlp', 'test'):.1f}]"      # noqa: E731
-unw = lambda r: FAC[r] if r[0] == "r" else "R"; L = [f"# STEER_EXP50 A, B, C, D on Trifeature: seed {a.seed}, linear / MLP accuracy, held-out 3,000 [test 200]", "", "Chance: shape 6.7, deformation 10, texture 10. A = control without removal, B = removal with k-means groups, C = B with continuous conditioning, D = C with heads trained at equal weight over their active preferences.", ""]
+unw = lambda r: FAC[r] if r[0] == "r" else "R"; L = [f"# STEER_EXP50 {', '.join(D)} on Trifeature: seed {a.seed}, linear / MLP accuracy, held-out 3,000 [test 200]", "", "Chance: shape 6.7, deformation 10, texture 10. A = control without removal, B = removal with k-means groups, C = B with continuous conditioning, D = C with heads trained at equal weight over their active preferences, E = C with acquisition balance, AN and CN = A and C without exclusive routing.", ""]
 
 
 def table(title, head, rows):
@@ -85,6 +85,23 @@ def compare(x, y):
 for c in D:
     p = os.path.join(a.ck, f"steer_exp50{a.tag}_{c}_s{a.seed}", "reference.json"); read[c]["reference"] = json.load(open(p)) if os.path.exists(p) else None
 table("Quality of the conditioning variable: weight given to images of the same shape (label used here only), same final heads, batches of 128 images", ["run", "heads of", "k-means groups (B)", "continuous (C, D)", "groups found, of 15"], [[c, k, f"{q['same_shape_weight_groups']:.3f}", f"{q['same_shape_weight_continuous']:.3f}", q["groups"]] for c in D if read[c]["reference"] for k, q in read[c]["reference"].items()])
+F48 = {("h2", "U2"): (72.8, 69.9), ("u2", "U2"): (55.0, 65.8), ("h1", "U1"): (74.0, 82.9)}      # Exp48 F, held-out linear / MLP, seed 42
+for x, y in (("A", "AN"), ("C", "CN")):                             # exclusive routing: protocol STEER_EXP50_NR
+    if x not in D or y not in D:
+        continue
+    q = compare(x, y); LM = ("linear", "mlp"); d_ = lambda r, f, p, k: v(y, "refit", p, r, f, k) - v(x, "refit", p, r, f, k); st = q["encoder_steering"]      # noqa: E731
+    q["texture_gain"] = {f"{r} at {p}": {k: d_(r, "U2", p, k) for k in LM} for r in ("h2", "u2") for p in ("C", "U2")}; q["share_of_gap_to_Exp48F_closed_h2_centroid"] = {k: d_("h2", "U2", "C", k) / (F48["h2", "U2"][j] - v(x, "refit", "C", "h2", "U2", k)) for j, k in enumerate(LM)}
+    q["1_texture_recovered"] = all(d_("h2", "U2", p, k) >= 10 for p in ("C", "U2") for k in LM) and all(d_("u2", "U2", p, k) > 0 for p in ("C", "U2") for k in LM); q["1_mostly_to_Exp48F"] = min(q["share_of_gap_to_Exp48F_closed_h2_centroid"].values()) >= .5
+    q["2_deformation_kept"] = all(d_(r, "U1", p, k) >= -3 for r in ("h1", "u1") for p in ("C", "U1") for k in LM); q["2_shape_kept"] = all(d_(r, "R", p, k) >= -3 for r in ("r1", "r2") for p in ("C", "R") for k in LM)
+    q["3_steering_kept"] = {f: bool(z["maintained"] and (z["steers"][y] or not z["steers"][x])) for f, z in st.items()}; q["3_steers_now"] = {f: z["steers"][y] for f, z in st.items()}
+    ch = {h: {k: z["unwanted"][y][k] - z["unwanted"][x][k] for k in LM} for h, z in q["heads"].items()}; q["4_unwanted_change"] = ch; q["4_selectivity_not_worse"] = all(z["mlp"] < 10 for z in ch.values()); q["4_improved"] = [h for h, z in q["heads"].items() if z["clean"] != "no" and z["wanted_kept"] and ch[h]["mlp"] <= -10]
+    q["success"] = bool(q["1_texture_recovered"] and q["2_deformation_kept"] and q["2_shape_kept"] and all(q["3_steering_kept"].values()) and q["4_selectivity_not_worse"]); read[f"{x}_vs_{y}"] = q
+    ks = sorted({k for e in log[y] for k in e if k.startswith("gradient_centroid_")}); g_ = [e for e in log[y] if e["kind"] == "step" and ks and ks[0] in e]
+    table(f"{y}: acquisition gradients at the centroid, median per window of updates", ["quantity"] + [f"{b}-{t_}" for b, t_ in ((0, 540), (540, 720), (720, 1800), (1800, 3600))], [[k] + [(lambda w: f"{np.median(w):+.3f}" if w else "-")([e[k] for e in g_ if b <= e["step"] < t_]) for b, t_ in ((0, 540), (540, 720), (720, 1800), (1800, 3600))] for k in ks])
+curve = lambda c: [e for e in log[c] if e["kind"] == "validation"]      # noqa: E731
+for c in D:
+    if curve(c):
+        table(f"{c}: probes during training, 200 validation pairs, linear/MLP (standard error about 3)", ["epoch"] + [f"{NAME[f]} {r} at {p}" for r, f in (("h2", "U2"), ("u2", "U2"), ("h1", "U1"), ("u1", "U1")) for p in ("C", f)] + ["shape u1 at C", "shape u2 at C"], [[e["epoch"]] + ["/".join(f"{e[f'validation/{r}_{NAME[f]}_{k}/{p}']:.0f}" for k in ("linear", "mlp")) for r, f, p in [(r, f, p) for r, f in (("h2", "U2"), ("u2", "U2"), ("h1", "U1"), ("u1", "U1")) for p in ("C", f)] + [("u1", "R", "C"), ("u2", "R", "C")]] for e in curve(c)])
 if "C" in D and "E" in D:                                          # acquisition balance: protocol STEER_EXP50_ACQ
     q = compare("C", "E"); d_ = lambda r, f, p, k: v("E", "refit", p, r, f, k) - v("C", "refit", p, r, f, k); LM = ("linear", "mlp")      # noqa: E731
     q["texture_gain"] = {f"{r} at {p}": {k: d_(r, "U2", p, k) for k in LM} for r in ("h2", "u2") for p in ("C", "U2")}; q["texture_recovered"] = all(d_("h2", "U2", p, k) >= 10 for p in ("C", "U2") for k in LM) and all(d_("u2", "U2", p, k) > 0 for p in ("C", "U2") for k in LM)
@@ -100,4 +117,4 @@ if "C" in D and "D" in D:                                          # question 2:
 rows = [[c, f"{NAME[f]} {r}", kind] + [f"{q['own_vertex_minus_centroid'][k]['heldout']:+.1f} [{q['own_vertex_minus_centroid'][k]['test']:+.1f}]" for k in ("linear", "mlp")] + [f"{q['span']['linear']:.1f}/{q['span']['mlp']:.1f}", f"{q['order']:+.2f}", q.get("steers", "")] for c in D for (r, f, kind), q in ((k.split("|"), q) for k, q in read[c]["steering"].items())]
 table("Steering of the encoder: own vertex minus centroid", ["run", "factor", "probe", "linear", "MLP", "span over preferences", "rank correlation with its preference", "steers"], rows)
 L += ["## Reading", "", "```", json.dumps({k: read[k] for k in read if k not in D}, indent=1), "```", ""]; L += [f"{c} heads: " + json.dumps(read[c]["heads"]) for c in D]
-open(os.path.join(a.dir, f"STEER_EXP50_CD_tables{a.tag}.md"), "w").write("\n".join(L) + "\n"); json.dump(read, open(os.path.join(a.dir, f"STEER_EXP50_CD_reading{a.tag}.json"), "w"), indent=1); print("\n".join(L[-60:]))
+open(os.path.join(a.dir, f"STEER_EXP50_{a.name}_tables{a.tag}.md"), "w").write("\n".join(L) + "\n"); json.dump(read, open(os.path.join(a.dir, f"STEER_EXP50_{a.name}_reading{a.tag}.json"), "w"), indent=1); print("\n".join(L[-60:]))

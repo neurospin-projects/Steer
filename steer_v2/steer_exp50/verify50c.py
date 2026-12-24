@@ -2,6 +2,7 @@
 import os
 import sys
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -98,4 +99,21 @@ check("E: the same factor at every preference", all(abs(de[q]["head_acquisition_
 before = grads(lambda: None); nb_ = X.base_norms(m, x1, x2, ctx); acq = X.terms(m, x1, x2, X.C, ctx, False)[0]; kb = [k for k in ke if k.startswith("enc_m2") and not any(q in k for q in ("A_r", "B_r", "A_u", "B_u"))]; hand = [torch.cat([(torch.zeros_like(params[k]) if t is None else t).flatten() for k, t in zip(kb, torch.autograd.grad(acq[o], [params[k] for k in kb], retain_graph=True, allow_unused=True))]).norm() for o in ("R", "U2")]
 check("E: measured norms = gradients on the base only, and no .grad is written", abs(nb_[2][0] / float(hand[0]) - 1) < 1e-9 and abs(nb_[2][1] / float(hand[1]) - 1) < 1e-9 and all(q.grad is None for q in params.values()))
 check("E: eta is the ratio of medians, with limits x2 and [1/4, 4]", abs(X.new_eta([(1, 2, 0), (3, 2, 0), (2, 2, 0)], 1.0) - 1) < 1e-6 and X.new_eta([(9, 1, 0)], 1.0) == 2 and X.new_eta([(9, 1, 0)], 3.0) == 4 and X.new_eta([(1, 90, 0)], .3) == .25)
+# 4. AN, CN: no routing
+fg = X.free_groups(m); ids = lambda ks: {id(params[k]) for k in ks}; pre = lambda *q: [k for k in params if k.startswith(q)]      # noqa: E731
+check("no routing: L_R reaches both encoders and r1, r2; L_Ui encoder i and u_i; nothing else", {o: {id(q) for q in v_} for o, v_ in fg.items()} == {"R": ids(pre("enc_", "proj_r")), "U1": ids(pre("enc_m1", "proj_u1")), "U2": ids(pre("enc_m2", "proj_u2"))})
+def plain(co):                                                      # noqa: E302    the whole objective, one ordinary backward pass, no list of parameters anywhere
+    def f():
+        for lam in prefs:
+            acq, pen = X.terms(m, x1, x2, lam, ctx, True); sum(lam[("R", "U1", "U2").index(o)] / 15 * (acq[o] + sum(co.get(k, 0.0) * pen[k] for k in pen if X.OF[k] == o)) for o in acq).backward()
+    return grads(f)
+fr = lambda co, pen_: grads(lambda: X.accumulate(m, fg, prefs, x1, x2, ctx, co, co, pen_, False)); GA, GC = fr({}, False), fr(cE, True)      # noqa: E731
+for nm, a_, co in (("AN", GA, {}), ("CN", GC, cE)):
+    pb = plain(co); check(f"{nm} = ordinary backpropagation of the whole preference-weighted objective, all parameters", gap(a_, pb, params) < 1e-9, f"{gap(a_, pb, params):.1e}")
+kad = [k for k in ke if any(q in k for q in ("A_r", "B_r", "A_u", "B_u"))]; same_ = [k for k in params if k not in kad]
+for nm, a_, b_ in (("AN against A", GA, n_), ("CN against C", GC, A)):
+    check(f"{nm}: same gradient on the base and on the four heads; only the adapters differ", gap(a_, b_, same_) < 1e-9 and min(float((a_[k] - b_[k]).norm() / b_[k].norm()) for k in kad) > 1e-3, f"base and heads {gap(a_, b_, same_):.1e}, adapters differ by {np.median([float((a_[k] - b_[k]).norm() / b_[k].norm()) for k in kad]):.2f} (median, relative)")
+for lam, off in (((1., 0., 0.), ("A_u", "B_u")), ((0., .5, .5), ("A_r", "B_r"))):
+    G = grads(lambda: X.accumulate(m, fg, [lam], x1, x2, ctx, {}, {}, False, False)); check(f"preference {lam}: adapters with coefficient zero receive nothing", max(float(G[k].abs().max()) for k in ke if any(q in k for q in off)) == 0)
+before = {k: q.detach().clone() for k, q in params.items()}; grads(lambda: None); fn_ = X.family_norms(m, x1, x2, ctx); check("gradient monitoring writes no gradient and changes no weight", all(q.grad is None for q in params.values()) and all(torch.equal(before[k], q) for k, q in params.items()) and len(fn_) == 18)
 print("VERIFY", "FAIL: " + "; ".join(bad) if bad else "PASS"); sys.exit(bool(bad))

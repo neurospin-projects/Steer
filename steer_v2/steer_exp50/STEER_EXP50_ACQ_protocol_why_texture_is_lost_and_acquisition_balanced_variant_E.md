@@ -2,6 +2,8 @@
 
 Trifeature V2, seed 42 unless stated. Accuracies are held-out (3,000 pairs), linear/MLP, chance 10 % for texture and deformation. Written before any run of E. h = encoder, u = unique head, C = centroid preference.
 
+**Status, 2026-12-24 (later): E is on hold, not launched (user decision). The next runs are AN and CN, see `STEER_EXP50_NR_protocol_*.md`. Correction: Exp50 A kept no snapshots, only final weights.**
+
 ## 1. Findings from existing results
 
 **1.1 The loss is large and is already in the encoder.** Texture in h2 at the centroid: Exp48 F 72.8/69.9; Exp50 A (no removal) 42.2/40.5; Exp50 C 43.3/38.9 (own vertex 49.4/45.5). A has no removal, so removal is not the main cause.
@@ -52,7 +54,7 @@ The last row has one preference and equal weights, so neither varying preference
 
 **Not according to this evidence.** The requested rule gives eta below 1 at both measured moments in both modalities. It would therefore *reduce* the weight of the unique objectives. In a 10-epoch technical test of E, eta_2 fell to its lower limit of 0.25.
 
-**Check before launching E** (local GPU, no training): `acq50.py` on 8 snapshots of Exp50 A and C (epochs 10-200) gives probes in h and u, base-only norms at the centroid, cosines, and the weighted gradients received over the 15 preferences.
+**Check before launching E** (local GPU, no training): `acq50.py` on 8 snapshots of Exp50 C (epochs 10-200) and the final weights of A gives probes in h and u, base-only norms at the centroid, cosines, and the weighted gradients received over the 15 preferences.
 - eta_2 of C at least 1.5 in at least 5 of 8 snapshots: insufficient pressure is supported; launch E.
 - eta_2 of C below 1 in at least 5 of 8: E reduces texture pressure; launching it is not recommended.
 - otherwise: undecided; E is a fair test.
