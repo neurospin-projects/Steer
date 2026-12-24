@@ -17,15 +17,15 @@ from torch.utils.data import DataLoader
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from train51pca import fold, KEEP, E, load, DATA                   # noqa: E402
 
-SRC = {"linear5": "exp51_full_linear5_s42", "kernel5": "exp51_kern_kernel5_s42", "gaussbal": "exp51_bal_gaussbal_s42", "combobal": "exp51_bal_combobal_s42"}; REF = "exp51_pca_adaptive_s42"
+SRC = {"linear5": "exp51_full_linear5_s42", "kernel5": "exp51_kern_kernel5_s42", "gaussbal": "exp51_bal_gaussbal_s42", "combobal": "exp51_bal_combobal_s42", "contA": "exp51_cpt_control_s42", "contB": "exp51_cpt_compact_s42"}; REF = "exp51_pca_adaptive_s42"
 
 
 @torch.no_grad()
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--sources", nargs="+", default=list(SRC), choices=list(SRC)); ap.add_argument("--workers", type=int, default=22); ap.add_argument("--tag", default=""); a = ap.parse_args(); from probe_encoders import Imgs
+    ap = argparse.ArgumentParser(); ap.add_argument("--sources", nargs="+", default=list(SRC)[:4], choices=list(SRC)); ap.add_argument("--workers", type=int, default=22); ap.add_argument("--tag", default=""); a = ap.parse_args(); from probe_encoders import Imgs
     dev, t0 = "cuda", time.time(); ck = lambda n: E.PHASES["exp29"].parent / "checkpoints" / n; E.set_seed(42); M = {}      # noqa: E731
     for c in a.sources:
-        m, cfg = load(str(ck(SRC[c])), "final", dev); assert cfg["seed"] == 42; [v.eval() for v in m.values()]; M[c] = (m, cfg)
+        m, cfg = load(str(ck(SRC[c].replace("cpt_", f"cpt{a.tag}_"))), "final", dev); assert cfg["seed"] == 42; [v.eval() for v in m.values()]; M[c] = (m, cfg)
     m0 = M[a.sources[0]][0]
     for c, (m, _) in M.items():
         assert all(torch.equal(x, m0[k].state_dict()[n]) for k in ("enc_m1", "enc_m2") for n, x in m[k].state_dict().items()), f"encoders of {c} differ"
