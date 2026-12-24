@@ -48,6 +48,6 @@ else
   { have encoder $M || OMP_NUM_THREADS=5 python "$S/exp33_real_world_audit/encoder_diag.py" $A --model $M --out "$O/encoder"; } & q1=$!; dep $M || F=1; wait $q1 || F=1
   python "$S/exp33_real_world_audit/downstream.py" $A --model $M --out "$O/downstream" --blocks landscape,transfer --jobs 22 || F=1; diag $M 22 || F=1; pc "$c"
   [ $c = C ] && for o in A B; do [ -f "$B/checkpoints/$d/steer_exp50mb_${o}_seed42/DONE" ] && pc "$o"; done
-  ( flock 9; python "$P/analyze50mbc.py" --dir "$B" --ref "$STEER_V2_OUT/exp39_club_steering" > "$LOG.tables.txt" 2>&1 || true ) 9> "$B/.lock"
+  ( flock 9; python "$P/analyze50mbc.py" --dir "$B" --ref "$STEER_V2_OUT/exp39_club_steering/20261220" > "$LOG.tables.txt" 2>&1 || true ) 9> "$B/.lock"
 fi
 echo "FINISHED steer_exp50cd $d $c failures=$F $(date)"; exit $F
