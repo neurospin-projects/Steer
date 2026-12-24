@@ -1,0 +1,225 @@
+{
+ "M1: adding padding does not change the output": {
+  "ok": true,
+  "info": "4.5e-07"
+ },
+ "M1: the content of padded positions is ignored": {
+  "ok": true,
+  "info": "4.5e-07"
+ },
+ "M1: a sample gives the same output alone and in a batch": {
+  "ok": true,
+  "info": "4.2e-07"
+ },
+ "M1: a valid position does change the output": {
+  "ok": true,
+  "info": ""
+ },
+ "M1: mask = positions from the first word on": {
+  "ok": true,
+  "info": ""
+ },
+ "M2: adding padding does not change the output": {
+  "ok": true,
+  "info": "3.3e-07"
+ },
+ "M2: the content of padded positions is ignored": {
+  "ok": true,
+  "info": "3.3e-07"
+ },
+ "M2: a sample gives the same output alone and in a batch": {
+  "ok": true,
+  "info": "2.7e-07"
+ },
+ "M2: a valid position does change the output": {
+  "ok": true,
+  "info": ""
+ },
+ "M2: mask = positions from the first word on": {
+  "ok": true,
+  "info": ""
+ },
+ "independent masks between modalities": {
+  "ok": true,
+  "info": "overlap 0.417, expected 0.414, correlation of the kept fractions +0.060"
+ },
+ "independent masks between views of M1": {
+  "ok": true,
+  "info": "overlap 0.444, expected 0.427, correlation of the kept fractions +0.067"
+ },
+ "independent masks between views of M2": {
+  "ok": true,
+  "info": "overlap 0.419, expected 0.432, correlation of the kept fractions +0.000"
+ },
+ "no augmented sequence is empty, and an observed frame always stays": {
+  "ok": true,
+  "info": ""
+ },
+ "only valid positions are used": {
+  "ok": true,
+  "info": ""
+ },
+ "a view is reproducible, and another seed gives another view": {
+  "ok": true,
+  "info": ""
+ },
+ "pairs: row b of every tensor is sample b": {
+  "ok": true,
+  "info": ""
+ },
+ "a sample without any observed video frame gives a finite output, the same for every length": {
+  "ok": true,
+  "info": "1.5e-07"
+ },
+ "no sample id in two splits": {
+  "ok": true,
+  "info": ""
+ },
+ "samples whose text also occurs in the other split": {
+  "train-valid": 11,
+  "train-test": 11,
+  "valid-test": 2
+ },
+ "finite loss and gradients, every parameter reached": {
+  "ok": true,
+  "info": "loss 19.76, 228 tensors"
+ },
+ "labels are never read by the views or the samplers": {
+  "ok": true,
+  "info": "source of data53.py"
+ },
+ "standard: batches of 128 different samples, at most once per epoch, only usable ones": {
+  "ok": true,
+  "info": ""
+ },
+ "standard: same seed and epoch give the same batches": {
+  "ok": true,
+  "info": ""
+ },
+ "controlled: batches of 128 different samples, at most once per epoch, only usable ones": {
+  "ok": true,
+  "info": ""
+ },
+ "controlled: same seed and epoch give the same batches": {
+  "ok": true,
+  "info": ""
+ },
+ "sampling": {
+  "standard": {
+   "batches_per_epoch": 59,
+   "coverage_of_usable": 0.9865447419986937,
+   "coverage_of_all": 0.9353480307158781,
+   "exact_length_batches": 0.0,
+   "length_range_mean": 18.124293785310734,
+   "length_range_max": 19,
+   "negatives_of_equal_length": 14.921080508474576,
+   "length_only_loss": 2.3117026001427186,
+   "length_only_top1": 0.14702507062146894,
+   "chance_loss": 4.852030263919617,
+   "chance_top1": 0.0078125,
+   "times_seen_in_3_epochs": [
+    1,
+    2.959634225996081,
+    3
+   ],
+   "different_videos_in_batch": 128.0,
+   "length_only_loss_augmented": 4.662222027494422,
+   "length_only_top1_augmented": 0.016492499643467325
+  },
+  "controlled": {
+   "batches_per_epoch": 59,
+   "coverage_of_usable": 0.9865447419986937,
+   "coverage_of_all": 0.9353480307158781,
+   "exact_length_batches": 0.8135593220338984,
+   "length_range_mean": 0.3220338983050847,
+   "length_range_max": 4,
+   "negatives_of_equal_length": 116.38126765536722,
+   "length_only_loss": 4.717580609800753,
+   "length_only_top1": 0.010328389830508475,
+   "chance_loss": 4.852030263919617,
+   "chance_top1": 0.0078125,
+   "times_seen_in_3_epochs": [
+    1,
+    2.959634225996081,
+    3
+   ],
+   "different_videos_in_batch": 128.0,
+   "length_only_loss_augmented": 4.929672083181839,
+   "length_only_top1_augmented": 0.007549871589570777
+  }
+ },
+ "augmentation": {
+  "M1": {
+   "valid_frames_removed": 0.4044707417488098,
+   "observed_frames_removed": 0.29570233821868896,
+   "observed_share_of_valid": 0.2550670802593231,
+   "observed_frames_left_median": 2.0,
+   "one_observed_frame_left": 0.42578125,
+   "signal_to_noise_db": 5.669323921203613,
+   "raw_similarity_views": 0.8238208293914795,
+   "raw_similarity_strangers": 0.003120044246315956,
+   "raw_view_retrieval_top1_of_512": 0.5078125
+  },
+  "M2": {
+   "valid_frames_removed": 0.3970639705657959,
+   "observed_frames_removed": 0.3980759382247925,
+   "observed_share_of_valid": 0.9848701357841492,
+   "observed_frames_left_median": 7.0,
+   "one_observed_frame_left": 0.037109375,
+   "signal_to_noise_db": 8.66671371459961,
+   "raw_similarity_views": 0.5723682641983032,
+   "raw_similarity_strangers": 0.00023801015049684793,
+   "raw_view_retrieval_top1_of_512": 0.71875
+  }
+ },
+ "masks": {
+  "modalities": {
+   "overlap": 0.4174216389656067,
+   "expected": 0.41386809945106506,
+   "corr_kept_fraction": 0.06031981178771539
+  },
+  "views of M1": {
+   "overlap": 0.4439071714878082,
+   "expected": 0.4268963932991028,
+   "corr_kept_fraction": 0.06709179935890341
+  },
+  "views of M2": {
+   "overlap": 0.4189503788948059,
+   "expected": 0.43164384365081787,
+   "corr_kept_fraction": 0.00027907352149922647
+  }
+ },
+ "features": [
+  {
+   "features": 371,
+   "constant": 168
+  },
+  {
+   "features": 300,
+   "constant": 0
+  }
+ ],
+ "samples": {
+  "train": [
+   8074,
+   7655
+  ],
+  "valid": [
+   1034,
+   978
+  ],
+  "test": [
+   1058,
+   999
+  ]
+ },
+ "train_length_percentiles": [
+  1.0,
+  3.0,
+  8.0,
+  13.0,
+  20.0,
+  20.0,
+  20.0
+ ]
+}

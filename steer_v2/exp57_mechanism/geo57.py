@@ -103,10 +103,13 @@ def s_align(a, m, p, b, y):
     return [o | q for q in out]
 
 
+STAGES = dict(spectra=s_spectra, pcs=s_pcs, labels=s_labels, noise=s_noise, align=s_align)
+
+
 def cell(a, stage, m, p, b):
     warnings.filterwarnings("ignore")
     with threadpool_limits(1):
-        return [dict(model=m, pref=p, rep=b) | r for r in globals()[f"s_{stage}"](a, m, p, b, labels(a))]
+        return [dict(model=m, pref=p, rep=b) | r for r in STAGES[stage](a, m, p, b, labels(a))]
 
 
 if __name__ == "__main__":
