@@ -17,7 +17,7 @@ assert D, "no evaluation found"
 FAC = {"h1": "U1", "r1": "U1", "u1": "U1", "h2": "U2", "r2": "U2", "u2": "U2"}; NAME = {"R": "shape", "U1": "deformation", "U2": "texture"}; PT = list(next(iter(D.values()))["points"]); lam = next(iter(D.values()))["points"]; HE = ("r1", "r2", "u1", "u2"); OWN = {"r1": "R", "r2": "R", "u1": "U1", "u2": "U2"}
 v = lambda c, kind, p, r, f, k, t="heldout": 100 * D[c][kind][p][f"{r}|{f}|{k}"][t]      # noqa: E731
 cell = lambda c, kind, p, r, f: f"{v(c, kind, p, r, f, 'linear'):.1f}/{v(c, kind, p, r, f, 'mlp'):.1f} [{v(c, kind, p, r, f, 'linear', 'test'):.1f}/{v(c, kind, p, r, f, 'mlp', 'test'):.1f}]"      # noqa: E731
-unw = lambda r: FAC[r] if r[0] == "r" else "R"; L = [f"# STEER_EXP50 {', '.join(D)} on Trifeature: seed {a.seed}, linear / MLP accuracy, held-out 3,000 [test 200]", "", "Chance: shape 6.7, deformation 10, texture 10. A = control without removal, B = removal with k-means groups, C = B with continuous conditioning, D = C with heads trained at equal weight over their active preferences, E = C with acquisition balance, AN and CN = A and C without exclusive routing, A1, N1 and C1 = A, AN and C with adapter learning rate x1.", ""]
+unw = lambda r: FAC[r] if r[0] == "r" else "R"; L = [f"# STEER_EXP50 {', '.join(D)} on Trifeature: seed {a.seed}, linear / MLP accuracy, held-out 3,000 [test 200]", "", "Chance: shape 6.7, deformation 10, texture 10. A = control without removal, B = removal with k-means groups, C = B with continuous conditioning, D = C with heads trained at equal weight over their active preferences, E = C with acquisition balance, AN and CN = A and C without exclusive routing, A1, N1 and C1 = A, AN and C with adapter learning rate x1, 54E and 54B = A1 and C1 with removal on the encoder output.", ""]
 
 
 def table(title, head, rows):
@@ -98,7 +98,7 @@ for x, y in (("A", "AN"), ("C", "CN")):                             # exclusive 
     q["success"] = bool(q["1_texture_recovered"] and q["2_deformation_kept"] and q["2_shape_kept"] and all(q["3_steering_kept"].values()) and q["4_selectivity_not_worse"]); read[f"{x}_vs_{y}"] = q
     ks = sorted({k for e in log[y] for k in e if k.startswith("gradient_centroid_")}); g_ = [e for e in log[y] if e["kind"] == "step" and ks and ks[0] in e]
     table(f"{y}: acquisition gradients at the centroid, median per window of updates", ["quantity"] + [f"{b}-{t_}" for b, t_ in ((0, 540), (540, 720), (720, 1800), (1800, 3600))], [[k] + [(lambda w: f"{np.median(w):+.3f}" if w else "-")([e[k] for e in g_ if b <= e["step"] < t_]) for b, t_ in ((0, 540), (540, 720), (720, 1800), (1800, 3600))] for k in ks])
-for x, y in (("A1", "C1"), ("C", "C1"), ("CN", "C1"), ("N1", "C1"), ("N1", "A1")):      # protocol STEER_EXP50_C1
+for x, y in (("A1", "C1"), ("C", "C1"), ("CN", "C1"), ("N1", "C1"), ("N1", "A1"), ("A1", "54E"), ("A1", "54B"), ("C1", "54B"), ("54E", "54B")):      # protocols STEER_EXP50_C1, STEER_EXP54
     if x in D and y in D:
         read[f"{x}_vs_{y}"] = compare(x, y)
 curve = lambda c: [e for e in log[c] if e["kind"] == "validation"]      # noqa: E731
