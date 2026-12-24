@@ -1,0 +1,7 @@
+#!/bin/bash
+# Run on NEUROSPIN:  cd /neurospin/dico/babdelghani/Runs/02_champollion_v1/Program && bash steer_v2/jeanzay/pull_exp56.sh          (evaluations, features, logs, final weights of the six runs)
+#                    ... pull_exp56.sh live       (one look at the logs)
+R="jeanzay:/lustre/fsn1/projects/rech/miu/ulq59dy/icml_v2/icml_outputs/"; L="/neurospin/dico/babdelghani/Runs/02_champollion_v1/Program/icml_outputs/jeanzay/"
+[ "$1" = live ] && { rsync -az --include='logs/' --include='logs/e56*' --exclude='*' "$R" "$L"; for f in "$L"logs/e56_*.out; do echo "== $(basename "$f")"; grep -E "^epoch |VERIFY|largest difference|FINISHED|GUARD|WARNING" "$f" | tail -n 4 | cut -c1-200; done; exit; }
+rsync -az --prune-empty-dirs --exclude='state*' --include='logs/' --include='logs/e56*' --include='logs/exp56*' --include='exp56/***' --include='steer_exp50/' --include='steer_exp50/eval/' --include='steer_exp50/eval_edges/' --include='steer_exp50/live/' --include='steer_exp50/*/*_s4[34]*' --include='steer_exp50_lr/' --include='steer_exp50_lr/live/' --include='steer_exp50_lr/measure/' --include='steer_exp50_lr/*/*_s4[34]*' --include='steer_exp50_lr/measure/*_s4[34]*/***' \
+  --include='checkpoints/' --include='checkpoints/steer_exp50_A1_s4[34]/***' --include='checkpoints/steer_exp50_54E_s4[34]/' --include='checkpoints/steer_exp50_54E_s4[34]/*.*' --include='checkpoints/steer_exp50_lr_P_s4[34]/' --include='checkpoints/steer_exp50_lr_P_s4[34]/snapshots/' --include='checkpoints/steer_exp50_lr_P_s4[34]/snapshots/ep200/***' --exclude='*' "$R" "$L"

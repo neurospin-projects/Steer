@@ -1,4 +1,4 @@
-"""Exp55 runner. Stages: first (100 %, two concatenations, vertices + centroid, linear) | full (100 %, all 12 representations, all preferences, linear) | cat (100 %, concatenations only, all preferences) | labels (1, 5, 10, 25 %, 5 subset seeds, two concatenations, all preferences) | cvlow, cv25, cv100 (5 and 10 %, 25 %, 100 %: selection by cross-validation inside the labelled subset) | norm (the two other normalisations, vertices + centroid) | mlp
+"""Exp55 runner. Stages: first (100 %, two concatenations, vertices + centroid, linear) | full (100 %, all 12 representations, all preferences, linear) | cat (100 %, concatenations only, all preferences) | labels (1, 5, 10, 25 %, 5 subset seeds, two concatenations, all preferences) | cvlow, cv25, cv100 (5 and 10 %, 25 %, 100 %: selection by cross-validation inside the labelled subset) | cvrep, cvrepmore (strict budget for single encoders and heads) | norm (the two other normalisations, vertices + centroid) | mlp
     python3 steer_v2/exp55_downstream/run55.py --root <out> --stage first --models P A1 C1 54E 54B"""
 import argparse
 import json
@@ -29,6 +29,8 @@ def jobs(stage, au, tasks):
         return [dict(pref=p, rep=r, task=t, frac=f, sub=s) for f in FR for s in range(5) for p in V for r in every if r not in ("enc", "heads", "cat") for t in tasks]
     if stage in ("cvlow", "cv25", "cv100"):                                   # strict budget: C and preference chosen inside the labelled subset, no validation labels
         return [dict(pref=p, rep=r, task=t, frac=f, sub=s, cv=True) for f in {"cvlow": FR[1:3], "cv25": FR[3:], "cv100": (1.,)}[stage] for s in (range(5) if f < 1 else (0,)) for p in P for r in cat for t in tasks]
+    if stage in ("cvrep", "cvrepmore"):                           # strict budget for each single encoder or head. cvrep: 5 and 10 %, all preferences; cvrepmore: 25 and 100 %, centroid and vertices
+        return [dict(pref=p, rep=r, task=t, frac=f, sub=s, cv=True) for f in (FR[1:3] if stage == "cvrep" else (.25, 1.)) for s in (range(5) if f < 1 else (0,)) for p in (P if stage == "cvrep" else V) for r in ("h1", "h2", "r1", "r2", "u1", "u2") if r in every for t in tasks]
     if stage == "norm":
         return [dict(pref=p, rep=r, task=t, norm=n) for n in ("native", "unit_raw") for p in V for r in cat for t in tasks]
     if stage == "mlp":
