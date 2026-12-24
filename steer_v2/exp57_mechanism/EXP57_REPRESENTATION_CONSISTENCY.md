@@ -1,17 +1,17 @@
 # EXP57: is the representation the same object at every preference?
 
-Trifeature V2, seed 42, linear probes, all labels, held-out accuracy. A classifier trained at the centroid is applied at another preference: directly, after the best rotation (fitted on training images without labels), after a free linear map; then a classifier trained on several preferences together, and one refitted at the preference.
+Trifeature V2, seed 42, linear probes, all labels, accuracy on held-out [test]. A classifier trained at the centroid is applied at another preference: directly, after the best rotation (fitted on training images without labels), after a free linear map; then a classifier trained on several preferences together, and one refitted at the preference.
 
 | encoder, preference, factor | model | fixed | after rotation | after linear map | pooled | refitted | CKA with the centroid |
 |---|---|---|---|---|---|---|---|
-| h1 at U1, deformation | A1 | 73 | 73 | 73 | 73 | 74 | .99 |
-| | 54E | 54 | 68 | 70 | 74 | 74 | .90 |
-| h2 at U2, texture | A1 | 73 | 73 | 74 | 74 | 74 | .99 |
-| | 54E | 53 | 66 | 71 | 75 | 75 | .89 |
-| h1 at R, shape | A1 | 98 | 98 | 98 | 98 | 98 | .95 |
-| | 54E | 7 | 26 | 95 | 97 | 97 | .10 |
-| h2 at R, shape | A1 | 100 | 100 | 100 | 100 | 100 | .97 |
-| | 54E | 7 | 40 | 100 | 100 | 100 | .24 |
+| h1 at U1, deformation | A1 | 73 [74] | 73 [72] | 73 [73] | 73 [72] | 74 [76] | 0.99 |
+| h1 at U1, deformation | 54E | 54 [55] | 68 [68] | 70 [65] | 74 [73] | 74 [76] | 0.90 |
+| h2 at U2, texture | A1 | 73 [75] | 73 [72] | 74 [74] | 74 [77] | 74 [78] | 0.99 |
+| h2 at U2, texture | 54E | 53 [54] | 66 [68] | 71 [72] | 75 [72] | 75 [72] | 0.89 |
+| h1 at R, shape | A1 | 98 [98] | 98 [98] | 98 [97] | 98 [98] | 98 [99] | 0.95 |
+| h1 at R, shape | 54E | 7 [6] | 26 [26] | 95 [95] | 97 [98] | 97 [98] | 0.10 |
+| h2 at R, shape | A1 | 100 [100] | 100 [100] | 100 [100] | 100 [100] | 100 [100] | 0.97 |
+| h2 at R, shape | 54E | 7 [6] | 40 [40] | 100 [100] | 100 [100] | 100 [100] | 0.24 |
 
 ## Observations
 - A1 barely moves with the preference: a fixed classifier works everywhere. It also means A1 steers little.
