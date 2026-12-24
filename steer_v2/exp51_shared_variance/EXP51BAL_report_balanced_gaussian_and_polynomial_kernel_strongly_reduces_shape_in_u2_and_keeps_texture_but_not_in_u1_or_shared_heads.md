@@ -2,6 +2,8 @@
 
 2026-12-24. Trifeature V2, seed 42, pilot. Rules: [protocol](EXP51BAL_protocol_gradient_balanced_gaussian_and_polynomial_kernel_removal_on_all_four_heads.md), frozen before any run. Runs match Exp51KERNEL (same settings, bandwidths and first-step losses). Two earlier jobs (280662, 283124) froze at start on a storage fault and trained nothing; the results come from a later complete job.
 
+> **Correction, 2026-12-24 (later the same day).** In PCA coordinates, the MLP reads 37.5 % of shape from the same u2 head of B, not 19.4 %, and 72.1 % from u1, not 62.0 %. Quote about 37 % for u2. The verdicts below already used the strongest reading (37.1 %) and do not change. The comparison with Exp49 CLUB below is withdrawn. Details: [report on PCA for all heads](EXP51PCA4_report_PCA_on_all_heads_cleans_shared_heads_but_not_unique_heads_and_no_variant_is_selective_in_all_four.md).
+
 All values: linear / MLP, held-out 3,000 [test 200], in %. Linear = primary probe. Chance: shape 6.7, deformation and texture 10. Encoders frozen; 1,000 updates.
 
 ## Main result
