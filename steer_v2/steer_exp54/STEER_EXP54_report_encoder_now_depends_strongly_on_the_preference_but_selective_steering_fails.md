@@ -253,3 +253,9 @@ The rank condition may be badly suited to R: an encoder that keeps only a 15-cla
 ## Limits
 
 One seed. PCA after training is a diagnostic only: in 54B it lowers deformation in r1 at R from 41/46 to 20/16 and texture in r2 at R from 22/23 to 15/11, and does not clean u1 or u2 at C.
+
+## Corrections added after the analysis (2026-12-24)
+
+See `STEER_EXP54_analysis_*.md`. The verdict is unchanged.
+- **Rank at R.** This report calls a low rank "expected" for a 15-class factor. That is only partly right: one single direction holds 98.5 to 99.5 % of the variance, far below the 14 directions such a factor can use. The variance has collapsed, although shape stays readable. The no-collapse condition was therefore useful.
+- **Shape at U1 and U2.** The between share that the penalty minimises is already zero there; shape is read from low-variance directions.

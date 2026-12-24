@@ -98,3 +98,7 @@ Epochs 30, 40, 42, 50, 60, 80, 100, 120, 150, 175, 200: probes of h, r, u at fou
 ## 8. Limits
 
 One seed; success needs seeds 43 and 44. Real data are not run: no factor label or factor-specific rule enters the method, but the shortcuts found on MOSEI and UR-FUNNY must be repaired first. No Exp53 material existed in the repositories when this was written.
+
+## Correction added after the results (2026-12-24)
+
+Section 2 expected the penalties of the 15 preferences to largely cancel on the common base. This holds only when the representation is the same at both ends. At the final weights it is not: the two ends give orthogonal gradients and 53 to 57 % of the summed norm remains on the base. Cancellation at a point with l_R = l_Ui is exact, as stated.
