@@ -21,7 +21,13 @@ export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 PYTHONUNBUFFER
 source "${STEER_ENV:-$SCRATCH/env_steer}/bin/activate" || exit 1
 cd "$STEER_V1_ROOT" || exit 1
 D="$ROOT/steer_v2/steer_exp50"; X="$STEER_V2_OUT/steer_exp50"; C=(A B); c=${C[$SLURM_ARRAY_TASK_ID]}; mkdir -p "$X/eval"
+# guard, during checks and training only: if nothing new is printed for 20 min (frozen disk), this task cancels itself and frees the GPU
+LOG="$STEER_V2_OUT/logs/${SLURM_JOB_NAME}_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
+( old=; quiet=0; while sleep "${GUARD_STEP:-30}"; do new=$(cat "$LOG.out" "$LOG.err" 2>/dev/null | wc -c); if [ "$new" = "$old" ]; then quiet=$((quiet + 1)); else quiet=0; old=$new; fi
+  [ $quiet -ge 40 ] && { echo "GUARD: silent for 20 min, task cancelled $(date)"; scancel "${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"; exit; }; done ) & GUARD=$!
+trap 'kill $GUARD 2>/dev/null' EXIT
 timeout -k 30 600 python "$D/verify50.py" || { echo "checks failed, or the start froze for 10 min"; exit 1; }
 OMP_NUM_THREADS=8 python "$D/train50.py" --config "$c" --workers 20 || exit 1
+kill $GUARD 2>/dev/null      # evaluations may be silent for longer
 [ -f "$X/eval/steer_exp50_${c}_s42.json" ] || python "$D/eval50.py" --run "steer_exp50_${c}_s42" --out "$X/eval" --n-jobs 22 || exit 1
 echo "FINISHED steer_exp50 $c $(date)"

@@ -21,8 +21,15 @@ export MB_DATA_CATALOG="$SCRATCH/icml_v2/mb_catalog_jz_${SLURM_JOB_ID}_${SLURM_A
 bash "$SCRATCH/icml_v2/steer_v2/jeanzay/mb_catalog_jz.sh" > "$MB_DATA_CATALOG" || exit 1
 cd "$STEER_V1_ROOT" || exit 1
 S="$SCRATCH/icml_v2/steer_v2"; O="$STEER_V2_OUT/steer_exp50mb/eval"; DS=(humor humor mosei_multitask mosei_multitask); CF=(A B A B); d=${DS[$SLURM_ARRAY_TASK_ID]}; c=${CF[$SLURM_ARRAY_TASK_ID]}; mkdir -p "$O"
+# guard, during checks and training only: if nothing new is printed for 30 min (UR-FUNNY) or 75 min (MOSEI, which prints every 21-32 min) (frozen disk), this task cancels itself and frees the GPU
+QMAX=30; [ "$d" = mosei_multitask ] && QMAX=75
+LOG="$STEER_V2_OUT/logs/${SLURM_JOB_NAME}_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
+( old=; quiet=0; while sleep "${GUARD_STEP:-30}"; do new=$(cat "$LOG.out" "$LOG.err" 2>/dev/null | wc -c); if [ "$new" = "$old" ]; then quiet=$((quiet + 1)); else quiet=0; old=$new; fi
+  [ $quiet -ge $((QMAX * 2)) ] && { echo "GUARD: silent for $QMAX min, task cancelled $(date)"; scancel "${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"; exit; }; done ) & GUARD=$!
+trap 'kill $GUARD 2>/dev/null' EXIT
 timeout -k 30 600 python "$S/steer_exp50/verify50mb.py" --dataset "$d" || { echo "checks failed, or the start froze for 10 min"; exit 1; }
 python "$S/steer_exp50/train50mb.py" --dataset "$d" --config "$c" --workers 8 || exit 1
+kill $GUARD 2>/dev/null      # evaluations may be silent for longer
 F=0; have() { compgen -G "$O/$1/${d}__$2__s42$3.json" > /dev/null; }; M=V2_s50$c; A="--dataset $d --seed 42"
 have encoder $M || python "$S/exp33_real_world_audit/encoder_diag.py" $A --model $M --out "$O/encoder" || F=1
 have dep $M || python "$S/exp35_club_strength/real35.py" $A --model $M --out "$O/dep" || F=1
