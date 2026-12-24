@@ -41,3 +41,7 @@ Retrieval among clips of the same video is reported but is not part of the rule:
 - Linear probes with balanced class weights; balanced accuracy, accuracy, macro-F1, AUROC; each MOSEI task separately. Comparisons: raw features, untrained encoders, length alone. 5, 10 and 100 % of the labels, five nested subsets of whole videos.
 - Strict budget: 5-fold cross-validation inside the labelled training rows, folds of whole videos.
 - Uncertainty: videos are resampled on MOSEI. UR-FUNNY has no grouping variable in the released file, so clips of the same talk may be in one bootstrap unit each; this cannot be corrected.
+
+## Deviation, decided by the user on 2026-12-24 after Stage A was seen
+
+No MOSEI run passed the rule: both failed the loss condition (equal-length loss above ln 32), although their equal-length top-1 was well above chance. By the rule, Stage B was held. The user asked to launch it anyway. The thresholds are unchanged and MOSEI remains recorded as a failure of the rule. Its Stage B uses the checkpoint with the highest equal-length MRR, `shared_controlled` epoch 120, with controlled sampling. Results of MOSEI Stage B must be read with this in mind.
