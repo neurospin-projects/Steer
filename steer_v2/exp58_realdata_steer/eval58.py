@@ -30,7 +30,7 @@ def representations(model, data, dev):
         return {"C": {s: dict(cat=torch.nn.functional.one_hot(torch.as_tensor(data.len[s], device=dev), 52).double() + 1e-3) for s in S}}, None
     if model == "untrained":
         m = N.make(data, 42, dev, True); N.mode(m, False); return {"C": {s: features(m, data, s, O.C) for s in S}}, ("h1", "h2")
-    f = os.path.join(OUT, model.split("/")[0], "runs", data.ds, model.split("/", 1)[1] + ("" if "/snapshots/" in model else "_s42"))
+    model, sd = (model.split("@") + ["42"])[:2]; f = os.path.join(OUT, model.split("/")[0], "runs", data.ds, f"{model.split('/', 1)[1]}_s{sd}")      # exp58/P@43 = seed 43
     if os.path.exists(os.path.join(f, "net.pth")):
         c = json.load(open(os.path.join(f, "config.json"))); net = BA.build(c["method"], data, 42, dev); net.load_state_dict(torch.load(os.path.join(f, "net.pth"), map_location=dev, weights_only=True)); return {"C": {s: BA.represent(c["method"], net, data, s) for s in S}}, None
     c = json.load(open(os.path.join(f, "config.json"))); m = N.load(N.make(data, 42, dev, c["plain"]), f); own = {"shared": ("r1", "r2"), "vision": ("u1",), "text": ("u2",)}.get(c["configuration"], N.HEADS); own = {"vision": ("h1",), "text": ("h2",)}.get(c["configuration"], ("h1", "h2")) + own
