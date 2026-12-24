@@ -62,7 +62,9 @@ Success = 1 to 4 (4 as "not worse").
 |---|---|
 | AN and CN recover texture | routing is a cause of the texture loss in this setting, with or without removal |
 | AN recovers, CN does not | removal costs texture once routing is gone |
-| neither recovers | routing is not the main cause here; adapters, conditioning and network size remain |
+| neither recovers | routing is not the main cause here; adapters (scale, learning rate, output growth), conditioning and the M2 starting weights remain |
 | texture recovers, steering does not | routing trades acquisition against steering |
 
 **Limits.** One seed. In Exp29 the same change at preference weights gave only about +3 points (65.3 against 62.3), inside the seed spread, so a full recovery is not certain. Exp27 introduced routing because it protected shared information and selective steering: criteria 3 and 4 are the main risk. A success needs seeds 43 and 44.
+
+**Addendum (2026-12-24, before any result known to us; criteria unchanged).** Also read: h2 texture at the U2 vertex, where the R adapters are inactive; the epoch at which L_U2 leaves the shape-only level (2.83); and the size of h2 before normalisation in the snapshots. AN cannot separate routing itself from the output growth that routing may amplify. CN equals AN until update 740, so AN carries most of the information about texture.

@@ -111,3 +111,16 @@ Shared base, centroid, acquisition only; probes at the centroid, linear/MLP, hel
 - No conflict between L_R and L_U on the base: cosines from 0.00 to +0.28 in C.
 - At epoch 30, before conditional negatives and removal, C is far behind Exp48 F in texture and in L_U2, although eta_2 is the same in both (0.44). The strength of the gradient relative to L_R therefore does not separate the two models.
 - This rules out one explanation. It does not show that exclusive routing is the cause: AN and CN test that.
+
+## 8. Independent reanalysis (2026-12-24): corrections to sections 1, 2 and 7
+
+Items marked * were measured twice, with separate code. Seed 42, held-out, ridge/MLP probes.
+
+- **eta does not measure optimisation pressure.** AdamW rescales every coordinate, so the ratio of raw norms says little about the step received. "Unique gradients are not weaker than the shared ones" stands; "E cannot help" is plausible, not proven.
+- **The mechanism of section 1.4 is not supported.** At epoch 10-30 the U2 vertex, where the R adapters are inactive, has no more texture than the centroid with them removed (epoch 30: 19/19 and 19/20)*. L_U2 itself first settles on shape: using shape only gives L_U2 = 2.83*, and C is at 2.98 at epoch 20 and 2.69 at epoch 30, against 0.47 for Exp48 F at epoch 30.
+- **R adapters explain only a small part at the end.** Removing them at the centroid raises h2 texture from 39/41 to 45/45 in C and from 39/42 to 45/46 in A*, against 59/69 in Exp48 F with the same probe.
+- **Encoder outputs before normalisation grow enormously in the adapted models***: median size of h2 at the centroid 4.8e3 (epoch 10), 4.6e4 (30), 2.1e7 (200) in C and 2.0e6 in A, against 5.6 and 10 in Exp48 F. This growth goes with slow texture learning; causality is not shown.
+- **Section 1.4, last table row:** the centroid-only Exp29 arm changes adapters and routing together, and its two adapter families nearly cancel (cosine -0.7 to -0.99 in most layers of M2; -0.19 to +0.14 in Exp50). It is not strong evidence for Exp50.
+- **Exp48 F and Exp50 start from different convolution weights in M2** (equal in M1)*. This is a confound of every comparison with Exp48 F.
+
+Status of the causes: exclusive routing and strong adapters (scale 2, learning rate x10, output growth) are both open. Neither is established.
