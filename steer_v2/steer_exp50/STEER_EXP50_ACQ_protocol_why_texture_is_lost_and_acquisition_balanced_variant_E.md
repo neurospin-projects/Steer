@@ -88,3 +88,26 @@ The condition was a substantial improvement at the end of training. Texture gain
 ## 6. Alternative suggested by the diagnosis (not built; it changes a component that was to be preserved)
 
 Exp50 C without exclusive routing, everything else equal. Known risk: routing was introduced to protect the shared representation and to obtain selective steering (Exp27, Exp29).
+
+## 7. Result of the snapshot diagnostic (2026-12-24)
+
+Shared base, centroid, acquisition only; probes at the centroid, linear/MLP, held-out [test].
+
+| model | epoch | M1 L_R / L_U1 | eta_1 | cos | received U/R | M2 L_R / L_U2 | eta_2 | cos | received U/R | L_U2 at C | texture h2 | shape u1 | shape u2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Exp50 C | 10 | 1.20 / 2.65 | 0.45 | +0.11 | 2.1 | 0.92 / 1.62 | 0.57 | +0.12 | 1.6 | 3.29 | 11 [13]/12 [16] | 72 [68]/76 [73] | 99 [99]/99 [99] |
+| Exp50 C | 20 | 2.96 / 2.90 | 1.02 | +0.28 | 0.8 | 1.38 / 1.52 | 0.91 | +0.12 | 0.9 | 2.98 | 13 [10]/11 [14] | 79 [76]/83 [83] | 100 [100]/100 [100] |
+| Exp50 C | 30 | 1.41 / 2.43 | 0.58 | +0.00 | 1.7 | 0.80 / 1.82 | 0.44 | +0.13 | 2.4 | 2.69 | 16 [12]/17 [12] | 83 [79]/88 [84] | 100 [100]/100 [100] |
+| Exp50 C | 40 | 1.02 / 5.53 | 0.19 | +0.04 | 4.7 | 0.69 / 2.86 | 0.24 | +0.08 | 3.5 | 3.04 | 25 [22]/27 [27] | 82 [80]/87 [82] | 100 [100]/100 [100] |
+| Exp50 C | 50 | 1.27 / 4.36 | 0.29 | +0.07 | 2.7 | 0.71 / 3.84 | 0.18 | +0.14 | 3.0 | 2.09 | 31 [32]/32 [31] | 79 [78]/86 [84] | 99 [100]/100 [100] |
+| Exp50 C | 100 | 1.25 / 4.04 | 0.31 | +0.08 | 4.6 | 0.56 / 2.72 | 0.21 | +0.06 | 5.7 | 1.26 | 36 [38]/38 [39] | 72 [72]/83 [81] | 96 [96]/97 [95] |
+| Exp50 C | 150 | 1.20 / 4.19 | 0.29 | +0.05 | 5.4 | 0.63 / 3.26 | 0.19 | +0.07 | 5.4 | 1.27 | 39 [35]/40 [38] | 70 [65]/82 [81] | 93 [92]/95 [95] |
+| Exp50 C | 200 | 1.29 / 4.25 | 0.30 | +0.03 | 8.1 | 0.79 / 3.67 | 0.21 | +0.05 | 5.7 | 1.30 | 39 [38]/41 [40] | 70 [68]/82 [81] | 94 [94]/95 [97] |
+| Exp50 A | 200 | 1.34 / 3.83 | 0.35 | -0.01 | 6.3 | 1.28 / 2.71 | 0.47 | +0.13 | 3.8 | 0.79 | 39 [41]/42 [40] | 75 [79]/86 [80] | 97 [98]/98 [100] |
+| Exp48 F | 30 | 3.80 / 4.66 | 0.82 | +0.09 | 1.2 | 2.22 / 5.09 | 0.44 | +0.08 | 2.3 | 0.47 | 47 [44]/50 [46] | 88 [88]/92 [92] | 98 [99]/100 [100] |
+| Exp48 F | 200 | 2.29 / 8.42 | 0.27 | +0.01 | 3.7 | 1.69 / 2.06 | 0.82 | -0.01 | 1.2 | 0.18 | 59 [58]/69 [67] | 66 [64]/81 [79] | 78 [80]/96 [95] |
+
+- **Prespecified rule: eta_2 of C is below 1 in 8 of 8 snapshots.** The texture gradient is not insufficient. E would lower the weight of the unique objectives; it stays on hold.
+- No conflict between L_R and L_U on the base: cosines from 0.00 to +0.28 in C.
+- At epoch 30, before conditional negatives and removal, C is far behind Exp48 F in texture and in L_U2, although eta_2 is the same in both (0.44). The strength of the gradient relative to L_R therefore does not separate the two models.
+- This rules out one explanation. It does not show that exclusive routing is the cause: AN and CN test that.
