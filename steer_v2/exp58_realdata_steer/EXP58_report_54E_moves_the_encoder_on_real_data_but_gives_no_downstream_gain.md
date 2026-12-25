@@ -34,7 +34,29 @@ On MOSEI, P is also below unimodal SimCLR in every seed (-1.1, -1.2, -1.0), and 
 6. **Against FactorCL and CoMM: no advantage.** UR-FUNNY: +1.6, -1.0, +1.2 against FactorCL and -0.3, -1.6, +0.4 against CoMM. MOSEI: -2.2, -1.1, -0.8 against FactorCL and -1.5, -1.6, -0.9 against CoMM.
 7. **Against the Exp53 specialists (seed 42): never better than text.** 54E - text: -0.2 on UR-FUNNY, -2.3 on MOSEI. It is far above vision (+6.5 and +5.7), because text carries most of the label information.
 8. **After controlling length, speaker and video:** length alone gives 51 to 54, so it does not explain the scores. Pretraining used equal-length batches, and MOSEI intervals resample whole videos. **Speaker was not controlled downstream.** As there is no gain, there is no gain to explain away.
-9. **Useful information, or only movement? Only movement.** See below.
+9. **Useful information, or only movement?** On UR-FUNNY only movement. On MOSEI the preference does change the scores of 54E, reproducibly, but it only lowers them: no preference beats the centroid of P. See the next two sections.
+
+## Span between preferences (exploratory, added after the results)
+
+Score of the best vertex minus the worst, for a fixed representation, 5 and 10 % labels, mean over tasks. "Reproducible": best and worst are chosen on two seeds and measured on the third, so noise gives about 0.
+
+| dataset | model | raw span, six representations | reproducible span |
+|---|---|---|---|
+| UR-FUNNY | A1 | 0.3 to 1.0 | -0.4 to +0.9 |
+| UR-FUNNY | 54E | 0.3 to 1.0 | -0.7 to +0.9 |
+| MOSEI | A1 | 0.5 to 1.0 | 0.0 to +0.8 |
+| MOSEI | 54E | 2.5 to 3.6 | **+1.9 to +3.6** |
+
+- On MOSEI the span comes mostly from one bad side: each modality is worst at its own unique vertex (text encoder: 62.8 at R, 62.6 at U1, 60.4 at U2; vision encoder: 56.8, 54.0, 56.1). This holds for almost every task, so the tasks do not disagree about the preference.
+- Reading, not proven: at its own unique vertex the penalty suppresses what the modalities share, and on MOSEI that part helps the emotions.
+
+## Would a better choice of the preference help? (exploratory)
+
+Representation and preference chosen on the test scores of the two other seeds, scored on the third. This is a diagnostic, not a usable procedure. MOSEI, 5 and 10 % labels: P 63.4, A1 63.2, 54E at the centroid 63.1, 54E with four preferences 63.3. UR-FUNNY: 61.1, 60.8, 61.1, 60.8. **So the choice is not what blocks STEER.** Selection noise costs every model about 2 to 3 points on MOSEI.
+
+Joining the two modalities does not change the order either: with 5 and 10 % labels P 61.5, A1 61.3, 54E 59.9 on MOSEI; 60.8, 60.7, 60.5 on UR-FUNNY.
+
+Tables: [span UR-FUNNY](tables/span_humor.md), [span MOSEI](tables/span_mosei_multitask.md), [choice UR-FUNNY](tables/ceiling_humor.md), [choice MOSEI](tables/ceiling_mosei_multitask.md).
 
 ## Movement of the encoder
 
