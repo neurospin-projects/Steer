@@ -1,0 +1,42 @@
+# EXP72: STEER on AV-MNIST
+
+Frozen on 2026-12-25 before any training run of this experiment. Objectives: `STEER_PAPER_OBJECTIVES_AND_ROADMAP.md` (three criteria), decision rules: `EXP69_PROTOCOL_2_three_criteria.md`. **Already known:** the earlier AV-MNIST results of the first STEER version (69.7 % at the preference R) and of Exp33/34 (older objectives, 40-value read-out). They used other models and another validation split.
+
+## Audit of published protocols
+- **CoMM and FactorCL have no AV-MNIST experiment**, neither in the paper nor in the released code. There is no official protocol to reproduce and no published score of these methods. Their results here are ours, on matched data and encoders.
+- The reference is **MultiBench**: 55,000 / 5,000 / 10,000 samples, LeNet encoders, pixel values divided by 255, top-1 accuracy, supervised training. Its paper gives 65.1 ± 0.2 (best single modality), 72.8 ± 0.2 and 72.3 ± 0.2 (best multimodal methods). It warns against comparison with AV-MNIST numbers of other papers, because the data were generated again.
+- Published numbers are supervised. Ours are self-supervised with a linear probe: shown as context, not as a matched comparison.
+
+## What the data contain (found by this audit)
+- The 60,000 training images use only **1,601 different audio recordings**; the 10,000 test images use 401. Two recordings are in both.
+- **The official validation split repeats training recordings** for 4,999 of its 5,000 samples, while test recordings are new. A choice made on it would favour audio features that recognise recordings.
+- **The recording shows the digit of its image for 44 % of the samples** (43 % in test), equally for all digits. This is how the release is built. Audio alone is therefore limited to about 44 %, and the information shared by both modalities is weak.
+- Linear classifier on pixels (12,000 samples): audio 32 %, image 57 %, both 62 %.
+
+## Data used here
+Test: official, untouched. Validation: 160 recordings (16 per digit) with all their images, 5,996 samples. Training: the other 1,441 recordings, 54,004 samples. The same division for all methods. Difference from MultiBench: 1.8 % fewer training samples and an honest validation split. Batches never contain a recording twice, for all methods: two copies would be false negatives.
+
+## Models, seeds 42, 43, 44
+| Model | Training |
+|---|---|
+| P (plain, no steering) | L_R + L_U1 + L_U2, equal weights, no adapters |
+| A1 | adapters, 15 preferences per update, exclusive routing |
+| **54E** | A1 + encoder variance penalty: the method under test |
+| SimCLR | each modality alone |
+| CLIP-style | L_R only |
+| CoMM, FactorCL | published objective and optimiser, same encoders and data |
+| raw features | image pixels and audio averaged to 28 x 28 |
+
+Encoders: MultiBench LeNet, then 40 values. Heads 40-40-64. Batch 128, 100 epochs for all. AdamW 3e-4, cosine; CoMM and FactorCL keep their published optimisers. No setting is tuned on this dataset.
+
+## Evaluation
+- Primary representation [r1, u1, r2, u2]; ablation [h1, h2]; also single blocks and single modalities. Baselines: their own output, chosen by the selection score.
+- Softmax regression, top-1 accuracy. 5, 10, 25 % of the recordings with all their images (5 subsets), selection by 5-fold cross-validation with whole recordings per fold; 100 %: validation split.
+- 16 preferences, V1 and regional consensus, choice on two seeds and score on the third.
+- Intervals: resampling of test **recordings**, since samples with the same recording are not independent.
+
+## Launch rule
+Seed 42 starts when the technical checks pass (`check72.py`, dry run of the job). Seeds 43 and 44 start when seed 42 passes `health72.py`: finished, finite losses, no collapsed head, features above chance, adapters and penalty active. **No comparison between methods enters this rule.**
+
+## Expected limits, written in advance
+There is one task, so AV-MNIST cannot show that tasks need different preferences. As the shared signal is weak and images alone reach about 65 %, a stable optimum away from U2 is likely. A flat landscape is possible and will be reported as such.

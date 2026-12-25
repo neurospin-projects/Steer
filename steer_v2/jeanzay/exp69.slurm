@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exp69, evaluation only. RUNS = "family:dataset:model@seed,…"; family mm = MM-IMDb (eval69mm.py), tri = TriFeature (tri69.py)
+# Exp69, evaluation only. RUNS = "family:dataset:model@seed,…"; family mm = MM-IMDb (eval69mm.py), tri = TriFeature (tri69.py); own|F|C:nn:all = MOSEI without neutral samples (eval69nn.py)
 #SBATCH -C h100
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
@@ -14,5 +14,5 @@ export STEER_V1_ROOT="$W/v1_snapshot" STEER_V2_OUT="$W/icml_outputs" PYTHONUNBUF
 IFS=, read -ra A <<< "$RUNS"; IFS=: read -r f d m <<< "${A[$SLURM_ARRAY_TASK_ID]}"; cd "$W/steer_v2/exp69_unified_heads" || exit 1
 if [ "$f" = mm ]; then export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH="$W/exp67_libs:$W/exp62_libs" OFFICIAL_CODE="$JOBSCRATCH/official"; cp -r "$W/exp62_/official" "$OFFICIAL_CODE"; python eval69mm.py --model "$m" --root "$W/icml_outputs/exp67" --out "$W/icml_outputs/exp69/mm"; R=$?
 elif [ "$f" = tri ]; then export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1; T="$W/icml_outputs/exp69/tri_root"; [[ "$m" == *_s4[34] ]] && T="$W/icml_outputs/exp56/$m"; python tri69.py --root "$T" --model "$m" --n-jobs 24; R=$?
-else export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 JOBS=12 PYTHONPATH="$W/exp62_libs" COMM_CODE="$W/exp62_/official/CoMM" MB_DATA_CATALOG="$JOBSCRATCH/catalog.json"; D="$SCRATCH/data/multibench"; echo "{\"humor\":{\"path\":\"$D/humor/humor.pkl\"},\"mosi\":{\"path\":\"$D/mosi/mosi_data.pkl\"},\"sarcasm\":{\"path\":\"$D/sarcasm/sarcasm.pkl\"},\"mosei_multitask\":{\"path\":\"$D/mosei_multitask/mosei_multitask_data.pkl\"}}" > "$MB_DATA_CATALOG"; python eval69.py --family "$f" --dataset "$d" --model "$m"; R=$?; fi
+else export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 JOBS=12 PYTHONPATH="$W/exp62_libs" COMM_CODE="$W/exp62_/official/CoMM" MB_DATA_CATALOG="$JOBSCRATCH/catalog.json"; D="$SCRATCH/data/multibench"; echo "{\"humor\":{\"path\":\"$D/humor/humor.pkl\"},\"mosi\":{\"path\":\"$D/mosi/mosi_data.pkl\"},\"sarcasm\":{\"path\":\"$D/sarcasm/sarcasm.pkl\"},\"mosei_multitask\":{\"path\":\"$D/mosei_multitask/mosei_multitask_data.pkl\"}}" > "$MB_DATA_CATALOG"; if [ "$d" = nn ]; then python eval69nn.py --family "$f"; else python eval69.py --family "$f" --dataset "$d" --model "$m"; fi; R=$?; fi
 echo "FINISHED $f $d $m failures=$R $(date)"; exit $R
