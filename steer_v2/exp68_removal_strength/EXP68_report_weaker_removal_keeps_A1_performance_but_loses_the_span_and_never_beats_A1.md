@@ -1,5 +1,7 @@
 # EXP68: weaker removal keeps the performance of A1 but loses the span, and no strength beats A1
 
+> **Added after EXP68B (results below unchanged):** these conclusions hold for the joined encoders. On the four heads 54E loses only 0.2 AP against A1 and keeps a wider span; the "loss of information" at U1 and U2 is partly a loss of linear accessibility. See `exp68b_representations`.
+
 MM-IMDb, seeds 42, 43, 44, nine new trainings. Protocol frozen before training (`EXP68_PROTOCOL.md`). **Exploratory**: the Exp67 test results had already been seen. AP unless stated; preferences are chosen on two seeds and scored on the third.
 
 ## Answer to the final question
