@@ -1,0 +1,1 @@
+{"sent|factorcl": "FactorCL-SSL 74.5 / 72.8 ± 0.6; majority 71.0", "sent|comm": "– / CoMM 69.4 ± 0.7", "humor|factorcl": "FactorCL-SSL 60.5 / 60.9 ± 0.8", "humor|comm": "CoMM 63.1 / 63.4 ± 0.7", "mosi|factorcl": "FactorCL-SSL 51.2 / 53.6 ± 1.5", "mosi|comm": "CoMM 67.5 / 65.9 ± 2.3", "sarcasm|factorcl": "FactorCL-SSL 55.8 / 53.6 ± 5.0", "sarcasm|comm": "CoMM 63.9 / 63.9 ± 2.4"}

@@ -44,3 +44,8 @@ def dc(V):
 
 rk = lambda V, ax: np.argsort(np.argsort(V, ax), ax).astype(float)      # noqa: E731
 sg = lambda v, d=2: f"{np.mean(v):+.{d}f} (" + ", ".join(f"{x:+.{d}f}" for x in v) + ")"      # noqa: E731
+
+
+def groupick(V, members):
+    """V1 consensus on the mean landscape of some genres, genre means removed. V (seeds, preferences, genres)"""
+    return int(v1((V - V.mean(1, keepdims=True))[:, :, members].mean(2, keepdims=True))[0])

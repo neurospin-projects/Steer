@@ -1,0 +1,13 @@
+"""Exp69, control added after the first tables (post hoc, not in the protocol): the same freedom without steering. P chooses, per task, one of its representations (heads, encoders and joins) on the selection scores of two seeds; scored on the third. 54E: four heads fixed, one of 16 preferences.   -> tables/exp69_control_head_choice.md"""
+import numpy as np
+import lib69 as K
+from tables69 import B2, J, tab, w
+REP = ("heads", "enc", "shared", "unique", "r1", "r2", "u1", "u2", "h1", "h2"); r, r2 = [], []
+for b, bn in B2:
+    for s in J:
+        k = K.keep(s, b); Q = [K.L(s, "P", x, b) for x in REP]; ok = [i for i, q in enumerate(Q) if q is not None]; V, T = (np.array([Q[i][z][:, 0][:, k] for i in ok]).swapaxes(0, 1) for z in (0, 1)); t = np.arange(len(k)); ch = [V[[x for x in range(3) if x != j]].mean(0).argmax(0) for j in range(3)]; P = np.array([T[j, ch[j], t] for j in range(3)]); H = T[:, ok.index(0)]
+        E, X = K.L(s, "54E", "heads", b); E, X = E[..., k], X[..., k]; g = K.loso(E, X, "v1"); m = lambda a: a.mean(1)      # noqa: E731
+        A = [K.L(s, "54E", x, b) for x in REP]; both_V, both_T = (np.concatenate([a[z][..., k] for a in A if a is not None], 1) for z in (0, 1)); cb = [both_V[[x for x in range(3) if x != j]].mean(0).argmax(0) for j in range(3)]; B = np.array([both_T[j, cb[j], t] for j in range(3)])
+        lo, hi = K.boot(s, g.mean(0) - P.mean(0)) if s == "mm" else ("", ""); r.append([K.title(s), bn, f"{H.mean():.1f}", f"{P.mean():.1f}", f"{X[:, K.CEN].mean():.1f}", f"{g.mean():.1f}", f"{B.mean():.1f}", K.sg(m(g - H)), K.sg(m(g - P)), K.sg(m(B - P))])
+        if s == "tri": r2 += [[bn, n, f"{P[:, i].mean():.1f}", "/".join(REP[ok[c[i]]] for c in ch), f"{g[:, i].mean():.1f}", K.sg((g - P)[:, i])] for i, n in enumerate(J[s][b]["kept"])]
+w("exp69_control_head_choice", "Exp69 control (post hoc): steering against the free choice of a head", "Is the gain of the preference more than what P obtains by choosing its best representation per task? P: 10 candidates; 54E: 16 preferences on fixed four heads. Last model column: 54E free to choose preference and representation (160 candidates).", tab(["Dataset", "Labels", "P, four heads", "P, best representation per task", "54E, centroid", "54E, four heads, selected", "54E, preference and representation free", "54E selected - P heads", "54E selected - P with free representation", "54E both free - P free"], r), "## TriFeature by task\n\n" + tab(["Labels", "Task", "P, free representation", "Chosen (left-out seed 42/43/44)", "54E, four heads, selected", "Difference"], r2)); print(open(K.H + "/tables/exp69_control_head_choice.md").read()[400:])
