@@ -2,7 +2,7 @@
   factorcl   notebook cell 14: LogisticRegression(max_iter=200), C = 1, fitted on TRAIN only, features as they are, ordinary accuracy; MOSEI label sentiment >= 0
   comm       CoMM's own evaluation/linear_probe.py: C chosen on validation (two-stage sweep), refit on TRAIN + VALIDATION, features as they are, balanced accuracy; label sentiment > 0
   ours       Exp58: per-block L2 norm, standardised, balanced class weights, C chosen on validation, fitted on train, balanced accuracy, label > 0
-For every protocol both labels and both metrics are stored, so each change can be isolated. 100 % of the training labels.
+For every protocol both labels and both metrics are stored, so each change can be isolated. 100 % of the training labels, and 10 and 5 % (3 subsets, main representations). "comm" and "ours" always use all validation labels here: this is the published rule, not the strict budget of Exp58.
     python3 eval63.py --dataset humor --models exp58/P exp58/54E@43 raw untrained"""
 import argparse
 import json
@@ -20,15 +20,15 @@ import data53 as D                                                  # noqa: E402
 import eval58 as EV                                                 # noqa: E402
 import probe53 as PR                                                # noqa: E402
 from sklearn.linear_model import LogisticRegression                 # noqa: E402
-sys.path.append(os.path.join(D.ROOT, "CoMM"))
+sys.path.append(os.environ.get("COMM_CODE") or os.path.join(D.ROOT, "CoMM"))
 from evaluation.linear_probe import train_linear_probe              # noqa: E402
 
-REPS = dict(EV.REPS); PREFS = ("C", "R", "U1", "U2"); OUT = os.path.join(EV.OUT, "exp63")
+REPS = dict(EV.REPS); PREFS = ("C", "R", "U1", "U2"); FEW = (.1, .05); FEW_REPS = ("enc", "heads", "h1", "h2", "cat"); OUT = os.path.join(EV.OUT, "exp63")
 
 
 def raw_sentiment(ds):
-    """continuous sentiment in the row order of data53 (None for UR-FUNNY)"""
-    if ds == "humor":
+    """continuous sentiment in the row order of data53 (None for UR-FUNNY and MUsTARD)"""
+    if not ds.startswith("mos"):
         return None
     f = os.path.join(OUT, f"sentiment_{ds}.npz")
     if not os.path.exists(f):
@@ -60,9 +60,14 @@ def main():
                     continue
                 X = {s: torch.cat([Z[s][b] for b in blocks], 1).float() for s in Z}; J = {s: PR.join([Z[s][b] for b in blocks]) if name != "raw" else X[s].double() for s in Z}; N = {s: v.cpu().numpy() for s, v in X.items()}
                 for ln, y in lab.items():
-                    base = dict(pref=p, rep=rep, dim=X["train"].shape[1], label=ln); c = LogisticRegression(max_iter=200).fit(N["train"], y["train"]); rows.append(base | dict(protocol="factorcl", C=1.0) | two(y["test"], c.predict(N["test"])))
-                    t = {s: torch.as_tensor(y[s], device=dev) for s in y}; c = train_linear_probe(X["train"], t["train"], X["valid"], t["valid"], True, False, max_iter=100, combine_trainval=True, use_sklearn=False, multilabel=False, fastsearch=False); rows.append(base | dict(protocol="comm", C=float(c.C)) | two(y["test"], c.predict(X["test"]).cpu().numpy()))
-                    M, S = PR.fit_eval(J["train"], t["train"][None], {s: (J[s], t[s][None]) for s in ("valid", "test")}); i = int(M["valid"]["bal"][0].argmax()); rows.append(base | dict(protocol="ours", C=PR.CS[i]) | two(y["test"], (S["test"][0, i] > 0).cpu().numpy()))
+                    t = {s: torch.as_tensor(y[s], device=dev) for s in y}
+                    for fr, sub in [(1., 0)] + ([(f, k) for f in FEW for k in range(3)] if rep in FEW_REPS else []):
+                        i = PR.subset(data.group["train"], fr, sub); it = torch.as_tensor(i, device=dev); base = dict(pref=p, rep=rep, dim=X["train"].shape[1], label=ln, frac=fr, subset=sub, n=len(i))
+                        if len(set(y["train"][i])) < 2:
+                            continue
+                        c = LogisticRegression(max_iter=200).fit(N["train"][i], y["train"][i]); rows.append(base | dict(protocol="factorcl", C=1.0) | two(y["test"], c.predict(N["test"])))
+                        c = train_linear_probe(X["train"][it], t["train"][it], X["valid"], t["valid"], True, False, max_iter=100, combine_trainval=True, use_sklearn=False, multilabel=False, fastsearch=False); rows.append(base | dict(protocol="comm", C=float(c.C)) | two(y["test"], c.predict(X["test"]).cpu().numpy()))
+                        M, S = PR.fit_eval(J["train"][it], t["train"][it][None], {s: (J[s], t[s][None]) for s in ("valid", "test")}); k = int(M["valid"]["bal"][0].argmax()); rows.append(base | dict(protocol="ours", C=PR.CS[k]) | two(y["test"], (S["test"][0, k] > 0).cpu().numpy()))
         json.dump(rows, open(fp + ".tmp", "w")); os.replace(fp + ".tmp", fp); print(a.dataset, name, len(rows), f"{time.time() - t0:.0f} s", flush=True)
 
 

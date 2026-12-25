@@ -1,0 +1,99 @@
+{
+ "vision": {
+  "dimensions": 35,
+  "constant_dimensions": 0,
+  "frames_mean": 25.105104446411133,
+  "valid_frames_without_content": 0.041290998458862305,
+  "samples_without_content": 0.010553522035479546,
+  "effective_rank_of_frames": 13.35265573170511,
+  "variance_in_first_5": 0.6409753915094843,
+  "variance_within_sequences": 0.3191584337194792,
+  "untrained": {
+   "effective_rank": 11.786834823183698,
+   "variance_in_first_5": 0.7015384309620163,
+   "mean_cosine_between_samples": 0.14215820284023414,
+   "cosine_between_two_views": 0.9482565454366664,
+   "view_retrieval_among_128": 93.671875,
+   "length_R2": 0.008997718827867707,
+   "balanced_accuracy": [
+    58.58428311553312,
+    65.22255211698919,
+    60.16181995494101,
+    59.30278971126892,
+    55.76714899826343,
+    59.58560346616852,
+    52.473346883071144
+   ]
+  },
+  "specialist": {
+   "effective_rank": 18.992900485842604,
+   "variance_in_first_5": 0.4784227579766205,
+   "mean_cosine_between_samples": 0.1346573337963998,
+   "cosine_between_two_views": 0.9687170516146871,
+   "view_retrieval_among_128": 97.5,
+   "length_R2": 0.003049714999477149,
+   "balanced_accuracy": [
+    58.846757128007134,
+    65.62867960344974,
+    59.99683849720541,
+    54.56188712000654,
+    51.79867917339869,
+    57.995715935035285,
+    54.059357145652356
+   ]
+  }
+ },
+ "text": {
+  "dimensions": 300,
+  "constant_dimensions": 0,
+  "frames_mean": 25.105104446411133,
+  "valid_frames_without_content": 0.00024878978729248047,
+  "samples_without_content": 0.0,
+  "effective_rank_of_frames": 68.23447846951377,
+  "variance_in_first_5": 0.3652820525204555,
+  "variance_within_sequences": 0.9442654424482879,
+  "untrained": {
+   "effective_rank": 12.144780604493308,
+   "variance_in_first_5": 0.7030627983099065,
+   "mean_cosine_between_samples": 0.5556639465791222,
+   "cosine_between_two_views": 0.7416778642932521,
+   "view_retrieval_among_128": 37.3046875,
+   "length_R2": 0.28467960834833617,
+   "balanced_accuracy": [
+    63.14190117315117,
+    59.098488760280496,
+    57.07348372861377,
+    60.10240350645457,
+    61.494661326374114,
+    66.96809166147779,
+    57.88553773381858
+   ]
+  },
+  "specialist": {
+   "effective_rank": 28.290702838902195,
+   "variance_in_first_5": 0.3471500862815376,
+   "mean_cosine_between_samples": 0.6600979199113391,
+   "cosine_between_two_views": 0.8736252592739273,
+   "view_retrieval_among_128": 79.4921875,
+   "length_R2": 0.4523474659034963,
+   "balanced_accuracy": [
+    70.37420181170181,
+    64.65794518258295,
+    61.851317452758,
+    65.17684542791787,
+    62.54224044052017,
+    71.93721785491904,
+    62.00209605149879
+   ]
+  }
+ },
+ "tasks": [
+  "sentiment",
+  "happy",
+  "sad",
+  "anger",
+  "surprise",
+  "disgust",
+  "fear"
+ ]
+}

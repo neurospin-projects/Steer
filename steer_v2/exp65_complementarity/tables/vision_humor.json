@@ -1,0 +1,69 @@
+{
+ "vision": {
+  "dimensions": 371,
+  "constant_dimensions": 168,
+  "frames_mean": 12.938563346862793,
+  "valid_frames_without_content": 0.7441011071205139,
+  "samples_without_content": 0.05576559528708458,
+  "effective_rank_of_frames": 9.494544272214057,
+  "variance_in_first_5": 0.721458200270295,
+  "variance_within_sequences": 0.7231763743835273,
+  "untrained": {
+   "effective_rank": 7.585441497143056,
+   "variance_in_first_5": 0.8197275184125088,
+   "mean_cosine_between_samples": 0.8004532137027413,
+   "cosine_between_two_views": 0.9016559569129609,
+   "view_retrieval_among_128": 24.921875,
+   "length_R2": 0.11452250410495046,
+   "balanced_accuracy": [
+    57.53202378910047
+   ]
+  },
+  "specialist": {
+   "effective_rank": 9.17214485380525,
+   "variance_in_first_5": 0.7090772469939062,
+   "mean_cosine_between_samples": 0.23030887407154013,
+   "cosine_between_two_views": 0.9568022733745462,
+   "view_retrieval_among_128": 53.59374999999999,
+   "length_R2": 0.12933193123438758,
+   "balanced_accuracy": [
+    56.10096071367301
+   ]
+  }
+ },
+ "text": {
+  "dimensions": 300,
+  "constant_dimensions": 0,
+  "frames_mean": 12.938563346862793,
+  "valid_frames_without_content": 0.014025866985321045,
+  "samples_without_content": 0.0,
+  "effective_rank_of_frames": 126.00594256960973,
+  "variance_in_first_5": 0.20006369582059735,
+  "variance_within_sequences": 0.8922031945411311,
+  "untrained": {
+   "effective_rank": 13.140649947254051,
+   "variance_in_first_5": 0.6622871229528859,
+   "mean_cosine_between_samples": 0.42955645228793,
+   "cosine_between_two_views": 0.6747215484518563,
+   "view_retrieval_among_128": 35.703125,
+   "length_R2": 0.5103939786946029,
+   "balanced_accuracy": [
+    58.69717504431864
+   ]
+  },
+  "specialist": {
+   "effective_rank": 21.698945752874128,
+   "variance_in_first_5": 0.38773221572706695,
+   "mean_cosine_between_samples": 0.7042210989137567,
+   "cosine_between_two_views": 0.8694982233188918,
+   "view_retrieval_among_128": 68.515625,
+   "length_R2": 0.6220625475958622,
+   "balanced_accuracy": [
+    63.16406473380225
+   ]
+  }
+ },
+ "tasks": [
+  "humor"
+ ]
+}

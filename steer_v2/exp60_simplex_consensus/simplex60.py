@@ -5,13 +5,13 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(
 from analyze58 import Cells; from consensus_pick import consensus; from scipy.stats import spearmanr      # noqa: E401,E402
 ap = argparse.ArgumentParser(); ap.add_argument("--dataset", required=True); a = ap.parse_args(); S = Cells(a.dataset); SD = (42, 43, 44); T = range(len(S.tasks)); NT = len(S.tasks); rng = np.random.default_rng(60)
 def lam(p): return {"C": (1 / 3,) * 3, "R": (1., 0., 0.), "U1": (0., 1., 0.), "U2": (0., 0., 1.)}.get(p) or tuple(float(v) for v in p[1:].split("_"))
-PR = [lam(p) for p in sorted({r["pref"] for r in S.d["54E"]["rows"]})]; C = lam("C"); VX = [lam(v) for v in ("R", "U1", "U2")]; MID = [p for p in PR if p not in VX and p != C]; REPS = ("h1", "h2", "r1", "r2", "u1", "u2", "m1", "m2", "cat", "enc", "heads"); f_ = lambda p: "centroid" if p == C else "(" + ", ".join(f"{v:.2f}" for v in p) + ")"      # noqa: E731
+E_ = S.d.get("54E") or S.d["54E@42"]; TAG = os.environ.get("SIMPLEX_TAG", ""); OUTD = os.environ.get("SIMPLEX_OUT") or os.path.join(HERE, "tables"); PR = [lam(p) for p in sorted({r["pref"] for r in E_["rows"]})]; C = lam("C"); VX = [lam(v) for v in ("R", "U1", "U2")]; MID = [p for p in PR if p not in VX and p != C]; REPS = ("h1", "h2", "r1", "r2", "u1", "u2", "m1", "m2", "cat", "enc", "heads"); f_ = lambda p: "centroid" if p == C else "(" + ", ".join(f"{v:.2f}" for v in p) + ")"      # noqa: E731
 class M:
     """selection score, test score and test correctness of one model: [seed][representation, preference, fraction, subset] -> per task"""
     def __init__(s, name):
         s.name, s.q, s.ix, s.c = name, [], [], []
         for sd in SD:
-            q = S.d[name if sd == 42 else f"{name}@{sd}"]; s.q.append(q); s.ix.append({(r["rep"], lam(r["pref"]), r["frac"], r["subset"]): i for i, r in enumerate(q["rows"])}); s.c.append(np.argmax(q["cv_bal"].round(6) - 1e-6 * q["cv_ce"], 2))
+            q = S.d[f"{name}@{sd}" if sd != 42 or f"{name}@42" in S.d else name]; s.q.append(q); s.ix.append({(r["rep"], lam(r["pref"]), r["frac"], r["subset"]): i for i, r in enumerate(q["rows"])}); s.c.append(np.argmax(q["cv_bal"].round(6) - 1e-6 * q["cv_ce"], 2))
         s.reps = [r for r in REPS if any(k[0] == r for k in s.ix[0])]; s.prefs = [p for p in PR if any(k[1] == p for k in s.ix[0])]
     def v(s, key, j, rep, p, fr, sub, t): i = s.ix[j][rep, p, fr, sub]; return 100 * float(s.q[j][key][i, t, s.c[j][i, t]])
     def sel(s, j, rep, p, fr, sub, t): return s.v("valid_bal" if fr == 1 else "cv_bal", j, rep, p, fr, sub, t)
@@ -32,15 +32,15 @@ def txt(r): return f"{r[0]:+.1f} ({r[1]:+.1f}, {r[2]:+.1f})" + (" *" if r[0] >= 
 sc = lambda x, ts: 100 * np.mean([[S.bal(v, t) for v in x[t]] for t in ts]); out, J = [], {}      # noqa: E731
 P_ = lambda *l: out.extend(l); row = lambda *c: P_("| " + " | ".join(map(str, c)) + " |")      # noqa: E731
 def head(*c): row(*c); P_("|" + "---|" * len(c))
-MD = {k: M(k) for k in ("SimCLR", "CoMM", "FactorCL", "P", "A1", "54E")}; E = MD["54E"]; name = lambda t: S.tasks[t]      # noqa: E731
-REG = {"100 % (validation split)": (1.,), "strict 5 and 10 %": (.05, .1)}; F = (.01, .05, .1, .25, 1.)
+MD = {k: M(k) for k in ("SimCLR", "CoMM", "FactorCL", "P", "A1", "54E") if k in S.d or k + "@42" in S.d}; E = MD["54E"]; name = lambda t: S.tasks[t]      # noqa: E731
+REG = {"100 % (validation split)": (1.,), "strict 5 and 10 %": (.05, .1)}; F = tuple(sorted({r["frac"] for r in E_["rows"]}))
 RUN = {(k, fr, s): run(MD[k], fr, s) for k in ("A1", "54E") for fr in F for s in subs(fr)}; L_ = lambda k, pol: {(fr, s): RUN[k, fr, s][0][pol] for fr in F for s in subs(fr)}      # noqa: E731
-BASE = {k: {(fr, s): [[(MD[k].rep(fr, s, t), C)] * 3 for t in T] for fr in F for s in subs(fr)} for k in ("SimCLR", "CoMM", "FactorCL", "P")}
+BASE = {k: {(fr, s): [[(MD[k].rep(fr, s, t), C)] * 3 for t in T] for fr in F for s in subs(fr)} for k in ("SimCLR", "CoMM", "FactorCL", "P") if k in MD}
 V = {}
 def vec(k, pol, frs):
     if (k, pol, frs) not in V: L = BASE[k] if pol is None else L_(k, pol); V[k, pol, frs] = [okv(MD[k], L, t, frs) for t in T]      # noqa: E701
     return V[k, pol, frs]
-METH = [("SimCLR", None), ("CoMM", None), ("FactorCL", None), ("P", None), ("A1", "centroid"), ("A1", "consensus"), ("54E", "centroid"), ("54E", "consensus")]
+METH = [("SimCLR", None), ("CoMM", None), ("FactorCL", None), ("P", None), ("A1", "centroid"), ("A1", "consensus"), ("54E", "centroid"), ("54E", "consensus")]; METH = [m for m in METH if m[0] in MD]
 for lab, frs in REG.items():
     P_(f"\n## Table 1. Benchmark, {lab}, balanced accuracy, mean of 3 seeds\n"); head("method", *S.tasks, *(["mean"] if NT > 1 else []))
     for k, pol in METH: x = vec(k, pol, frs); row(k + (f", {pol}" if pol else ""), *[f"{sc(x, [t]):.1f}" for t in T], *([f"{sc(x, T):.1f}"] if NT > 1 else []))      # noqa: E701
@@ -81,4 +81,4 @@ for k in ("A1", "54E"):
         va = np.array([[[m.sel(j, r, p, 1., 0, t) for p in PR] for t in T] for j in range(3)]); tt = np.array([[[m.v("test_bal", j, r, p, 1., 0, t) for p in PR] for t in T] for j in range(3)]); ci = PR.index(C); D = []
         for j in range(3): o = np.delete(va, j, 0).mean(0); hi, lo = o.argmax(1), o.argmin(1); D.append([[tt[j, t, hi[t]] - tt[j, t, lo[t]], tt[j, t, hi[t]] - tt[j, t, ci], tt[j, t, ci] - tt[j, t, lo[t]]] for t in T])      # noqa: E701
         D = np.array(D).mean(1); row(k, r, f"{np.ptp(tt, axis=2).mean():.1f}", f"{D[:, 0].mean():+.1f}", " / ".join(f"{v:+.1f}" for v in D[:, 0]), f"{D[:, 1].mean():+.1f}", f"{D[:, 2].mean():+.1f}"); J[k]["span"][r] = [float(np.ptp(tt, axis=2).mean()), *map(float, D.mean(0))]
-o = "\n".join(out).strip(); print(o); open(os.path.join(HERE, "tables", f"simplex_{a.dataset}.md"), "w").write(o + "\n"); json.dump(J, open(os.path.join(HERE, "tables", f"simplex_{a.dataset}.json"), "w"), default=float)
+o = "\n".join(out).strip(); print(o); open(os.path.join(OUTD, f"simplex_{TAG}{a.dataset}.md"), "w").write(o + "\n"); json.dump(J, open(os.path.join(OUTD, f"simplex_{TAG}{a.dataset}.json"), "w"), default=float)
