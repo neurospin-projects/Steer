@@ -1,7 +1,7 @@
 | Dataset | Method | Published | Reproduced (last epoch) | per seed | Untrained network, same probe | Balanced accuracy | Best epoch on test (oracle) | Constant answer | Runs with a constant answer | Minutes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | mosei | factorcl_simclr | 71.9 ± 0.3 (71.03) | 71.0 ± 0.0 | 71.0 / 71.0 / 71.0 | 73.7 ± 0.7 | 50.0 ± 0.0 | – | 71.0 | 3/3 | 14 |
-| mosei | factorcl_ssl | 74.5 ± 0.1 (74.88) | 73.0 ± 0.6 | 72.6 / 73.5 | 73.3 ± 0.1 | 60.3 ± 1.6 | – | 71.0 | 0/2 | 54 |
+| mosei | factorcl_ssl | 74.5 ± 0.1 (74.88) | 72.8 ± 0.6 | 72.6 / 73.5 / 72.4 | 73.6 ± 0.4 | 59.9 ± 1.4 | – | 71.0 | 0/3 | 56 |
 | mosei | comm | none (extension) | 69.4 ± 0.7 | 68.8 / 70.1 / 69.4 | 59.8 ± 1.4 | same | 71.2 ± 0.4 | 50.0 | – | 32 |
 | mosei | factorcl_sup | 77.8 ± 0.3 (77.34) | 78.3 ± 1.0 | 78.1 / 79.5 / 77.4 | 73.6 ± 0.4 | 73.4 ± 1.3 | – | 71.0 | 0/3 | 33 |
 | mosi | factorcl_simclr | 47.8 ± 1.8 (46.21) | 44.8 ± 0.0 | 44.8 / 44.8 / 44.8 | 68.8 ± 0.6 | 50.0 ± 0.0 | – | 55.2 | 3/3 | 1 |
