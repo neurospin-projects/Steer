@@ -15,7 +15,7 @@ ix = lambda p: int(np.abs(PF - np.array(p)).sum(1).argmin()); R, U1, U2 = ix((1,
 SRC = ["tri", "mm", "own:mosei", "F:mosei", "C:mosei", "own:sent", "F:sent", "C:sent", "own:humor", "F:humor", "C:humor", "F:mosi", "C:mosi", "F:sarcasm", "C:sarcasm"]; DS = dict(av="AV-MNIST", tri="TriFeature", mm="MM-IMDb", mosei="MOSEI multitask", sent="MOSEI sentiment", nn="MOSEI non-neutral sentiment", humor="UR-FUNNY", mosi="MOSI", sarcasm="MUsTARD"); PIPE = dict(own="own pipeline", F="FactorCL pipeline", C="CoMM pipeline")
 title = lambda s: DS[s] if ":" not in s else f"{DS[s.split(':')[1]]}, {PIPE[s.split(':')[0]]}"      # noqa: E731
 METRIC = lambda s: "accuracy" if s == "tri" else "AP" if s == "mm" else "balanced accuracy"      # noqa: E731
-STEER = ("A1", "54E", "54B", "C1"); REPN = dict(heads="[r1, u1, r2, u2]", enc="[h1, h2]", shared="[r1, r2]", unique="[u1, u2]", r1="r1", r2="r2", u1="u1", u2="u2", h1="h1", h2="h2")
+STEER = ("A1", "54E", "54B", "C1", "E70", "E71"); REPN = dict(heads="[r1, u1, r2, u2]", enc="[h1, h2]", shared="[r1, r2]", unique="[u1, u2]", r1="r1", r2="r2", u1="u1", u2="u2", h1="h1", h2="h2")
 MM_EL = None
 
 
@@ -26,7 +26,7 @@ def nm(p):
 @functools.lru_cache(None)
 def _tri(model, seed):
     """{(rep, pref index, fraction, subset, task): (selection, held-out, test200)}"""
-    old = model in ("SimCLR", "CoMM", "FactorCL", "CLIP"); tag = f"{model}_s{seed}" if old or seed != 42 else model; root = os.path.join(X, "exp55_downstream") if old or seed == 42 else os.path.join(X, "jeanzay", "exp56", tag); f = lambda k: os.path.join(root, "cells", f"{k}_{tag}.npz"); best, seen = {}, set()      # noqa: E731
+    old = model in ("SimCLR", "CoMM", "FactorCL", "CLIP"); tag = f"{model}_s{seed}" if old or seed != 42 else model; tag, root = (f"{model}_s{seed}", os.path.join(X, "exp7071", "tri", f"{model}_s{seed}")) if model in ("E70", "E71") else (tag, os.path.join(X, "exp55_downstream")) if old or seed == 42 else (tag, os.path.join(X, "jeanzay", "exp56", tag)); f = lambda k: os.path.join(root, "cells", f"{k}_{tag}.npz"); best, seen = {}, set()      # noqa: E731
     A = {"r1r2": "shared", "u1u2": "unique"}
     if not os.path.exists(f("full")):
         return None
