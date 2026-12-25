@@ -1,0 +1,1 @@
+{"humor": {"path": "data/humor/humor.pkl"}, "mosi": {"path": "data/mosi/mosi_data.pkl"}, "sarcasm": {"path": "data/sarcasm/sarcasm.pkl"}, "mosei_multitask": {"path": "data/multibench/mosei_multitask/mosei_multitask_data.pkl"}}

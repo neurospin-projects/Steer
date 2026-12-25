@@ -1,0 +1,33 @@
+diff --git a/configs/train_multibench.yaml b/configs/train_multibench.yaml
+index 2d5943d..a923240 100644
+--- a/configs/train_multibench.yaml
++++ b/configs/train_multibench.yaml
+@@ -194,6 +194,28 @@ mosi:
+     - null
+     - null
+ 
++mosei: # EXTENSION: not evaluated in the CoMM paper
++  modalities:
++    - "vision"
++    - "text"
++  task: "classification"
++  kwargs: # augmentations to apply
++    augmentations: "drop+noise"
++  encoders:
++    - _target_: models.transformer.Transformer
++      n_features: 35
++      dim: 40
++      max_seq_length: 50
++      positional_encoding: false
++    - _target_: models.transformer.Transformer
++      n_features: 300
++      dim: 40
++      max_seq_length: 50
++      positional_encoding: false
++  adapters: # not required
++    - null
++    - null
++
+ humor:
+   modalities:
+     - "vision"
