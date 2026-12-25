@@ -66,9 +66,9 @@ def load(name):
     """-> plain, function(k, x, preferences) -> encoder outputs (preferences, rows, width), heads"""
     c, sd = name.split("@")
     if fam == "tri":
-        K = os.path.join(BASE, "checkpoints"); f = {"54E": f"{K}/steer_exp50_54E_s{sd}", "A1": f"{K}/steer_exp50_A1_s{sd}", "P": f"{K}/steer_exp50_lr_P_s{sd}/snapshots/ep200"}[c]; m, cfg = XT.W.load(f, "final", dev); plain = cfg["arm"] == "off"; import train50 as T50      # noqa: E702
+        K = os.path.join(BASE, "checkpoints"); f = {"54E": f"{K}/steer_exp50_54E_s{sd}", "A1": f"{K}/steer_exp50_A1_s{sd}", "P": f"{K}/steer_exp50_lr_P_s{sd}/snapshots/ep200", "E70": f"{K}/steer_exp50_iso_54E_s{sd}", "E71": f"{K}/steer_exp50_h71heads_54B_s{sd}"}[c]; m, cfg = XT.W.load(f, "final", dev); plain = cfg["arm"] == "off"; import train50 as T50      # noqa: E702
         return plain, (lambda k, x, ps: torch.stack([m[f"enc_m{k}"](x) if plain else T50.encode(m, k, x, p) for p in ps])), m
-    f = os.path.join(RUNS, f"{c}_s{sd}"); plain = json.load(open(os.path.join(f, "config.json")))["plain"]; m = N.load(N.make(data, 42, dev, plain), f); return plain, (lambda k, x, ps: O.encode_many(m, k, x, ps)), m
+    f = os.path.join(BASE, {"54E_iso": "exp70", "54E_h71": "exp71"}[c], "exp58", "runs", "mmimdb", f"{c}_s{sd}") if c in ("54E_iso", "54E_h71") else os.path.join(RUNS, f"{c}_s{sd}"); plain = json.load(open(os.path.join(f, "config.json")))["plain"]; m = N.load(N.make(data, 42, dev, plain), f); return plain, (lambda k, x, ps: O.encode_many(m, k, x, ps)), m
 
 
 @torch.no_grad()
