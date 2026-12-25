@@ -51,7 +51,7 @@ def _real(src, model, seed):
     if f is None:
         return None
     o = {}
-    for p in (f, os.path.join(X, "exp69", "real", f"{fam}_{ds}", f"{model}@{seed}.npz")):
+    for p in (f, os.path.join(X, "exp69", "real", f"{fam}_{ds}", f"{model}@{seed}.npz"), os.path.join(X, "exp75", "real", f"{fam}_{ds.replace('_multitask', '')}", f"{model}@{seed}.npz")):      # exp75: formats H, EH
         if not os.path.exists(p):
             continue
         q = np.load(p, allow_pickle=True); q = {k: q[k] for k in q.files if k != "bits"}; T = [str(t) for t in q["tasks"]]; r = json.loads(str(q["rows"])); V = np.array([z["frac"] == 1 for z in r]); M = {k: np.where(V[:, None, None], q[f"valid_{k}"], q[f"cv_{k}"]) for k in ("bal", "acc", "f1", "auc", "ce")}; ci = np.argmax(M["bal"].round(6) - 1e-6 * M["ce"], 2)
