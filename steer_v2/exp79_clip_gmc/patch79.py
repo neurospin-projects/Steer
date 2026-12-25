@@ -29,7 +29,7 @@ PATCH = {
     "eval67": [
         ('    import pipe67 as K\n    if name == "factorcl":', '''    import pipe67 as K
     if name == "GMC":
-        K.install(a.root); sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp58_realdata_steer")); import base58 as B; net = B.build("GMC", D, 0, dev); net.load_state_dict(torch.load(os.path.join(a.root, "exp58", "runs", "mmimdb", f"GMC_s{seed}", "net.pth"), map_location=dev, weights_only=True)); net.eval()
+        import sys; K.install(a.root); sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "exp58_realdata_steer")); import base58 as B; net = B.build("GMC", D, 0, dev); net.load_state_dict(torch.load(os.path.join(a.root, "exp58", "runs", "mmimdb", f"GMC_s{seed}", "net.pth"), map_location=dev, weights_only=True)); net.eval()
         yield 0, run(lambda x, y: dict(zip(("h1", "h2", "cat"), net([x, y])))); return
     if name == "factorcl":'''),
         ('"factorcl": dict(enc=', '"GMC": dict(enc=("h1", "h2"), h1=("h1",), h2=("h2",), cat=("cat",), all=("h1", "h2", "cat")), "factorcl": dict(enc='),

@@ -23,6 +23,8 @@ def extend(S):
             for d in K.S:
                 f = os.path.join(K.X, "exp69", "mmscores", f"{m}@{d}.npz")
                 if os.path.exists(f): z = np.load(f); S.q[m, d] = {k: z[k] for k in z.files}      # noqa: E701,E702
+                g = os.path.join(K.X, "exp75", "mm", f"{m}@{d}.npz")      # scores69mm.py kept the released predictions of P, A1, 54E only; the same fits are in the files of Exp75 (identical for A1 and 54E)
+                if m[0] == "E" and (m, d) in S.q and not len(S.q[m, d]["released_pred"]) and os.path.exists(g): z = np.load(g); i = np.flatnonzero(z["released_rep"] == "H"); S.q[m, d] |= {f"released_{k}": z[f"released_{k}"][i] for k in ("valid", "test", "pred", "pref")}      # noqa: E701,E702
     return S
 
 

@@ -23,7 +23,7 @@ def landscapes(name, items, b, title):
         t = T_(s, n); Q = J[s]["budgets"][b]["models"]; Z = {m: M(Q[m]["test"], 0)[:, t] for m in ms if m in Q}; lo, hi = min(z.min() for z in Z.values()), max(z.max() for z in Z.values()); w = max(3 - (hi - lo), 0) / 2; lo, hi = lo - w, hi + w; h = None
         for a, m in zip(r, ms):
             if m not in Z: a.axis("off"); continue      # noqa: E701,E702
-            q = Q[m]; h = G.land(a, Z[m], lo, hi, True); a.scatter(*G.XY[q["v1"][t]], s=215, facecolors="none", edgecolors=ORANGE, lw=2.2, zorder=6)
+            q = Q[m]; h = G.land(a, Z[m], lo, hi, ".1f" if s != "tri" else True); a.scatter(*G.XY[q["v1"][t]], s=215, facecolors="none", edgecolors=ORANGE, lw=2.2, zorder=6)
             if q["state"][t] in ("exact", "neighbourhood", "region"): a.scatter(*G.XY[q["regional"][t]], marker="s", s=330, facecolors="none", edgecolors=INK, lw=1.2, ls=(0, (3, 2)), zorder=6)      # noqa: E701
             for i, (mk, p) in enumerate(zip("^sD", q["best"][t])): a.scatter(*(G.XY[p] + np.array([(-.075, .05), (.075, .05), (0, .1)])[i]), marker=mk, s=17, color=INK, zorder=7)      # noqa: E701
             sp = q["span"][t]; a.text(1.02, .93, f"span {M(sp):.1f}\nrank corr. {q['rho'][t]:.2f}", fontsize=6.8, color=MUT, ha="center", va="top")

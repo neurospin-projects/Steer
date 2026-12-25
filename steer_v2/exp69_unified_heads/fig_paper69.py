@@ -29,7 +29,7 @@ def simplex(a, corners=True):
 
 def land(a, z, lo, hi, numbers=False):
     simplex(a); g = mt.Triangulation(*XY.T); a.tricontourf(g, z, levels=np.linspace(lo, hi, 25), cmap=CM, alpha=.38, extend="both", zorder=1); h = a.scatter(*XY.T, c=z, cmap=CM, vmin=lo, vmax=hi, s=88, edgecolors="white", linewidths=1.1, zorder=3)
-    if numbers: [a.text(x, y - .085, f"{v:.0f}", ha="center", va="center", fontsize=5.8, color=INK, zorder=5) for (x, y), v in zip(XY, z)]      # noqa: E701
+    if numbers: [a.text(x, y - .085, format(v, numbers if isinstance(numbers, str) else ".0f"), ha="center", va="center", fontsize=5.8, color=INK, zorder=5) for (x, y), v in zip(XY, z)]      # noqa: E701
     return h
 
 
