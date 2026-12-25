@@ -46,3 +46,12 @@ Exp69 suggested, after looking at MM-IMDb test scores, that A1 read on its encod
 - Model A1, representation [h1, h2], digit, budgets few and all, preference by V1 consensus on two seeds, score on the third.
 - Same three criteria and the same strongest baseline as in the primary analysis. 54E on [h1, h2] and A1 on four heads are reported beside it.
 - Whatever the result, it is reported. A success on AV-MNIST and on MM-IMDb would be a reason to test it on new seeds, not a final claim.
+
+## Event of 2026-12-25, 20:40, written before any AV-MNIST score of 54E on the test set was computed
+**54E seed 42 failed `health72.py`.** One check failed: U1 loss on new recordings rises during training (0.360 at epoch 10, 0.570 at epoch 100). Its evaluation and the 54E trainings of seeds 43 and 44 are held.
+- The other six checks pass: finished, finite, no collapsed head, features above chance, adapters and penalty active.
+- The failed check is in the code since the start, but it is not in the list of the launch rule above. The code was stricter than the text.
+- The rise is specific to 54E. U1 loss at the end: A1 0.245, P 0.245. On training pairs the U1 loss of 54E falls (0.216 to 0.096).
+- Earlier runs that were evaluated would fail the same check: MOSEI in our pipeline (54E and A1, three seeds), UR-FUNNY in the CoMM pipeline (A1, three seeds). MM-IMDb passes.
+- Digit accuracy on validation, seen in the training log: 54E and A1 are at the same level in h1, h2, r1, r2 (88.8 and 88.6 for h1).
+- The rule is not changed here. Any continuation is a decision of the user and must be reported as a deviation.
