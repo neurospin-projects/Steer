@@ -30,7 +30,7 @@ def _tri(model, seed):
     A = {"r1r2": "shared", "u1u2": "unique"}
     if not os.path.exists(f("full")):
         return None
-    for p, few in ((f("full"), 0), (f("cvlow"), 1), (f("cvrep"), 1), (f("cvrepmore"), 1), (os.path.join(X, "exp69", "tri", tag + ".npz"), 1)):
+    for p, few in ((f("full"), 0), (f("cvlow"), 1), (f("cvrep"), 1), (f("cvrepmore"), 1), (os.path.join(X, "exp69", "tri", tag + ".npz"), 1), (os.path.join(X, "exp75", "tri", f"{model}_s{seed}_full.npz"), 0), (os.path.join(X, "exp75", "tri", f"{model}_s{seed}_low.npz"), 1)):      # exp75: encoders and heads joined
         if not os.path.exists(p):
             continue
         for i, r in enumerate(json.loads(str(np.load(p, allow_pickle=True)["rows"]))):
