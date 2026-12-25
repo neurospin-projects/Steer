@@ -10,7 +10,8 @@ GMC = '''class GMCNet(nn.Module):
         super().__init__(); self.e = nn.ModuleList(encs); self.fusion = nn.Linear(2 * d, d)
 
     def forward(self, x):
-        h = [e(v) for e, v in zip(self.e, x)]; return h[0], h[1], nn.functional.normalize(self.fusion(torch.cat(h, 1)), dim=-1)
+        o = torch.ones(1, device=x[0].device); h = [e(v) if "forward" in type(e).__dict__ else e.many(v, o, o)[0] for e, v in zip(self.e, x)]      # MM-IMDb encoder: only `many`; plain, so the adapter weights o are ignored
+        return h[0], h[1], nn.functional.normalize(self.fusion(torch.cat(h, 1)), dim=-1)
 
 
 '''

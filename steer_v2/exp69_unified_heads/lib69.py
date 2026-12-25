@@ -26,7 +26,7 @@ def nm(p):
 @functools.lru_cache(None)
 def _tri(model, seed):
     """{(rep, pref index, fraction, subset, task): (selection, held-out, test200)}"""
-    old = model in ("SimCLR", "CoMM", "FactorCL", "CLIP"); tag = f"{model}_s{seed}" if old or seed != 42 else model; tag, root = (f"{model}_s{seed}", os.path.join(X, "exp7071", "tri", f"{model}_s{seed}")) if model in ("E70", "E71") else (tag, os.path.join(X, "exp55_downstream")) if old or seed == 42 else (tag, os.path.join(X, "jeanzay", "exp56", tag)); f = lambda k: os.path.join(root, "cells", f"{k}_{tag}.npz"); best, seen = {}, set()      # noqa: E731
+    old = model in ("SimCLR", "CoMM", "FactorCL", "CLIP", "GMC"); tag = f"{model}_s{seed}" if old or seed != 42 else model; tag, root = (f"{model}_s{seed}", os.path.join(X, "exp7071", "tri", f"{model}_s{seed}")) if model in ("E70", "E71") else (tag, os.path.join(X, "exp55_downstream")) if old or seed == 42 else (tag, os.path.join(X, "jeanzay", "exp56", tag)); f = lambda k: os.path.join(root, "cells", f"{k}_{tag}.npz"); best, seen = {}, set()      # noqa: E731
     A = {"r1r2": "shared", "u1u2": "unique"}
     if not os.path.exists(f("full")):
         return None

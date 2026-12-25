@@ -19,11 +19,11 @@ def files75(s):
 
 
 class MM(C.MM):
-    def __init__(s, src): super().__init__("mm"); s.models = ("SimCLR", "factorcl", "comm", "P"); files75(s); s.rows = functools.lru_cache(None)(s._rows); s.one = functools.lru_cache(None)(s._one)
+    def __init__(s, src): super().__init__("mm"); s.models = ("SimCLR", "shared", "GMC", "factorcl", "comm", "P"); files75(s); s.rows = functools.lru_cache(None)(s._rows); s.one = functools.lru_cache(None)(s._one)
 
 
 class Released(C.Released):
-    def __init__(s, src): super().__init__(src); s.models = ("SimCLR", "factorcl", "comm", "P"); files75(s); s.get = functools.lru_cache(None)(s._get)
+    def __init__(s, src): super().__init__(src); s.models = ("SimCLR", "shared", "GMC", "factorcl", "comm", "P"); files75(s); s.get = functools.lru_cache(None)(s._get)
 
     def _get(s, m, d, r):
         if (m, d) not in s.q: return None      # noqa: E701
@@ -33,24 +33,28 @@ class Released(C.Released):
 class AV(C.AV):
     """cells of Exp72 with the joined format of av75.py added"""
     def __init__(s, src):
-        super().__init__(src); s.models = ("SimCLR", "FactorCL", "CoMM", "P")
+        super().__init__(src); s.models = ("SimCLR", "CLIP", "GMC", "FactorCL", "CoMM", "P")
+        for d in K.S:
+            f = os.path.join(K.X, "exp72", "cells", f"GMC@{d}.npz")
+            if os.path.exists(f): z = np.load(f); s.q["GMC", d] = dict(rows=json.loads(str(z["rows"])), pred=z["pred"], y=z["y"], g=np.unique(z["group"], return_inverse=True)[1])      # noqa: E701,E702
         for (m, d), v in s.q.items():
-            f = os.path.join(K.X, "exp75", "av", f"{m}@{d}.npz")
+            f = os.path.join(K.X, "exp75", "av", f"{s.F.get(m, m)}@{d}.npz")
             if os.path.exists(f): z = np.load(f); v["rows"] = v["rows"] + json.loads(str(z["rows"])); v["pred"] = np.concatenate([v["pred"], z["pred"]])      # noqa: E701,E702
 
 
 def rep(src, m, f):
-    if src == "av": return {"SimCLR": {"E": "enc", "H": "unique"}, "FactorCL": {"E": "enc", "H": "cat"}, "CoMM": {"E": "cat", "H": None, "EH": None}}.get(m, {"E": "enc", "H": "heads"}).get(f, f)      # noqa: E701      SimCLR: its trained heads only; CoMM: only its fused output is stored
+    if src == "av": return {"SimCLR": {"E": "enc", "H": "unique"}, "FactorCL": {"E": "enc", "H": "cat"}, "GMC": {"E": "enc", "H": "cat"}, "CLIP": {"E": "enc", "H": "shared"}, "CoMM": {"E": "cat", "H": None, "EH": None}}.get(m, {"E": "enc", "H": "heads"}).get(f, f)      # noqa: E701      SimCLR: its trained heads only; CoMM: only its fused output is stored
     if src[:2] == "mm": return f      # noqa: E701
     if src == "tri": return {"E": "enc" if m in STEER + ("P",) else "cat", "H": "heads", "EH": "EH"}.get(f) if m in STEER + ("P",) or f == "E" else None      # noqa: E701
     if m == "CoMM": return {"E": "cat"}.get(f, f)      # noqa: E701
-    if m == "FactorCL": return {"E": "enc", "H": "cat"}.get(f, f)      # noqa: E701
+    if m == "shared": return {"E": "enc"}.get(f, f)      # noqa: E701
+    if m in ("FactorCL", "GMC"): return {"E": "enc", "H": "cat"}.get(f, f)      # noqa: E701
     if m == "SimCLR": return {"E": "enc"}.get(f, f)      # noqa: E701
     return {"E": "enc", "H": "heads"}.get(f, f)
 
 
 def run(src):
-    S = Released(src) if src == "mm:general" else MM(src) if src == "mm" else AV(src) if src == "av" else C.Real(src); models = S.models if src[:2] == "mm" else ("SimCLR", "FactorCL", "CoMM", "P"); out = dict(source=src, title="MM-IMDb, released multilabel probe" if src == "mm:general" else K.title(src), tasks=list(S.tasks), budgets={}); em = src.endswith(":mosei")
+    S = Released(src) if src == "mm:general" else MM(src) if src == "mm" else AV(src) if src == "av" else C.Real(src); models = S.models if src[:2] == "mm" else ("SimCLR", "CLIP" if src in ("tri", "av") else "shared", "GMC", "FactorCL", "CoMM", "P"); out = dict(source=src, title="MM-IMDb, released multilabel probe" if src == "mm:general" else K.title(src), tasks=list(S.tasks), budgets={}); em = src.endswith(":mosei")
     if em: out["tasks"].append("mean of the six emotions")      # noqa: E701
     ext = (lambda v: np.concatenate([v, v[..., 1:7].mean(-1, keepdims=True)], -1)) if em else (lambda v: v)      # noqa: E731
     for b in S.bud:

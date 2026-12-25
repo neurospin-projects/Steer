@@ -4,8 +4,8 @@ import json, os, sys, statistics as st      # noqa: E401
 import numpy as np
 
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, "..", "exp69_unified_heads")); import lib69 as K      # noqa: E402,E702
-T = ("shape", "deformation", "texture"); VX = (K.R, K.U1, K.U2); VN = ("R", "U1", "U2"); BG = ("5 %", "10 %", "25 %", "all", "few"); BN = {"all": "100 %", "few": "5-10 %"}; f1 = lambda x: f"{x:.1f}"; nm = K.nm; J = {}; RP = ("heads", "enc", "shared", "unique", "r1", "r2", "u1", "u2", "h1", "h2"); ORD = [K.R, 13, 12, 11, 10, 9, 8, 7, 6, 5, K.U1, 3, 2, 1, K.U2, K.CEN]; assert sorted(ORD) == list(range(16))      # noqa: E731
-tab = lambda h, r: "\n".join(["| " + " | ".join(h) + " |", "|" + "---|" * len(h)] + ["| " + " | ".join(map(str, q)) + " |" for q in r]); w = lambda n, *x: open(os.path.join(H, "tables", n), "w").write("\n\n".join(x) + "\n")      # noqa: E731
+MDL = tuple(os.environ.get("DIAG_MODELS", "54E,A1,54B").split(",")); OUTD = os.environ.get("DIAG_OUT", os.path.join(H, "tables")); T = ("shape", "deformation", "texture"); VX = (K.R, K.U1, K.U2); VN = ("R", "U1", "U2"); BG = ("5 %", "10 %", "25 %", "all", "few"); BN = {"all": "100 %", "few": "5-10 %"}; f1 = lambda x: f"{x:.1f}"; nm = K.nm; J = {}; RP = ("heads", "enc", "shared", "unique", "r1", "r2", "u1", "u2", "h1", "h2"); ORD = [K.R, 13, 12, 11, 10, 9, 8, 7, 6, 5, K.U1, 3, 2, 1, K.U2, K.CEN]; assert sorted(ORD) == list(range(16))      # noqa: E731
+tab = lambda h, r: "\n".join(["| " + " | ".join(h) + " |", "|" + "---|" * len(h)] + ["| " + " | ".join(map(str, q)) + " |" for q in r]); w = lambda n, *x: open(os.path.join(OUTD, n), "w").write("\n\n".join(x) + "\n")      # noqa: E731
 L = lambda m, r, b, e="heldout": K.L("tri", m, r, b, None if e == "heldout" else "test200")      # noqa: E731
 W = np.random.default_rng(76).multinomial(3000, np.ones(3000) / 3000, 2000) / 3000.
 
@@ -22,7 +22,7 @@ def v1(V, order):
 
 # 1. all scores
 rows = []
-for m in ("54E", "A1", "54B"):
+for m in MDL:
     for b in BG[:4]:
         V, Q = L(m, "heads", b); Q2 = L(m, "heads", b, "test200")[1]
         for t in range(3):
@@ -30,7 +30,7 @@ for m in ("54E", "A1", "54B"):
 w("EXP76_table_1_all_scores.md", "# Exp76: every score, four heads", "Selection = validation accuracy (200 images) at 100 %; 5-fold cross-validation inside the labelled images below. Held-out = 3,000 images; test = 200 images. Seeds 42, 43, 44; 54B has one seed.", tab(["Model", "Labels", "Task", "Preference", "sel 42", "sel 43", "sel 44", "held-out 42", "43", "44", "test 42", "43", "44"], rows))
 # 2, 3. table of the vertices for every representation
 rows, S = [], []
-for m in ("54E", "A1", "54B"):
+for m in MDL:
     for r in RP:
         for b in BG:
             q = L(m, r, b)
@@ -43,7 +43,7 @@ for m in ("54E", "A1", "54B"):
 w("EXP76_table_2_vertices.md", "# Exp76: the expected vertex against the rest of the simplex", "Held-out accuracy, mean of seeds. Regret: best of the 16 preferences on the held-out images minus the expected vertex, with 95 % interval (resampled images); the best is chosen on the same images, so the regret is overestimated. V1 minus vertex: the preference selected on validation. *V1 on held-out*: diagnostic only, the same rule with 3,000 images instead of the validation scores. Significantly worse = interval above 0 and all seeds.", tab(["Model", "Representation", "Labels", "Task", "R", "U1", "U2", "Centroid", "Best validation", "V1", "Regional", "Expected vertex regret", "V1 minus vertex", "Best on held-out", "V1 on held-out", "Regret, 200 test", "Expected vertex is"], rows)); J["vertices"] = S
 # 4. the rule step by step
 out = ["# Exp76: V1 consensus step by step, four heads", "Tolerance = mean over the 16 preferences of the standard deviation between seeds. A preference is accepted by a seed if it is within the tolerance of the best score of that seed. Among those accepted by most seeds, the smallest worst rank wins, then the smallest mean rank. **Equal scores receive different ranks, by their position in the list (U2 first, R last of the grid, centroid at the end).** Cells: score, rank, * accepted."]; J["steps"] = {}
-for m in ("54E", "A1"):
+for m in [q for q in MDL if q != "54B"]:
     for b in BG:
         V, Q = L(m, "heads", b); o = []
         for t in range(3):
@@ -54,8 +54,8 @@ for m in ("54E", "A1"):
 w("EXP76_table_3_consensus_steps.md", *out)
 # 6b. fixed classifier
 FX = []
-for m in ("54E", "A1", "54B"):
-    fs = [f for f in (os.path.join(K.X, "exp69", "tri", (m if s == 42 else f"{m}_s{s}") + ".npz") for s in K.S) if os.path.exists(f)]; q = [json.loads(str(np.load(f, allow_pickle=True)["fixed"])) for f in fs]
+for m in MDL:
+    fs = [f for f in (os.path.join(K.X, "exp69", "tri", (m if s == 42 and m[0] != "E" else f"{m}_s{s}") + ".npz") for s in K.S) if os.path.exists(f)]; q = [json.loads(str(np.load(f, allow_pickle=True)["fixed"])) for f in fs]
     for r in ("heads", "enc"):
         for fr in (.1, 1.):
             for t in range(3):
@@ -63,7 +63,7 @@ for m in ("54E", "A1", "54B"):
 w("EXP76_table_4_fixed_classifier.md", "# Exp76: one classifier fitted at the centroid, applied at the 16 preferences", "Held-out accuracy. Favours the centroid by construction.", tab(["Model", "Representation", "Labels", "Task", "R", "U1", "U2", "Centroid", "Best validation", "Best on held-out", "Expected vertex regret"], FX)); J["fixed"] = FX
 # 7. effect of the weight
 rows, J["weight"] = [], []
-for m in ("54E", "A1", "54B"):
+for m in MDL:
     for r in ("heads", "enc"):
         for b in BG[:4]:
             for e in ("heldout", "test200"):
@@ -77,7 +77,7 @@ for m in ("54E", "A1", "54B"):
                     q = {VN[j]: np.array(v) for j, v in st_.items()}; al = np.concatenate(list(q.values())); d = dict(model=m, rep=r, budget=b, images=e, task=T[t], per_step={j: v.mean(0).tolist() for j, v in q.items()}, positive=float((al.mean(1) > 0).mean()), level={str(a): float(np.mean(v)) for a, v in sorted(lev.items())}, level_seeds={str(a): np.mean(v, 0).tolist() for a, v in sorted(lev.items())}); J["weight"].append(d)
                     if e == "heldout": rows.append([m, r, BN.get(b, b), T[t], *[f"from {j}: {v.mean():+.1f} ({', '.join(f'{x:+.1f}' for x in v.mean(0))})" for j, v in q.items()], f"{100 * d['positive']:.0f} %", *[f"{x:+.1f}" for x in d["level"].values()]])      # noqa: E701
 w("EXP76_table_5_effect_of_the_weight.md", "# Exp76: moving 0.25 of weight to the objective of the task", "Weights sum to 1, so more weight for one objective is always taken from another. Each step moves 0.25 from ONE other objective, the third weight fixed (10 steps per source). Points of held-out accuracy, mean of the steps (seeds). Last columns: effect according to the starting weight.", tab(["Model", "Representation", "Labels", "Task", "Taken from", "Taken from", "Steps that improve", "0 to 0.25", "0.25 to 0.5", "0.5 to 0.75", "0.75 to 1"], rows))
-json.dump(J, open(os.path.join(H, "tables", "diag76.json"), "w"), indent=1, default=float)
+json.dump(J, open(os.path.join(OUTD, "diag76.json"), "w"), indent=1, default=float)
 for d in S:
     if d["rep"] == "heads" and d["model"] == "54E": print(d["budget"], d["task"], {k: round(v, 1) for k, v in d["at"].items()}, "bv", d["best_val"], "V1", d["v1"], "reg", d["regional"], "| best", d["best_test"], round(d["best_score"], 1), "regret %.1f [%.1f,%.1f]" % (d["regret"], *d["regret_ci"]), "V1-vx", [round(x, 1) for x in d["v1_minus_vertex"]], d["word"], "V1 heldout", d["v1_heldout"], "n100", d["n100"], d["nval100"])      # noqa: E701
 for k, v in J["steps"].items():

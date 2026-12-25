@@ -12,9 +12,14 @@ MODELS = ("A1", "54E", "E70", "E71"); OD = os.path.join(H, "tables", "json"); os
 
 
 def extend(S):
-    """files of E70 and E71 in the containers of MM-IMDb"""
+    """files of E70, E71 and GMC in the containers of MM-IMDb and AV-MNIST; CLIP and GMC (Exp79) added to the baselines"""
+    S.models = tuple("shared" if m == "CLIP" and S.src not in ("tri", "av") else m for m in S.models) + ("GMC",)
+    if isinstance(S, C.AV):
+        for d in K.S:
+            f = os.path.join(K.X, "exp72", "cells", f"GMC@{d}.npz")
+            if os.path.exists(f): z = np.load(f); S.q["GMC", d] = dict(rows=json.loads(str(z["rows"])), pred=z["pred"], y=z["y"], g=np.unique(z["group"], return_inverse=True)[1])      # noqa: E701,E702
     if isinstance(S, C.MM):
-        for m in ("E70", "E71"):
+        for m in ("E70", "E71", "GMC"):
             for d in K.S:
                 f = os.path.join(K.X, "exp69", "mmscores", f"{m}@{d}.npz")
                 if os.path.exists(f): z = np.load(f); S.q[m, d] = {k: z[k] for k in z.files}      # noqa: E701,E702
@@ -29,7 +34,7 @@ def run(src):
     for b in S.bud:
         base, sc, bt = {}, {}, {}
         for m in S.models:
-            c = {r: S.L(m, r, b) for r in C.BR}; c = {r: q for r, q in c.items() if q is not None and q[0].shape[1] == 1}
+            c = {r: S.L(m, r, b) for r in C.BR}; c = {r: q for r, q in c.items() if q is not None and q[0].shape[1] == 1 and not (m in ("SimCLR", "shared") and r == "heads")}      # its r heads were never trained
             if m == "P" and "heads" in c: base["P, four heads"] = ("P", "heads", c["heads"])      # noqa: E701
             if c: r = max(c, key=lambda r: np.nanmean(c[r][0])); base[C.NAME.get(m, m)] = (m, r, c[r])      # noqa: E701,E702
         for k, (m, r, q) in base.items(): sc[k] = q[1][:, 0]; bt[k] = S.boot(m, r, b, np.full((len(q[1]), nt), K.CEN))      # noqa: E701,E702

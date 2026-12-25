@@ -19,7 +19,7 @@ own) if [ "$c" = GMC ]; then r exp58_realdata_steer/base58.py --dataset "$d" --m
   [ $F = 0 ] || exit 1; echo "trained $(date)"; r exp58_realdata_steer/eval58.py --dataset "$d" --models "exp58/$m"; r exp63_official_evaluation/eval63.py --dataset "$d" --models "exp58/$m";;
 F|C) if [ "$c" = GMC ]; then r exp79_clip_gmc/train79.py --family "$f" --dataset "$d" --seed "$s" $T; else r exp64_matched_pipelines/train64.py --family "$f" --dataset "$d" --config shared --seed "$s" $T; fi
   [ $F = 0 ] || exit 1; echo "trained $(date)"; r exp64_matched_pipelines/eval64.py --family "$f" --dataset "$d" --models "exp58/$m";;
-mm) export PYTHONPATH="$W/exp67_libs:$W/exp62_libs" OFFICIAL_CODE="$JOBSCRATCH/official"; cp -r "$W/exp62_/official" "$OFFICIAL_CODE"; [ -z "$TEST" ] || export SMOKE_OUT="$O/exp67"; B="$O/exp67"
+mm) export PYTHONPATH="$W/exp67_libs:$W/exp62_libs" OFFICIAL_CODE="$JOBSCRATCH/official"; cp -r "$W/exp62_/official" "$OFFICIAL_CODE"; [ -z "$TEST" ] || { export SMOKE_OUT="$O/exp67"; mkdir -p "$O/exp67"; ln -s "$W/icml_outputs/exp67/data" "$W/icml_outputs/exp67/backbones" "$O/exp67/"; }; B="$O/exp67"
   if [ "$c" = GMC ]; then r exp79_clip_gmc/train79.py --family mm --dataset mmimdb --seed "$s" $T; [ $F = 0 ] || exit 1; echo "trained $(date)"; export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1; r exp67_mmimdb/eval67.py --model "$m" --root "$B" --track AB; r exp69_unified_heads/scores69mm.py --model "$m" --root "$B" --out "$O/exp69/mmscores"; fi
   export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1; r exp75_matched_representation/mm75.py --model "$m" --root "$B" --out "$O/exp75/mm";;
 av) [ -z "$TEST" ] || export SMOKE_OUT="$O/exp72"

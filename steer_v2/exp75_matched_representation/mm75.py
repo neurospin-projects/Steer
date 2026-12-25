@@ -24,6 +24,8 @@ def heads(Z):
     return Z
 
 
+if n == "factorcl":
+    sys.path.insert(0, H); import safepool; E.pool = safepool.pool(E.FIT)      # noqa: E402,E702
 rows, sel, tst, rank, rel = [], [], [], [], {k: [] for k in ("test", "valid", "pred", "pref", "rep", "weighted", "macro")}
 for p, Z in E.features():
     with torch.no_grad():
