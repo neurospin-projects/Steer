@@ -7,7 +7,7 @@
 ## Answers
 1. **Can we steer performance?** Yes on TriFeature (spans of 5 to 46 points) and on MM-IMDb (18 of 19 genres with few labels, 19 of 23 with all, about 3 to 7 points). Partly on MOSEI, depending on the pipeline. Not shown on UR-FUNNY and MUsTARD.
 2. **Can we choose the preference on validation data, reproducibly?** Yes on TriFeature and MM-IMDb (15 of 19 and 15 of 23 genres; rank correlation 0.92 for the general benchmark). On MOSEI only in the CoMM pipeline.
-3. **Is it better than the baselines?** Only on TriFeature. On MM-IMDb it is better than P, CoMM, FactorCL, CLIP-style and the input features on weighted F1, but SimCLR is better by 0.5 points. On MOSEI the frozen input features are better than every trained model.
+3. **Is it better than the baselines?** Only on TriFeature, and there P with a free choice of head per task is as good. On MM-IMDb it is better than P, CoMM, FactorCL, CLIP-style and the input features on weighted F1, but SimCLR is better by 0.5 points. On MOSEI the frozen input features are better than every trained model.
 4. **Which real dataset shows all three?** None, with 54E and the four heads.
 
 ## Main results
@@ -38,6 +38,8 @@ The span is reproducible but comes mostly from preferences that are worse than t
 
 **MOSEI emotions, CoMM pipeline, few labels (balanced accuracy).** Happiness 63.0 → 63.4, sadness 58.1 → 58.8, disgust 66.9 → 67.8. The spans of 2 to 3 points are real. Disgust is chosen at U2 by the three seeds. P is at 65.1, 60.4 and 67.9.
 
+**A control that limits the TriFeature claim.** The baselines above use one representation for all tasks, while 54E chooses a preference per task. If P may also choose its best head per task on validation scores, it reaches 71.5 with few labels and 82.5 with all, the same as 54E (70.0 and 82.3). So the gain of 54E is the gain of a task-adapted choice. It is not shown that steering is a better way to adapt than choosing a head. 54E choosing both preference and head reaches 76.2 with few labels.
+
 ## Why the third criterion fails on real data
 **The baselines are stronger on their encoder outputs than on their heads.** P itself gains 1 to 2 points on MM-IMDb when it is read there. So 54E has to recover this loss before it can win. Its own encoder outputs do not help, because the removal penalty costs accuracy there.
 
@@ -58,7 +60,7 @@ The same question was written into the AV-MNIST protocol before any trained mode
 ## Assessment
 | Dataset | 1 Steering | 2 Reproducible preference | 3 Better than baselines | Place in the paper |
 |---|---|---|---|---|
-| TriFeature | yes | yes | **yes on the mean**, clear for deformation only | main, mechanism |
+| TriFeature | yes | yes | **yes on the mean**, clear for deformation only; level with P choosing its head | main, mechanism |
 | MM-IMDb | yes | yes | no: better than most baselines on F1, SimCLR better | main |
 | MOSEI without neutral samples | CoMM pipeline yes; own pipeline yes; FactorCL pipeline few labels only | CoMM pipeline yes; own pipeline few labels only; FactorCL pipeline no | no, input features better | main, with its limits |
 | AV-MNIST | running | running | running | main if the runs are healthy, whatever the result |
