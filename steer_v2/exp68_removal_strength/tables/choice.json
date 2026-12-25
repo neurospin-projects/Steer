@@ -1,0 +1,56 @@
+{
+ "chosen": 0.25,
+ "complete": true,
+ "table": {
+  "0.0": {
+   "centroid": 57.34072924966713,
+   "selected": 57.90031852947832,
+   "stability": 0.5277833524367378,
+   "inter": 0.46923658987552863,
+   "span": 1.3025922809043136,
+   "competitive": true,
+   "stable": true,
+   "passes": true
+  },
+  "0.1": {
+   "centroid": 57.02736856018287,
+   "selected": 57.542365059403664,
+   "stability": 0.5439188968701689,
+   "inter": 0.5780546773492025,
+   "span": 1.6827918178637749,
+   "competitive": true,
+   "stable": true,
+   "passes": true
+  },
+  "0.25": {
+   "centroid": 57.006121945573675,
+   "selected": 57.53265080764016,
+   "stability": 0.525256842214037,
+   "inter": 0.6702256729935451,
+   "span": 2.1635963346961455,
+   "competitive": true,
+   "stable": true,
+   "passes": true
+  },
+  "0.5": {
+   "centroid": 54.147421410422446,
+   "selected": 56.7783612340264,
+   "stability": 0.5712744282235465,
+   "inter": 1.1182998226008405,
+   "span": 4.030077921862641,
+   "competitive": false,
+   "stable": true,
+   "passes": false
+  },
+  "1.0": {
+   "centroid": 53.840190482464415,
+   "selected": 56.525481708242715,
+   "stability": 0.63704105940275,
+   "inter": 1.0557917493211424,
+   "span": 4.603312736836965,
+   "competitive": false,
+   "stable": true,
+   "passes": false
+  }
+ }
+}
