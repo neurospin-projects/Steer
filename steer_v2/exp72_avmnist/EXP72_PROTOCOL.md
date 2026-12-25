@@ -40,3 +40,9 @@ Seed 42 starts when the technical checks pass (`check72.py`, dry run of the job)
 
 ## Expected limits, written in advance
 There is one task, so AV-MNIST cannot show that tasks need different preferences. As the shared signal is weak and images alone reach about 65 %, a stable optimum away from U2 is likely. A flat landscape is possible and will be reported as such.
+
+## Addition of 2026-12-25, written while seed 42 was training and no AV-MNIST score of any trained model existed
+Exp69 suggested, after looking at MM-IMDb test scores, that A1 read on its encoder outputs [h1, h2] can be better than all baselines, while the four heads cannot. This is tested here as a **secondary question fixed in advance**; the primary analysis (54E, four heads) is unchanged.
+- Model A1, representation [h1, h2], digit, budgets few and all, preference by V1 consensus on two seeds, score on the third.
+- Same three criteria and the same strongest baseline as in the primary analysis. 54E on [h1, h2] and A1 on four heads are reported beside it.
+- Whatever the result, it is reported. A success on AV-MNIST and on MM-IMDb would be a reason to test it on new seeds, not a final claim.
