@@ -9,7 +9,7 @@ ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); ap.ad
 import eval67 as E                                                  # noqa: E402
 import torch                                                        # noqa: E402
 
-P, S = E.P, E.M.SPLITS; os.makedirs(a.out, exist_ok=True); fp = os.path.join(a.out, a.model + ".npz"); Y, NT = E.Y, len(E.D.len["train"]); ix = torch.arange(len(E.C), device=E.dev); n = a.model.split("@")[0]; HD = E.REPS.get("heads"); use = dict(comm=("fused",), factorcl=("enc",), raw=("both", "both_clip"), shared=("enc",), SimCLR=("enc", "heads")).get(n, ("heads",)); rows, sel, tst, rank, rel = [], [], [], [], {k: [] for k in ("test", "valid", "pred", "pref")}
+P, S = E.P, E.M.SPLITS; os.makedirs(a.out, exist_ok=True); fp = os.path.join(a.out, a.model + ".npz"); Y, NT = E.Y, len(E.D.len["train"]); ix = torch.arange(len(E.C), device=E.dev); n = a.model.split("@")[0]; HD = E.REPS.get("heads"); use = dict(comm=("fused",), factorcl=("enc",), raw=("both", "both_clip"), shared=("enc",), P=("heads", "enc"), SimCLR=("enc", "heads")).get(n, ("heads",)); rows, sel, tst, rank, rel = [], [], [], [], {k: [] for k in ("test", "valid", "pred", "pref")}
 for p, Z in E.features():
     for r in use:
         X = {s: P.join([Z[s][k] for k in E.REPS[r]]) for s in S}

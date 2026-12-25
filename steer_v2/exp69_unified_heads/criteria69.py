@@ -33,7 +33,7 @@ class Real:
 
 
 class MM:
-    """average precision per genre, last column = mean over the genres scored at that budget; bootstrap over films"""
+    """average precision per genre, last column = mean over the genres scored at that budget; bootstrap over films for a genre, over genres for the mean"""
     def __init__(s, src):
         s.src, s.bud, s.unit, s.models, s.q = src, ("few", "all"), "films", ("P", "SimCLR", "comm", "factorcl", "shared", "raw"), {}
         for m in ("54E", "A1") + s.models:
@@ -57,10 +57,14 @@ class MM:
             a = torch.as_tensor(s.q[m, d]["rank"][i].astype(np.int64), device=GPU).argsort(1, descending=True); w = s.W[:, a]; y = torch.gather(s.Y, 1, a)[None]; tp = (w * y).cumsum(-1); o = o + 100 * ((tp / w.cumsum(-1).clamp(min=1)) * w * y).sum(-1) / tp[..., -1].clamp(min=1)
         return (o / len(R)).cpu().numpy()
 
+    def gw(s, b):
+        """means over genres: resampling of the genres (protocol), same draws for every model"""
+        n = len(K.keep("mm", b)); return np.random.default_rng(69).multinomial(n, np.ones(n) / n, B) / n
+
     def boot(s, m, r, b, P):
         S = [d for d in K.S if (m, d) in s.q]; o = 0; k = K.keep("mm", b)
         for j, d in enumerate(S):
-            u = np.zeros((B, len(s.C))); pm = np.asarray(P[j])[:-1]; q = s.one(m, d, r, int(P[j][-1]), b)[:, k].mean(1)
+            u = np.zeros((B, len(s.C))); pm = np.asarray(P[j])[:-1]; q = s.gw(b) @ s.q[m, d]["test_ap"][list(s.rows(m, d, r, int(P[j][-1]), b))].mean(0)[k]
             for p in set(pm.tolist()): u[:, pm == p] = s.one(m, d, r, int(p), b)[:, pm == p]      # noqa: E701
             o = o + np.concatenate([u, q[:, None]], 1)
         return o / len(S)
@@ -123,6 +127,21 @@ class AV:
         return np.mean(o, 0)[:, None]
 
 
+class MF1:
+    """MM-IMDb with few labels: macro F1 of our probe (threshold set inside the labelled subset), one preference for all genres; resampling of the genres"""
+    def __init__(s, src): s.src, s.bud, s.unit, s.tasks, s.models = src, ("few",), "genres", ["macro F1, mean of genres"], ("P", "SimCLR", "comm", "factorcl", "shared", "raw")
+
+    def g(s, m, r, b):
+        try: q = K.L("mm", m, r, b, "f1")      # noqa: E701
+        except (KeyError, FileNotFoundError): return None      # noqa: E701
+        return None if q is None else tuple(v[..., K.keep("mm", b)] for v in q)
+
+    def L(s, m, r, b): q = s.g(m, r, b); return None if q is None else tuple(v.mean(-1, keepdims=True) for v in q)      # noqa: E702
+
+    def boot(s, m, r, b, P):
+        T = s.g(m, r, b)[1]; n = T.shape[-1]; W = np.random.default_rng(69).multinomial(n, np.ones(n) / n, B) / n; return (W @ np.mean([T[j, int(np.ravel(P[j])[0]) if T.shape[1] > 1 else 0] for j in range(len(T))], 0))[:, None]
+
+
 def picks(V, how):
     """preference of every left-out seed, chosen on the other seeds -> (seeds, tasks)"""
     o = []
@@ -136,7 +155,7 @@ def iv(a, b): return np.quantile(a - b, [.025, .975], axis=0).T.tolist()      # 
 
 
 def run(src):
-    S = Released(src) if src == "mm:general" else MM(src) if src == "mm" else AV(src) if src == "av" else Real(src); out = dict(source=src, title="MM-IMDb, released multilabel probe" if src == "mm:general" else K.title(src), unit=S.unit, tasks=S.tasks, budgets={})
+    S = Released(src) if src == "mm:general" else MM(src) if src == "mm" else AV(src) if src == "av" else MF1(src) if src == "mm:f1" else Real(src); out = dict(source=src, title="MM-IMDb, released multilabel probe" if src == "mm:general" else "MM-IMDb, our probe" if src == "mm:f1" else K.title(src), unit=S.unit, tasks=S.tasks, budgets={})
     for b in S.bud:
         base = {}; nt = len(S.tasks)
         for m in S.models:
@@ -148,7 +167,7 @@ def run(src):
             V, T = S.L(m, "heads", b); P = {h: picks(V, h) for h in ("v1", "hi", "lo")}; P["cen"] = np.full(P["v1"].shape, K.CEN); s = {h: at(T, p) for h, p in P.items()}; bs = {h: S.boot(m, "heads", b, p) for h, p in P.items()}; rg, inf = K.reg(V); d3 = {}
             for k in base:
                 x = np.asarray(Q[k]["seeds"]); d = s["v1"] - (x if len(x) == 3 else x.mean(0)); d3[k] = dict(seeds=d.T.tolist(), mean=d.mean(0).tolist(), interval=iv(bs["v1"], bt[k]))
-            res[m] = dict(sel=V.tolist(), test=T.tolist(), score={h: v.tolist() for h, v in s.items()}, span=dict(raw=(T.mean(0).max(0) - T.mean(0).min(0)).tolist(), seeds=(s["hi"] - s["lo"]).T.tolist(), interval=iv(bs["hi"], bs["lo"]), up=(s["hi"] - s["cen"]).T.tolist(), down=(s["cen"] - s["lo"]).T.tolist()), gain=dict(seeds=(s["v1"] - s["cen"]).T.tolist(), interval=iv(bs["v1"], bs["cen"])), against=d3, best=V.argmax(1).T.tolist(), v1=K.v1(V).tolist(), regional=rg.tolist(), state=[i["state"] for i in inf], near=[i["near_optimal"] for i in inf], rho=K.rho(V).tolist()); res[m]["_b"] = bs["v1"]; kq = list(range(nt)) if src != "mm" else [int(i) for i in K.keep("mm", b)]; mb = {k: np.nanmean(bt[k][:, kq], 1) for k in base}; me = {k: np.nanmean(np.asarray(Q[k]["seeds"])[:, kq], 1) for k in base}; own = s["v1"][:, kq].mean(1); res[m]["mean_own"] = dict(centroid=float(s["cen"][:, kq].mean()), selected=own.tolist(), base={k: float(me[k].mean()) for k in base}, against={k: dict(seeds=(own - (me[k] if len(me[k]) == 3 else me[k].mean())).tolist(), interval=np.quantile(bs["v1"][:, kq].mean(1) - mb[k], [.025, .975]).tolist()) for k in base})
+            res[m] = dict(sel=V.tolist(), test=T.tolist(), score={h: v.tolist() for h, v in s.items()}, span=dict(raw=(T.mean(0).max(0) - T.mean(0).min(0)).tolist(), seeds=(s["hi"] - s["lo"]).T.tolist(), interval=iv(bs["hi"], bs["lo"]), up=(s["hi"] - s["cen"]).T.tolist(), down=(s["cen"] - s["lo"]).T.tolist()), gain=dict(seeds=(s["v1"] - s["cen"]).T.tolist(), interval=iv(bs["v1"], bs["cen"])), against=d3, best=V.argmax(1).T.tolist(), v1=K.v1(V).tolist(), regional=rg.tolist(), state=[i["state"] for i in inf], near=[i["near_optimal"] for i in inf], rho=K.rho(V).tolist()); res[m]["_b"] = bs["v1"]; kq = list(range(nt)) if src != "mm" else [int(i) for i in K.keep("mm", b)]; mb = {k: np.nanmean(bt[k][:, kq], 1) if src != "mm" else S.gw(b) @ np.asarray(Q[k]["seeds"])[:, kq].mean(0) for k in base}; ob = bs["v1"][:, kq].mean(1) if src != "mm" else S.gw(b) @ s["v1"][:, kq].mean(0); me = {k: np.nanmean(np.asarray(Q[k]["seeds"])[:, kq], 1) for k in base}; own = s["v1"][:, kq].mean(1); res[m]["mean_own"] = dict(centroid=float(s["cen"][:, kq].mean()), selected=own.tolist(), base={k: float(me[k].mean()) for k in base}, against={k: dict(seeds=(own - (me[k] if len(me[k]) == 3 else me[k].mean())).tolist(), interval=np.quantile(ob - mb[k], [.025, .975]).tolist()) for k in base})
         d = np.array(res["54E"]["score"]["v1"]) - np.array(res["A1"]["score"]["v1"]); res["54E"]["against_A1"] = dict(seeds=d.T.tolist(), interval=iv(res["54E"].pop("_b"), res["A1"].pop("_b"))); st = [max(names, key=lambda k: Q[k]["test"][t]) for t in range(nt)]; kp = list(range(nt)) if src != "mm" else [int(i) for i in K.keep("mm", b)] + [nt - 1]
         for m in ("54E", "A1"):
             v = []

@@ -16,7 +16,7 @@ import lib69 as K
 
 D = os.path.join(K.H, "tables", "json", "criteria"); J = {f[:-5].replace("_", ":", 1): json.load(open(os.path.join(D, f))) for f in os.listdir(D)}; INK, MUT, GRID, BLUE, ORANGE, AQUA, LG = "#1f1f1e", "#6b6a64", "#ecebe6", "#2a78d6", "#eb6834", "#1baf7a", "#c9c8c1"; CM = LinearSegmentedColormap.from_list("s", ["#eef4fb", "#8db8e8", "#2a78d6", "#123f78"]); XY = np.array([[p[2] + p[1] * .5 if False else p[1] * 0 + p[2] * 1 + p[0] * .5, p[0] * np.sqrt(3) / 2] for p in K.PF])      # U1 left, U2 right, R top
 plt.rcParams.update({"font.size": 9, "text.color": INK, "axes.labelcolor": INK, "xtick.color": MUT, "ytick.color": INK, "axes.edgecolor": LG, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42}); BN = dict(few="5-10 % of the labels", all="all labels"); WANT = set(sys.argv[1:]); on = lambda k: not WANT or k in WANT; M = np.mean      # noqa: E731
-SHORT = {"non-neutral sentiment": "sentiment, no neutral", "weighted F1, 23 genres": "23 genres, weighted F1", "macro F1, 23 genres": "23 genres, macro F1", "mean over genres": "mean of genres, AP", "digit": "digit"}; UNIT = lambda s: "AP" if s == "mm" else "F1" if s == "mm:general" else "accuracy" if s in ("tri", "av") else "balanced accuracy"      # noqa: E731
+SHORT = {"non-neutral sentiment": "sentiment, no neutral", "weighted F1, 23 genres": "23 genres, weighted F1", "macro F1, 23 genres": "23 genres, macro F1", "mean over genres": "mean of genres, AP", "macro F1, mean of genres": "mean of genres, macro F1", "digit": "digit"}; UNIT = lambda s: "AP" if s == "mm" else "F1" if s == "mm:general" else "F1" if s == "mm:f1" else "accuracy" if s in ("tri", "av") else "balanced accuracy"      # noqa: E731
 
 
 def save(f, n): [f.savefig(os.path.join(K.H, "figures", f"paper_{n}.{e}"), dpi=180, bbox_inches="tight") for e in ("pdf", "png")]; plt.close(f); print(n, flush=True)      # noqa: E702
@@ -50,14 +50,14 @@ def landscapes(name, items, b, title, model="54E"):
 
 for b in ("few", "all"):
     if on("F1"): landscapes("F1_trifeature_landscapes", [("tri", t) for t in ("shape", "deformation", "texture")], b, "TriFeature: 54E, four heads")      # noqa: E701
-    if on("F2"): landscapes("F2_mmimdb_landscapes", [("mm", t) for t in ("Animation", "Documentary", "Music")], b, "MM-IMDb: 54E, four heads")      # noqa: E701
+    if on("F2"): landscapes("F2_mmimdb_landscapes", [("mm", t) for t in ("animation", "documentary", "music")], b, "MM-IMDb: 54E, four heads")      # noqa: E701
     if on("F3"): landscapes("F3_mosei_landscapes", [("C:mosei", t) for t in ("happy", "sad", "disgust")], b, "MOSEI, CoMM pipeline: 54E, four heads"); [landscapes(f"A_F3_mosei_{p}_landscapes", [(f"{p}:mosei", t) for t in ("happy", "sad", "disgust")], b, f"MOSEI, {K.PIPE[p]}: 54E, four heads") for p in ("own", "F")]      # noqa: E701,E702
     if on("F4"): landscapes("F4_general_benchmarks", [("mm:general", "weighted F1, 23 genres") if b == "all" else ("mm", "mean over genres"), ("C:nn", "non-neutral sentiment"), ("av", "digit")], b, "Main benchmarks (MM-IMDb, MOSEI, AV-MNIST): 54E, four heads")      # noqa: E701
     if on("A1"):
         for s in ("mm", "own:mosei", "F:mosei", "C:mosei"):
             if s in J: T = [J[s]["tasks"][i] for i in J[s]["budgets"][b]["kept"]]; [landscapes(f"A_all_tasks_{s.replace(':', '_')}_{i // 6 + 1}", [(s, t) for t in T[i:i + 6]], b, f"{J[s]['title']}: 54E, four heads") for i in range(0, len(T), 6)]      # noqa: E701,E702
 
-GEN = [("tri", "shape"), ("tri", "deformation"), ("tri", "texture"), ("mm", "Animation"), ("mm", "Documentary"), ("mm", "Music"), ("C:mosei", "happy"), ("C:mosei", "sad"), ("C:mosei", "disgust"), ("mm:general", "weighted F1, 23 genres"), ("C:nn", "non-neutral sentiment"), ("av", "digit")]
+GEN = [("tri", "shape"), ("tri", "deformation"), ("tri", "texture"), ("mm", "animation"), ("mm", "documentary"), ("mm", "music"), ("C:mosei", "happy"), ("C:mosei", "sad"), ("C:mosei", "disgust"), ("mm:general", "weighted F1, 23 genres"), ("C:nn", "non-neutral sentiment"), ("av", "digit")]
 if on("F5"):                                                         # picks of the seeds and the region acceptable in at least two seeds
     for b in ("few", "all"):
         G = [(s, t) for s, t in GEN if s in J and b in J[s]["budgets"]]; c = 6 if len(G) > 9 else 3; R = -(-len(G) // c); f, A = plt.subplots(R, c, figsize=(2.15 * c, 2.25 * R + .7), layout="constrained", squeeze=False); [a.axis("off") for a in A.flat]
@@ -67,7 +67,7 @@ if on("F5"):                                                         # picks of 
             a.set_title(f"{K.DS['mm' if s[:2] == 'mm' else 'mosei' if ':' in s else s].replace(' multitask', '') if s != 'av' else 'AV-MNIST'}: {SHORT.get(n, n)}\nrank corr. {z['rho'][t]:.2f}{', flat' if z['state'][t] == 'flat' else ''}", fontsize=7.6)
         f.legend(handles=[*[Line2D([], [], marker=m, color=INK, ls="", label=f"seed {d}") for m, d in zip("^so", K.S)], Line2D([], [], marker="o", mfc="none", mec=ORANGE, mew=1.8, ls="", ms=11, label="V1 consensus"), Patch(color=BLUE, alpha=.25, label="acceptable in at least two seeds")], loc="outside lower center", ncol=5, frameon=False, fontsize=8); f.suptitle(f"Preferences chosen on validation scores, 54E, four heads, {BN[b]}", fontsize=10); save(f, "F5_preference_reproducibility_" + b)
 
-ROW = [("tri", None), ("mm:general", "weighted F1, 23 genres"), ("mm:general", "macro F1, 23 genres"), ("mm", "mean over genres"), ("own:nn", "non-neutral sentiment"), ("F:nn", "non-neutral sentiment"), ("C:nn", "non-neutral sentiment"), ("av", "digit"), ("own:humor", "humor"), ("C:humor", "humor")]; BL = ("P", "SimCLR", "CLIP-style", "FactorCL", "CoMM", "input features")
+ROW = [("tri", None), ("mm:general", "weighted F1, 23 genres"), ("mm:general", "macro F1, 23 genres"), ("mm:f1", "macro F1, mean of genres"), ("mm", "mean over genres"), ("own:nn", "non-neutral sentiment"), ("F:nn", "non-neutral sentiment"), ("C:nn", "non-neutral sentiment"), ("av", "digit"), ("own:humor", "humor"), ("C:humor", "humor")]; BL = ("P", "SimCLR", "CLIP-style", "FactorCL", "CoMM", "input features")
 if on("F6"):                                                         # 54E selected minus every baseline, 95 % interval; TriFeature on its own scale
     for b in ("few", "all"):
         G = [(s, t) for s, t in ROW if s in J and b in J[s]["budgets"]]; tri = [g for g in G if g[0] == "tri"]; rl = [g for g in G if g[0] != "tri"]; f, AA = plt.subplots(2, len(BL), figsize=(12.6, .4 * len(G) + 2.3), sharey="row", sharex="row", layout="constrained", gridspec_kw=dict(height_ratios=[1.1, len(rl)]))
@@ -80,7 +80,7 @@ if on("F6"):                                                         # 54E selec
                     m, (lo, hi) = M(d["seeds"]), d["interval"]; c = BLUE if lo > 0 and min(d["seeds"]) > 0 else ORANGE if hi < 0 and max(d["seeds"]) < 0 else MUT; a.plot([lo, hi], [y, y], color=c, lw=2.4, solid_capstyle="round"); a.scatter(d["seeds"], [y + .27] * len(d["seeds"]), s=7, color=c, alpha=.6, lw=0); a.scatter(m, y, s=30, color=c, zorder=3)
             for a in A: a.axvline(0, color=INK, lw=.8); a.grid(axis="x", color=GRID); a.set_axisbelow(True); a.tick_params(length=0, labelsize=8)      # noqa: E701,E702
             A[0].set_yticks(range(len(GG)), [("TriFeature, mean of 3 factors" if n is None else "AV-MNIST, digit" if s == "av" else ("MM-IMDb, " if s[:2] == "mm" else "") + (SHORT.get(n, n) if s[:2] == "mm" else f"{'UR-FUNNY' if 'humor' in s else 'MOSEI, no neutral'}, {dict(own='own', F='FactorCL', C='CoMM')[s.split(':')[0]]} pipeline")) for s, n in GG], fontsize=8.5); A[0].set_ylim(len(GG) - .4, -.6)
-        AA[0][0].set_xlim(-3, 32); [a.set_title({"P": "P (plain, no steering)"}.get(k, k), fontsize=9) for a, k in zip(AA[0], BL)]
+        AA[0][0].set_xlim(-3, 36); [a.set_title({"P": "P (plain, no steering)"}.get(k, k), fontsize=9) for a, k in zip(AA[0], BL)]
         f.legend(handles=[Line2D([], [], marker="o", color=c, lw=2, label=l_) for c, l_ in ((BLUE, "54E better: interval above 0 and all seeds"), (MUT, "inconclusive"), (ORANGE, "54E worse: interval below 0 and all seeds"))], loc="outside lower center", ncol=3, frameon=False, fontsize=8); f.suptitle(f"54E at the selected preference minus each baseline, points, {BN[b]} (bar: 95 % interval, small dots: seeds)", fontsize=10); save(f, "F6_against_baselines_" + b)
 
 if on("F7"):                                                         # label efficiency
