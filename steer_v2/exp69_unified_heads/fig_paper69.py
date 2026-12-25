@@ -33,7 +33,7 @@ def land(a, z, lo, hi, numbers=False):
     return h
 
 
-HND = [Line2D([], [], marker="x", color=ORANGE, ls="", mew=2, ms=7, label="chosen on the validation scores of the seed"), Line2D([], [], marker="o", mfc="none", mec=ORANGE, mew=2, ls="", ms=11, label="V1 consensus of the three seeds"), Line2D([], [], marker="o", color=BLUE, mec="white", ls="", ms=8, label="evaluated preference (measured test score)"), Patch(color=BLUE, alpha=.3, label="interpolation between the points")]
+HND = [Line2D([], [], marker="x", color=ORANGE, ls="", mew=2, ms=7, label="chosen on the validation scores of the seed"), Line2D([], [], marker="o", mfc="none", mec=ORANGE, mew=2, ls="", ms=11, label="V1 consensus of the three seeds"), Line2D([], [], marker="s", mfc="none", mec=INK, mew=1.2, ls="", ms=12, label="regional consensus (absent if the seeds do not agree)"), Line2D([], [], marker="o", color=BLUE, mec="white", ls="", ms=8, label="evaluated preference (measured test score)"), Patch(color=BLUE, alpha=.3, label="interpolation between the points")]
 
 
 def landscapes(name, items, b, title, model="54E"):
@@ -44,7 +44,9 @@ def landscapes(name, items, b, title, model="54E"):
         t = J[s]["tasks"].index(n); z = J[s]["budgets"][b]["models"][model]; T = np.array(z["test"])[:, :, t]; m = T.mean(0); lo, hi = min(T.min(), m.min()), max(T.max(), m.max()); w = max(5 - (hi - lo), 0) / 2; lo, hi = lo - w, hi + w
         for j in range(3): h = land(r[j], T[j], lo, hi, True); r[j].scatter(*XY[z["best"][t][j]], marker="x", s=70, color=ORANGE, lw=2.2, zorder=6)      # noqa: E701,E702
         land(r[3], m, lo, hi, True); r[3].scatter(*XY[z["v1"][t]], s=210, facecolors="none", edgecolors=ORANGE, lw=2.2, zorder=6); c = f.colorbar(h, ax=r, shrink=.8, aspect=16, pad=.01); c.outline.set_visible(False); c.ax.tick_params(labelsize=7, length=0); c.set_label(f"test {UNIT(s)}", fontsize=7.5)
-        r[0].text(-.3, .43, (SHORT.get(n, n)[0].upper() + SHORT.get(n, n)[1:]), rotation=90, ha="center", va="center", fontsize=10, fontweight="bold"); fl = z["state"][t]; r[3].text(1.0, .9, f"rank corr. {z['rho'][t]:.2f}" + ("\nflat landscape" if fl == "flat" else "\nseeds disagree" if fl == "disagreement" else ""), fontsize=7, color=MUT, ha="center", va="top")
+        if z["state"][t] in ("exact", "neighbourhood", "region"): r[3].scatter(*XY[z["regional"][t]], marker="s", s=330, facecolors="none", edgecolors=INK, lw=1.3, ls=(0, (3, 2)), zorder=6)      # noqa: E701
+        g_ = [(k, z["against"][k]["mean"][t]) for k in ("FactorCL", "CoMM") if k in z["against"]]; r[3].text(-.02, .9, "against\n" + "\n".join(f"{k} {v:+.1f}" for k, v in g_), fontsize=7, color=MUT, ha="center", va="top")
+        r[0].text(-.3, .43, (SHORT.get(n, n)[0].upper() + SHORT.get(n, n)[1:]) + ({"own": ", own pipeline", "C": ", CoMM pipeline"}.get(s.split(":")[0], "") if len({x for x, y in items if y == n}) > 1 else ""), rotation=90, ha="center", va="center", fontsize=10, fontweight="bold"); fl = z["state"][t]; r[3].text(1.0, .9, f"rank corr. {z['rho'][t]:.2f}" + ("\nflat landscape" if fl == "flat" else "\nseeds disagree" if fl == "disagreement" else ""), fontsize=7, color=MUT, ha="center", va="top")
     [a.set_title(x, fontsize=9.5) for a, x in zip(A[0], ("Seed 42", "Seed 43", "Seed 44", "Mean of the seeds"))]; f.legend(handles=HND, loc="outside lower center", ncol=2, frameon=False, fontsize=8); f.suptitle(f"{title}, {BN[b]}", fontsize=10.5); save(f, name + "_" + b)
 
 
@@ -53,6 +55,8 @@ for b in ("few", "all"):
     if on("F2"): landscapes("F2_mmimdb_landscapes", [("mm", t) for t in ("animation", "documentary", "music")], b, "MM-IMDb: 54E, four heads")      # noqa: E701
     if on("F3"): landscapes("F3_mosei_landscapes", [("C:mosei", t) for t in ("happy", "sad", "disgust")], b, "MOSEI, CoMM pipeline: 54E, four heads"); [landscapes(f"A_F3_mosei_{p}_landscapes", [(f"{p}:mosei", t) for t in ("happy", "sad", "disgust")], b, f"MOSEI, {K.PIPE[p]}: 54E, four heads") for p in ("own", "F")]      # noqa: E701,E702
     if on("F4"): landscapes("F4_general_benchmarks", [("mm:general", "weighted F1, 23 genres") if b == "all" else ("mm", "mean over genres"), ("C:nn", "non-neutral sentiment"), ("av", "digit")], b, "Main benchmarks (MM-IMDb, MOSEI, AV-MNIST): 54E, four heads")      # noqa: E701
+    if on("F8"):
+        landscapes("F8_mosei_own_pipeline", [("own:mosei", t) for t in ("happy", "sad", "anger", "disgust", "fear")] + [("own:nn", "non-neutral sentiment")], b, "MOSEI, own pipeline: 54E, four heads"); landscapes("F8_mosei_comm_pipeline", [("C:mosei", t) for t in ("happy", "sad", "anger", "disgust", "fear")] + [("C:nn", "non-neutral sentiment")], b, "MOSEI, CoMM pipeline: 54E, four heads"); landscapes("F8_urfunny_mmimdb", [("own:humor", "humor"), ("C:humor", "humor"), ("mm:general", "weighted F1, 23 genres"), ("mm:general", "macro F1, 23 genres"), ("mm", "mean over genres")], b, "UR-FUNNY (own, then CoMM pipeline) and MM-IMDb: 54E, four heads")      # noqa: E701,E702
     if on("A1"):
         for s in ("mm", "own:mosei", "F:mosei", "C:mosei"):
             if s in J: T = [J[s]["tasks"][i] for i in J[s]["budgets"][b]["kept"]]; [landscapes(f"A_all_tasks_{s.replace(':', '_')}_{i // 6 + 1}", [(s, t) for t in T[i:i + 6]], b, f"{J[s]['title']}: 54E, four heads") for i in range(0, len(T), 6)]      # noqa: E701,E702
