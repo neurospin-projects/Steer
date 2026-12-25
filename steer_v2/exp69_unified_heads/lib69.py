@@ -12,7 +12,7 @@ from regional67 import consensus, regional                          # noqa: E402
 
 S = (42, 43, 44); BUD = {"5 %": (.05,), "10 %": (.1,), "few": (.05, .1), "25 %": (.25,), "all": (1.,)}; PF = np.array([(i / 4, j / 4, (4 - i - j) / 4) for i in range(5) for j in range(5 - i)] + [(1 / 3,) * 3]); PT = [tuple(p) for p in PF]; CEN, NP = 15, 16; DIST = .5 * np.abs(PF[:, None] - PF[None]).sum(-1)
 ix = lambda p: int(np.abs(PF - np.array(p)).sum(1).argmin()); R, U1, U2 = ix((1, 0, 0)), ix((0, 1, 0)), ix((0, 0, 1)); NMP = {"C": (1 / 3,) * 3, "R": (1, 0, 0), "U1": (0, 1, 0), "U2": (0, 0, 1)}; pref = lambda s: ix(NMP.get(s) or [float(v) for v in s[1:].split("_")])      # noqa: E731,E702
-SRC = ["tri", "mm", "own:mosei", "F:mosei", "C:mosei", "own:sent", "F:sent", "C:sent", "own:humor", "F:humor", "C:humor", "F:mosi", "C:mosi", "F:sarcasm", "C:sarcasm"]; DS = dict(tri="TriFeature", mm="MM-IMDb", mosei="MOSEI multitask", sent="MOSEI sentiment", humor="UR-FUNNY", mosi="MOSI", sarcasm="MUsTARD"); PIPE = dict(own="own pipeline", F="FactorCL pipeline", C="CoMM pipeline")
+SRC = ["tri", "mm", "own:mosei", "F:mosei", "C:mosei", "own:sent", "F:sent", "C:sent", "own:humor", "F:humor", "C:humor", "F:mosi", "C:mosi", "F:sarcasm", "C:sarcasm"]; DS = dict(av="AV-MNIST", tri="TriFeature", mm="MM-IMDb", mosei="MOSEI multitask", sent="MOSEI sentiment", nn="MOSEI non-neutral sentiment", humor="UR-FUNNY", mosi="MOSI", sarcasm="MUsTARD"); PIPE = dict(own="own pipeline", F="FactorCL pipeline", C="CoMM pipeline")
 title = lambda s: DS[s] if ":" not in s else f"{DS[s.split(':')[1]]}, {PIPE[s.split(':')[0]]}"      # noqa: E731
 METRIC = lambda s: "accuracy" if s == "tri" else "AP" if s == "mm" else "balanced accuracy"      # noqa: E731
 STEER = ("A1", "54E", "54B", "C1"); REPN = dict(heads="[r1, u1, r2, u2]", enc="[h1, h2]", shared="[r1, r2]", unique="[u1, u2]", r1="r1", r2="r2", u1="u1", u2="u2", h1="h1", h2="h2")
@@ -46,6 +46,8 @@ def _tri(model, seed):
 def _real(src, model, seed):
     """{(rep, pref, fraction, subset, task): {metric: (selection, test)}}"""
     fam, ds = src.split(":"); ds = dict(mosei="mosei_multitask", sent="mosei_multitask").get(ds, ds); D = os.path.join(X, *(() if fam == "own" else ("exp64", fam)), "exp58", "cells", ds); c = [f"exp58__{model}@{seed}.npz", f"official__{model}@{seed}.npz"] + ([f"exp58__{model}.npz"] if seed == 42 else []) + [f"{model}.npz", f"exp53__{model}.npz"] * (seed == 42); f = next((os.path.join(D, q) for q in c if os.path.exists(os.path.join(D, q))), None)
+    if ds == "nn":                                                   # second protocol: MOSEI without neutral samples (eval69nn.py)
+        f = os.path.join(X, "exp69", "nn", fam, f"{model}@{seed}.npz"); f = f if os.path.exists(f) else None
     if f is None:
         return None
     o = {}
@@ -178,7 +180,7 @@ def truth(src):
     """labels of the test units (tasks, n) and their resampling groups"""
     if src == "tri":
         q = np.load(os.path.join(X, "exp55_downstream", "labels.npz")); return np.array([q[f"{t}|heldout"] for t in tasks(src)]), np.arange(3000)
-    p = next(iter(_real(src, "P", 42)[0].values()))["at"][0]; q = np.load(p, allow_pickle=True); n = int(q["n"]); y = np.unpackbits(q["y"], axis=-1)[keep(src, "all"), :n]; g = q["group"]; g = np.unique(g, return_inverse=True)[1] if len(g) == n and src.split(":")[1][:4] in ("mose", "mosi", "sent") else np.arange(n); return y, g
+    p = next(iter(_real(src, "P", 42)[0].values()))["at"][0]; q = np.load(p, allow_pickle=True); n = int(q["n"]); y = np.unpackbits(q["y"], axis=-1)[keep(src, "all"), :n]; g = q["group"]; g = np.unique(g, return_inverse=True)[1] if len(g) == n and src.split(":")[1][:4] in ("mose", "mosi", "sent", "nn") else np.arange(n); return y, g
 
 
 def correct(src, model, rep, bud, P):

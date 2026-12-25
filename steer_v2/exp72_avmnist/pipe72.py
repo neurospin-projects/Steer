@@ -27,8 +27,30 @@ class ConvAdapter(nn.Module):
         for f in "ru":
             setattr(self, f"A_{f}", nn.Parameter(torch.zeros(b, RANK))); setattr(self, f"B_{f}", nn.Parameter(torch.randn(RANK, a * k * k) * .01))
 
-    def parts(self, x):
-        p = self.linear.padding; return [self.linear(x)] + [self.scale * F.conv2d(F.conv2d(x, B.view(self.shape), padding=p), A[..., None, None]) for A, B in ((self.A_r, self.B_r), (self.A_u, self.B_u))]
+    def merged(self, x, wr, wu):
+        """x (rows, preferences * in, h, w) -> (rows, preferences * out, h, w): the weights of every preference in one grouped convolution"""
+        d = lambda A, B: (A @ B).view(self.linear.weight.shape); P = len(wr); v = lambda w: w.view(-1, 1, 1, 1, 1); W = self.linear.weight[None] + self.scale * (v(wr) * d(self.A_r, self.B_r) + v(wu) * d(self.A_u, self.B_u)); shared = x.shape[1] == W.shape[2]      # noqa: E731
+        return F.conv2d(x, W.flatten(0, 1), padding=self.linear.padding, groups=1 if shared else P)      # the first layer: one input for all preferences
+
+
+class _Norm(torch.autograd.Function):
+    """batch norm in training mode, exact formulas. The cuDNN gradient took 85 % of an update on these maps (few channels, large maps); sums run over the map first, then over the rows"""
+    @staticmethod
+    def forward(ctx, x, w, b, eps):
+        av = lambda t: t.flatten(2).mean(2).mean(0); m = av(x); c = lambda t: t.view(1, -1, 1, 1); z = x - c(m); v = av(z * z); z = z / c((v + eps).sqrt()); ctx.save_for_backward(z, w, (v + eps).sqrt()); return z * c(w) + c(b), m, v      # noqa: E731
+
+    @staticmethod
+    def backward(ctx, g, *_):
+        z, w, sd = ctx.saved_tensors; av = lambda t: t.flatten(2).mean(2).mean(0); c = lambda t: t.view(1, -1, 1, 1); k = z.numel() / z.shape[1]; a, q = av(g), av(g * z); return (g - c(a) - z * c(q)) * c(w / sd), q * k, a * k, None      # noqa: E731
+
+
+def norm(bn, x):
+    if not bn.training:
+        return bn(x)
+    y, m, v = _Norm.apply(x, bn.weight, bn.bias, bn.eps)
+    with torch.no_grad():
+        k = x.numel() / x.shape[1]; bn.running_mean.lerp_(m, bn.momentum); bn.running_var.lerp_(v * k / (k - 1), bn.momentum); bn.num_batches_tracked += 1
+    return y
 
 
 class Encoder(nn.Module):
@@ -39,15 +61,15 @@ class Encoder(nn.Module):
 
     def many(self, x, wr, wu, normalise=True):
         """x (rows, 1, h, w), one R and one U weight per preference -> (preferences, rows, 40)"""
-        P, n = len(wr), len(x); a, b = (w.repeat_interleave(n).view(-1, 1, 1, 1) for w in (wr, wu)); h = x
-        for j, (c, bn) in enumerate(zip(self.convs, self.bns)):
-            if self.plain:
-                h = c.linear(h)
-            else:
-                q = c.parts(h); q = [t[None].expand(P, *t.shape).flatten(0, 1) for t in q] if j == 0 else q; h = q[0] + a * q[1] + b * q[2]      # the first layer sees the same input at every preference
-            h = F.max_pool2d(F.relu(bn(h)), 2)
-        h = h.mean((2, 3)); o = self.out; h = o.linear(h) if self.plain else o.linear(h) + o.scale * (a[:, 0, 0] * F.linear(F.linear(h, o.B_r), o.A_r) + b[:, 0, 0] * F.linear(F.linear(h, o.B_u), o.A_u))
-        h = h[None].expand(P, -1, -1) if self.plain else h.view(P, n, -1); return F.normalize(h, dim=-1) if normalise else h
+        P, n, h = len(wr), len(x), x
+        for c, bn in zip(self.convs, self.bns):
+            h = c.linear(h) if self.plain else c.merged(h, wr, wu); q = h.shape; h = F.max_pool2d(F.relu(norm(bn, h if self.plain else h.view(n * P, -1, *q[2:]))), 2); h = h if self.plain else h.view(n, q[1], *h.shape[2:])
+        o = self.out; h = h.mean((2, 3))
+        if self.plain:
+            h = o.linear(h)[None].expand(P, -1, -1)
+        else:
+            h = h.view(n, P, -1).transpose(0, 1); w = lambda t: t.view(-1, 1, 1); h = o.linear(h) + o.scale * (w(wr) * F.linear(F.linear(h, o.B_r), o.A_r) + w(wu) * F.linear(F.linear(h, o.B_u), o.A_u))      # noqa: E731
+        return F.normalize(h, dim=-1) if normalise else h
 
     def forward(self, x, normalise=True):
         o = torch.ones(1, device=x.device); return self.many(x, o * 0, o * 0, normalise)[0]
