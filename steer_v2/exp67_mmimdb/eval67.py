@@ -13,7 +13,7 @@ import data67 as M
 import probe67 as P
 
 ap = argparse.ArgumentParser(); ap.add_argument("--model", required=True); ap.add_argument("--track", default="AB"); ap.add_argument("--jobs", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 20))); ap.add_argument("--root", default=M.BASE); ap.add_argument("--quick", action="store_true", help="TEST ONLY"); a = ap.parse_args(); name, _, seed = a.model.partition("@"); dev = "cuda"; OUT = os.path.join(a.root, "eval"); C = M.meta()["classes"]
-GRID = [(i / 4, j / 4, (4 - i - j) / 4) for i in range(5) for j in range(5 - i)] + [(1 / 3, 1 / 3, 1 / 3)]; STEER = name in ("A1", "54E"); PREFS = GRID if STEER else [(1 / 3, 1 / 3, 1 / 3)]; PREFS = PREFS[:1] + PREFS[-1:] if a.quick and STEER else PREFS
+GRID = [(i / 4, j / 4, (4 - i - j) / 4) for i in range(5) for j in range(5 - i)] + [(1 / 3, 1 / 3, 1 / 3)]; STEER = name == "A1" or name.startswith("54E"); PREFS = GRID if STEER else [(1 / 3, 1 / 3, 1 / 3)]; PREFS = PREFS[:1] + PREFS[-1:] if a.quick and STEER else PREFS
 t0 = time.time(); D = M.MMIMDB(dev, M.SPLITS, train=False); Y = {s: torch.as_tensor(D.Y[s].T, device=dev) for s in M.SPLITS}
 
 
