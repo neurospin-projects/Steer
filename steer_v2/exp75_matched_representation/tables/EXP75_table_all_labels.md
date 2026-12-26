@@ -146,6 +146,7 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|
 | SimCLR | 61.9 | 61.0 | 61.5 | 61.9 (encoders) |
 | CLIP-style | 60.3 | 56.5 | 59.9 | 60.3 (encoders) |
+| GMC | 60.2 | 59.1 | 60.6 | 60.6 (encoders + heads) |
 | FactorCL | 61.1 | 53.2 | 61.1 | 61.1 (encoders) |
 | CoMM | 61.2 | 60.5 | 62.1 | 62.1 (encoders + heads) |
 | P (plain, no steering) | 60.4 | 60.4 | 61.3 | 61.3 (encoders + heads) |
@@ -162,21 +163,25 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|---|
 | A1 selected | SimCLR | -0.7 [-1.0, -0.4] worse | +0.2 [-0.1, +0.5] level | -0.9 [-1.2, -0.6] worse | -0.7 [-1.0, -0.4] worse |
 | A1 selected | CLIP-style | +0.9 [+0.5, +1.2] better | +4.7 [+4.3, +5.1] better | +0.7 [+0.4, +1.1] better | +0.9 [+0.5, +1.3] better |
+| A1 selected | GMC | +1.0 [+0.6, +1.4] better | +2.1 [+1.7, +2.5] better | -0.0 [-0.4, +0.3] level | +0.6 [+0.2, +0.9] better |
 | A1 selected | FactorCL | +0.0 [-0.4, +0.3] level | +8.0 [+7.6, +8.5] better | -0.4 [-0.7, -0.1] level | +0.1 [-0.3, +0.4] level |
 | A1 selected | CoMM | -0.0 [-0.3, +0.3] level | +0.7 [+0.4, +1.1] better | -1.5 [-1.8, -1.1] worse | -0.9 [-1.2, -0.6] worse |
 | A1 selected | P (plain) | +0.8 [+0.4, +1.1] better | +0.8 [+0.4, +1.0] better | -0.7 [-0.9, -0.4] level | -0.1 [-0.4, +0.2] level |
 | 54E selected | SimCLR | -1.0 [-1.3, -0.7] worse | +0.4 [+0.0, +0.7] better | +0.1 [-0.2, +0.4] level | -0.3 [-0.6, +0.0] level |
 | 54E selected | CLIP-style | +0.6 [+0.2, +0.9] better | +4.9 [+4.5, +5.3] better | +1.7 [+1.3, +2.0] better | +1.3 [+0.9, +1.6] better |
+| 54E selected | GMC | +0.7 [+0.4, +1.1] better | +2.3 [+1.8, +2.6] better | +0.9 [+0.6, +1.3] better | +0.9 [+0.6, +1.3] better |
 | 54E selected | FactorCL | -0.3 [-0.6, +0.1] level | +8.2 [+7.8, +8.7] better | +0.5 [+0.2, +0.9] better | +0.5 [+0.1, +0.8] better |
 | 54E selected | CoMM | -0.3 [-0.6, +0.1] level | +0.9 [+0.6, +1.3] better | -0.5 [-0.8, -0.2] worse | -0.5 [-0.8, -0.2] worse |
 | 54E selected | P (plain) | +0.5 [+0.2, +0.8] better | +1.0 [+0.6, +1.3] better | +0.3 [-0.0, +0.6] level | +0.3 [-0.0, +0.6] level |
 | Exp70 selected | SimCLR | -1.9 [-2.3, -1.6] worse | -0.0 [-0.3, +0.3] level | -0.4 [-0.7, -0.0] worse | -0.9 [-1.3, -0.6] worse |
 | Exp70 selected | CLIP-style | -0.3 [-0.7, +0.1] level | +4.5 [+4.0, +4.9] better | +1.2 [+0.9, +1.6] better | +0.7 [+0.3, +1.1] better |
+| Exp70 selected | GMC | -0.2 [-0.5, +0.2] level | +1.8 [+1.5, +2.2] better | +0.5 [+0.2, +0.9] better | +0.3 [+0.0, +0.7] level |
 | Exp70 selected | FactorCL | -1.2 [-1.6, -0.8] worse | +7.8 [+7.4, +8.3] better | +0.1 [-0.3, +0.4] level | -0.2 [-0.5, +0.2] level |
 | Exp70 selected | CoMM | -1.2 [-1.5, -0.8] worse | +0.5 [+0.1, +0.9] better | -1.0 [-1.3, -0.6] worse | -1.1 [-1.5, -0.8] worse |
 | Exp70 selected | P (plain) | -0.4 [-0.8, -0.0] level | +0.5 [+0.2, +0.9] better | -0.2 [-0.5, +0.1] level | -0.3 [-0.6, -0.0] worse |
 | Exp71 selected | SimCLR | -0.4 [-0.7, -0.0] worse | -0.3 [-0.7, -0.0] level | -0.2 [-0.5, +0.1] level | -0.4 [-0.7, -0.0] worse |
 | Exp71 selected | CLIP-style | +1.2 [+0.9, +1.6] better | +4.1 [+3.7, +4.6] better | +1.4 [+1.1, +1.8] better | +1.2 [+0.9, +1.6] better |
+| Exp71 selected | GMC | +1.4 [+1.0, +1.8] better | +1.5 [+1.1, +1.9] better | +0.7 [+0.3, +1.1] better | +0.9 [+0.6, +1.2] better |
 | Exp71 selected | FactorCL | +0.4 [+0.1, +0.7] level | +7.5 [+7.0, +7.9] better | +0.3 [-0.1, +0.6] level | +0.4 [+0.1, +0.7] level |
 | Exp71 selected | CoMM | +0.4 [+0.1, +0.7] level | +0.2 [-0.2, +0.6] level | -0.8 [-1.1, -0.4] worse | -0.6 [-0.9, -0.2] worse |
 | Exp71 selected | P (plain) | +1.2 [+0.8, +1.5] better | +0.2 [-0.1, +0.5] level | +0.0 [-0.3, +0.3] level | +0.2 [-0.1, +0.5] level |
@@ -187,6 +192,7 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|
 | SimCLR | 55.5 | 54.0 | 55.0 | 55.0 (encoders + heads) |
 | CLIP-style | 54.0 | 47.5 | 53.2 | 54.0 (encoders) |
+| GMC | 52.8 | 50.9 | 53.3 | 53.3 (encoders + heads) |
 | FactorCL | 54.1 | 40.8 | 54.3 | 54.1 (encoders) |
 | CoMM | 53.7 | 52.1 | 55.3 | 55.3 (encoders + heads) |
 | P (plain, no steering) | 53.6 | 53.4 | 53.7 | 53.4 (heads) |
@@ -203,21 +209,25 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|---|
 | A1 selected | SimCLR | -0.8 [-1.3, -0.3] worse | +0.0 [-0.5, +0.5] level | -0.9 [-1.5, -0.4] worse | -0.3 [-0.8, +0.3] level |
 | A1 selected | CLIP-style | +0.7 [+0.2, +1.3] better | +6.6 [+5.9, +7.2] better | +0.9 [+0.3, +1.4] better | +0.7 [+0.2, +1.3] better |
+| A1 selected | GMC | +2.0 [+1.3, +2.6] better | +3.1 [+2.5, +3.8] better | +0.9 [+0.3, +1.5] better | +1.5 [+0.9, +2.1] better |
 | A1 selected | FactorCL | +0.6 [+0.1, +1.2] better | +13.3 [+12.4, +14.1] better | -0.2 [-0.7, +0.4] level | +0.6 [+0.1, +1.2] better |
 | A1 selected | CoMM | +1.0 [+0.5, +1.6] better | +1.9 [+1.3, +2.6] better | -1.2 [-1.7, -0.6] worse | -0.5 [-1.1, +0.1] level |
 | A1 selected | P (plain) | +1.1 [+0.6, +1.6] better | +0.7 [+0.2, +1.1] better | +0.4 [-0.1, +0.8] level | +1.4 [+0.8, +2.0] better |
 | 54E selected | SimCLR | -1.5 [-2.0, -0.9] worse | +0.3 [-0.2, +0.8] level | -0.0 [-0.6, +0.5] level | -0.0 [-0.6, +0.5] level |
 | 54E selected | CLIP-style | +0.0 [-0.6, +0.6] level | +6.8 [+6.2, +7.6] better | +1.8 [+1.2, +2.3] better | +1.0 [+0.4, +1.5] better |
+| 54E selected | GMC | +1.3 [+0.7, +1.9] better | +3.4 [+2.7, +4.0] better | +1.7 [+1.2, +2.3] better | +1.7 [+1.2, +2.3] better |
 | 54E selected | FactorCL | -0.1 [-0.7, +0.5] level | +13.5 [+12.7, +14.4] better | +0.7 [+0.1, +1.4] better | +0.9 [+0.2, +1.5] better |
 | 54E selected | CoMM | +0.3 [-0.3, +0.9] level | +2.2 [+1.5, +2.9] better | -0.3 [-0.8, +0.3] level | -0.3 [-0.8, +0.3] level |
 | 54E selected | P (plain) | +0.4 [-0.1, +1.0] level | +1.0 [+0.4, +1.5] better | +1.3 [+0.7, +1.8] better | +1.6 [+1.0, +2.2] better |
 | Exp70 selected | SimCLR | -3.6 [-4.3, -3.0] worse | -0.3 [-0.9, +0.3] level | -0.6 [-1.2, -0.1] worse | -0.6 [-1.2, -0.1] worse |
 | Exp70 selected | CLIP-style | -2.1 [-2.8, -1.5] worse | +6.2 [+5.6, +6.9] better | +1.2 [+0.6, +1.7] better | +0.4 [-0.2, +0.9] level |
+| Exp70 selected | GMC | -0.9 [-1.5, -0.3] worse | +2.8 [+2.1, +3.4] better | +1.2 [+0.5, +1.8] better | +1.2 [+0.5, +1.8] better |
 | Exp70 selected | FactorCL | -2.3 [-2.9, -1.6] worse | +12.9 [+12.1, +13.8] better | +0.2 [-0.5, +0.8] level | +0.3 [-0.3, +0.9] level |
 | Exp70 selected | CoMM | -1.8 [-2.5, -1.2] worse | +1.6 [+0.9, +2.3] better | -0.9 [-1.5, -0.3] worse | -0.9 [-1.5, -0.3] worse |
 | Exp70 selected | P (plain) | -1.8 [-2.4, -1.1] worse | +0.4 [-0.2, +0.9] level | +0.7 [+0.1, +1.3] better | +1.0 [+0.4, +1.6] better |
 | Exp71 selected | SimCLR | -1.0 [-1.5, -0.4] worse | -0.3 [-0.9, +0.2] level | -0.9 [-1.4, -0.4] worse | -0.9 [-1.4, -0.4] worse |
 | Exp71 selected | CLIP-style | +0.5 [-0.1, +1.2] level | +6.2 [+5.5, +6.9] better | +0.9 [+0.3, +1.5] better | +0.1 [-0.5, +0.7] level |
+| Exp71 selected | GMC | +1.8 [+1.2, +2.4] better | +2.7 [+2.1, +3.4] better | +0.9 [+0.3, +1.6] better | +0.9 [+0.3, +1.6] better |
 | Exp71 selected | FactorCL | +0.4 [-0.1, +1.0] level | +12.9 [+12.1, +13.7] better | -0.1 [-0.7, +0.5] level | +0.0 [-0.6, +0.6] level |
 | Exp71 selected | CoMM | +0.8 [+0.3, +1.4] better | +1.6 [+0.9, +2.3] better | -1.1 [-1.7, -0.6] worse | -1.1 [-1.7, -0.6] worse |
 | Exp71 selected | P (plain) | +0.9 [+0.4, +1.5] better | +0.3 [-0.3, +0.9] level | +0.4 [-0.1, +0.9] level | +0.8 [+0.2, +1.3] better |
@@ -228,6 +238,7 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|
 | SimCLR | 61.4 | 58.7 | 61.5 | 61.5 (encoders + heads) |
 | CLIP-style | 61.0 | 54.8 | 60.9 | 61.0 (encoders) |
+| GMC | 59.0 | 57.6 | 59.2 | 59.2 (encoders + heads) |
 | FactorCL | 61.0 | 58.5 | 61.0 | 61.0 (encoders + heads) |
 | CoMM | 60.1 | 57.7 | 60.5 | 60.5 (encoders + heads) |
 | P (plain, no steering) | 61.0 | 59.0 | 61.3 | 61.3 (encoders + heads) |
@@ -244,21 +255,25 @@ Mean of three seeds. Heads: trained heads only (SimCLR: u1, u2; FactorCL: its pr
 |---|---|---|---|---|---|
 | A1 selected | SimCLR | +0.4 [+0.0, +0.9] better | +1.5 [+1.0, +2.0] better | +0.6 [+0.2, +1.1] better | +0.6 [+0.2, +1.1] better |
 | A1 selected | CLIP-style | +0.8 [+0.1, +1.5] better | +5.4 [+4.1, +6.9] better | +1.2 [+0.5, +2.0] better | +1.1 [+0.4, +1.8] better |
+| A1 selected | GMC | +2.8 [+2.1, +3.6] better | +2.6 [+1.8, +3.5] better | +2.9 [+2.3, +3.7] better | +2.9 [+2.3, +3.7] better |
 | A1 selected | FactorCL | +0.8 [+0.1, +1.6] better | +1.7 [+0.8, +2.7] better | +1.1 [+0.3, +1.9] better | +1.1 [+0.3, +1.9] better |
 | A1 selected | CoMM | +1.7 [+1.1, +2.3] better | +2.5 [+1.6, +3.4] better | +1.6 [+0.9, +2.5] better | +1.6 [+0.9, +2.5] better |
 | A1 selected | P (plain) | +0.8 [+0.5, +1.1] better | +1.2 [+0.9, +1.5] better | +0.8 [+0.5, +1.1] better | +0.8 [+0.5, +1.1] better |
 | 54E selected | SimCLR | -0.9 [-1.4, -0.4] worse | +1.3 [+0.7, +1.9] better | -0.2 [-0.7, +0.3] level | -0.2 [-0.7, +0.3] level |
 | 54E selected | CLIP-style | -0.5 [-1.2, +0.1] level | +5.2 [+3.9, +6.7] better | +0.3 [-0.3, +1.0] level | +0.2 [-0.4, +0.9] level |
+| 54E selected | GMC | +1.4 [+0.7, +2.2] better | +2.4 [+1.6, +3.2] better | +2.1 [+1.4, +2.8] better | +2.1 [+1.4, +2.8] better |
 | 54E selected | FactorCL | -0.6 [-1.2, +0.1] level | +1.5 [+0.5, +2.6] better | +0.2 [-0.5, +1.0] level | +0.2 [-0.5, +1.0] level |
 | 54E selected | CoMM | +0.3 [-0.2, +0.9] level | +2.3 [+1.4, +3.2] better | +0.7 [+0.1, +1.5] better | +0.7 [+0.1, +1.5] better |
 | 54E selected | P (plain) | -0.6 [-1.0, -0.1] worse | +0.9 [+0.7, +1.2] better | -0.1 [-0.4, +0.2] level | -0.1 [-0.4, +0.2] level |
 | Exp70 selected | SimCLR | -1.4 [-2.0, -0.9] worse | +0.7 [+0.1, +1.2] better | -0.8 [-1.3, -0.4] worse | -0.8 [-1.3, -0.4] worse |
 | Exp70 selected | CLIP-style | -1.0 [-2.1, +0.0] level | +4.6 [+2.9, +6.3] better | -0.2 [-1.2, +0.6] level | -0.3 [-1.3, +0.6] level |
+| Exp70 selected | GMC | +1.0 [+0.4, +1.6] better | +1.7 [+0.9, +2.7] better | +1.5 [+0.9, +2.2] better | +1.5 [+0.9, +2.2] better |
 | Exp70 selected | FactorCL | -1.0 [-2.1, -0.0] worse | +0.9 [-0.4, +2.1] level | -0.3 [-1.3, +0.6] level | -0.3 [-1.3, +0.6] level |
 | Exp70 selected | CoMM | -0.1 [-0.7, +0.5] level | +1.6 [+0.6, +2.8] better | +0.2 [-0.5, +1.0] level | +0.2 [-0.5, +1.0] level |
 | Exp70 selected | P (plain) | -1.0 [-1.8, -0.4] worse | +0.3 [-0.3, +0.9] level | -0.7 [-1.2, -0.2] worse | -0.7 [-1.2, -0.2] worse |
 | Exp71 selected | SimCLR | -0.4 [-0.8, -0.0] worse | +0.6 [+0.0, +1.2] better | -0.1 [-0.5, +0.2] level | -0.1 [-0.5, +0.2] level |
 | Exp71 selected | CLIP-style | -0.0 [-1.0, +0.9] level | +4.5 [+3.0, +6.2] better | +0.5 [-0.4, +1.3] level | +0.3 [-0.5, +1.2] level |
+| Exp71 selected | GMC | +2.0 [+1.3, +2.8] better | +1.7 [+0.7, +2.7] better | +2.2 [+1.5, +2.9] better | +2.2 [+1.5, +2.9] better |
 | Exp71 selected | FactorCL | -0.0 [-1.0, +0.8] level | +0.8 [-0.3, +2.0] level | +0.3 [-0.5, +1.2] level | +0.3 [-0.5, +1.2] level |
 | Exp71 selected | CoMM | +0.9 [+0.2, +1.6] better | +1.6 [+0.6, +2.7] better | +0.8 [+0.2, +1.7] better | +0.8 [+0.2, +1.7] better |
 | Exp71 selected | P (plain) | -0.1 [-0.6, +0.5] level | +0.3 [-0.2, +0.8] level | +0.0 [-0.5, +0.5] level | +0.0 [-0.5, +0.5] level |

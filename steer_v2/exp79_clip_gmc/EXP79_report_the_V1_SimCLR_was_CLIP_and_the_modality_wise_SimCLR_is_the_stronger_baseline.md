@@ -1,6 +1,6 @@
 # EXP79: the V1 "SimCLR" was CLIP; training each modality alone is the stronger baseline
 
-CLIP and GMC, seeds 42, 43, 44, on all datasets. All tasks: [table](tables/EXP79_table_CLIP_and_GMC.md). GMC on MM-IMDb is still running at the time of this version.
+CLIP and GMC, seeds 42, 43, 44, on all datasets. All tasks: [table](tables/EXP79_table_CLIP_and_GMC.md).
 
 ## Why SimCLR looks so much better than in V1
 - On the real datasets V1 called `clip` "SimCLR": it aligns the two modalities. The present SimCLR trains each modality alone with its own augmented view.
@@ -13,6 +13,8 @@ CLIP and GMC, seeds 42, 43, 44, on all datasets. All tasks: [table](tables/EXP79
 | MOSEI, non-neutral, own pipeline | 74.3 | 74.1 | 78.5 | 76.1 | 72.7 | 77.1 |
 | UR-FUNNY, own pipeline | 60.2 | 59.9 | 63.2 | 62.9 | 62.9 | 64.0 |
 | AV-MNIST | 70.9 | 67.7 | 68.0 | 71.2 | 66.0 | 71.4 |
+| MM-IMDb, weighted F1 | 60.3 | 60.2 | 61.9 | 61.0 | 60.8 | 61.4 |
+| MM-IMDb, mean AP | 61.0 | 59.0 | 61.4 | 61.0 | 60.1 | 60.0 |
 | TriFeature, texture | 11.4 | 28.3 | 70.5 | 63.5 | 65.3 | 67.8 |
 
 ## Where they are strong

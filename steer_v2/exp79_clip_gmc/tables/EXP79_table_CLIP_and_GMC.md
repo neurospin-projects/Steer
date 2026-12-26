@@ -9,8 +9,8 @@ A baseline uses the representation with the best selection score. A1, 54E: four 
 | TriFeature | shape | 100.0 (level) | 99.6 (better) | 98.9 | 99.7 | 99.6 | 100.0 | – | 100.0 | 100.0 |
 | TriFeature | deformation | 42.0 (better) | 28.9 (better) | 46.5 | 52.8 | 52.2 | 76.6 | – | 76.0 | 79.1 |
 | TriFeature | texture | 11.4 (better) | 28.3 (better) | 70.5 | 63.5 | 65.3 | 59.4 | – | 65.4 | 67.8 |
-| MM-IMDb | weighted F1, 23 genres | 60.3 (better) | – | 61.9 | 61.0 | 60.8 | 60.4 | 60.8 | 61.2 | 61.4 |
-| MM-IMDb | macro F1, 23 genres | 54.0 (level) | – | 55.5 | 53.1 | 53.3 | 53.4 | 54.0 | 54.0 | 54.3 |
+| MM-IMDb | weighted F1, 23 genres | 60.3 (better) | 60.2 (better) | 61.9 | 61.0 | 60.8 | 60.4 | 60.8 | 61.2 | 61.4 |
+| MM-IMDb | macro F1, 23 genres | 54.0 (level) | 52.8 (better) | 55.5 | 53.1 | 53.3 | 53.4 | 54.0 | 54.0 | 54.3 |
 | AV-MNIST | digit | 70.9 (better) | 67.7 (better) | 68.0 | 71.2 | 66.0 | 71.3 | 64.5 | 71.4 | 71.4 |
 | MOSEI, own | non-neutral sentiment | 74.3 (better) | 74.1 (better) | 78.5 | 76.1 | 72.7 | 77.4 | 79.0 | 77.1 | 77.1 |
 | MOSEI, CoMM pipeline | non-neutral sentiment | 61.9 (better) | 67.7 (better) | 76.3 | – | 75.4 | 76.1 | 79.1 | 76.2 | 76.2 |

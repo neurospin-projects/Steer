@@ -57,19 +57,19 @@ For shape, 16, 8, 3 and 11 preferences reach 100 %: the choice among them is a t
 Chance is 10. No model removes shape; no separation is claimed.
 
 ## MM-IMDb, 100 % of the labels, four heads, selected preference
-| Metric | A1 | 54E | Exp70 | Exp71 | SimCLR | FactorCL | CoMM | CLIP |
-|---|---|---|---|---|---|---|---|---|
-| weighted F1 | 61.2 | 61.4 | 61.0 | 60.7 | **61.9** | 61.0 | 60.8 | 60.3 |
-| macro F1 | 54.0 | 54.3 | 53.7 | 53.7 | **55.5** | 53.1 | 53.3 | 54.0 |
-| mean AP | 60.2 | 60.0 | 59.3 | 59.3 | **61.4** | 61.0 | 60.1 | 61.0 |
+| Metric | A1 | 54E | Exp70 | Exp71 | SimCLR | FactorCL | CoMM | CLIP | GMC |
+|---|---|---|---|---|---|---|---|---|---|
+| weighted F1 | 61.2 | 61.4 | 61.0 | 60.7 | **61.9** | 61.0 | 60.8 | 60.3 | 60.2 |
+| macro F1 | 54.0 | 54.3 | 53.7 | 53.7 | **55.5** | 53.1 | 53.3 | 54.0 | 52.8 |
+| mean AP | 60.2 | 60.0 | 59.3 | 59.3 | **61.4** | 61.0 | 60.1 | 61.0 | 59.0 |
 
-Baselines use the representation with the best selection score, often their encoders. **With the same format for everyone, A1 is better than SimCLR, CLIP, FactorCL, CoMM and P on mean AP in all three formats** (encoders 61.8, heads 60.2, both 62.1). This does not extend to weighted and macro F1, where SimCLR and CoMM stay ahead of A1 with encoders + heads. It is a gain of the A1 representation at its selected preference; the comparison alone does not show that preference selection causes it.
+Baselines use the representation with the best selection score, often their encoders. **With the same format for everyone, A1 is better than SimCLR, CLIP, GMC, FactorCL, CoMM and P on mean AP in all three formats** (encoders 61.8, heads 60.2, both 62.1). This does not extend to weighted and macro F1, where SimCLR and CoMM stay ahead of A1 with encoders + heads. It is a gain of the A1 representation at its selected preference; the comparison alone does not show that preference selection causes it.
 
 ## AV-MNIST
 54E: selected 71.4, centroid 71.5, span 2.0, entirely below the centroid. Better than SimCLR, CoMM, CLIP and GMC; level with FactorCL and P. **With encoders and heads joined for every method, CLIP is the best (72.2; A1 71.7, 54E 71.8; both worse than CLIP).** With 5 to 10 % of the labels CLIP is the best method (69.2; A1 68.5, 54E 68.3). The three seeds of 54E failed the training check on the held-out unique losses; they were continued under the deviation approved before their scores were known (EXP72 protocol).
 
 ## CLIP and GMC (Exp79)
-The V1 baseline called SimCLR on real data was cross-modal, that is CLIP. The present SimCLR trains each modality alone. On MOSEI and UR-FUNNY CLIP is 2 to 14 points below SimCLR. On TriFeature CLIP and GMC keep shape (100, 99.6) and lose texture (11.4, 28.3 against 70.5 for SimCLR). GMC on MM-IMDb is still running at the time of this version.
+The V1 baseline called SimCLR on real data was cross-modal, that is CLIP. The present SimCLR trains each modality alone. On MOSEI and UR-FUNNY CLIP is 2 to 14 points below SimCLR. On TriFeature CLIP and GMC keep shape (100, 99.6) and lose texture (11.4, 28.3 against 70.5 for SimCLR). On MM-IMDb GMC is low (weighted F1 60.2, macro F1 52.8, mean AP 59.0): A1 and 54E are better than GMC on the three metrics.
 
 ## The three objectives, 100 % of the labels, 54E
 | Dataset | Steering | Preference reproducible | Better than FactorCL and CoMM | Better than the strongest baseline |
