@@ -58,6 +58,6 @@ Exp69 suggested, after looking at MM-IMDb test scores, that A1 read on its encod
 
 ## Decision of the user, 2026-12-25 night: protocol deviation
 54E seed 42 is evaluated and seeds 43 and 44 are trained although the check "unique objectives lower at the end than at the first validation, on new recordings" failed.
-- Threshold: the last value must be below the first. Values at epoch 10 and 100: **U1 0.360 and 0.570 (failed)**, U2 0.165 and 0.155 (passed). R is not part of the check (4.714, 4.732).
+- Threshold: the last value must be below the first. (Note added 2026-12-26: the code, unchanged, accepts a rise of up to 0.02.) Values at epoch 10 and 100: **U1 0.360 and 0.570 (failed)**, U2 0.165 and 0.155 (passed). R is not part of the check (4.714, 4.732).
 - It is measured at the centroid only, on the heads u1 and u2. The vertices and [h1, h2] are not part of the check. Other checks passed: finite, effective ranks 14.9 to 37.0, features above chance, adapters and penalty active.
 - For seeds 43 and 44 only this named failure is let through; any other failure stops the chain. The decision was taken before any 54E test score. All three seeds are reported.
