@@ -1,0 +1,149 @@
+\documentclass[10pt]{article}\input{macros}
+\title{Preference-dependent kernel variance decomposition in STEER:\\ definitions, proofs, counterexamples and limits}\author{}\date{}
+\begin{document}\maketitle
+\noindent\textbf{Reading guide.} Standard results are labelled \emph{(standard)}. What is specific to STEER is labelled \emph{(this work)}. Population quantities have no hat, estimators have a hat. No statement here concerns mutual information or a partial information decomposition.
+
+\section{Notation and generative model}
+Modality $i\in\{1,2\}$, other modality $\bar\imath=3-i$. Preference $\lambda=(\lR,\lambda_{U_1},\lambda_{U_2})\in\Delta^2$, centroid $\lambda_C=(\tfrac13,\tfrac13,\tfrac13)$.
+\begin{equation}\label{eq:gen} X_1=g_1(S,U_1),\qquad X_2=g_2(S,U_2),\end{equation}
+$S$ shared factor, $U_i$ private factors. $H$ is the encoder output of modality $i$ (including augmentation noise), $C$ the reference computed from the other modality. $k$ is a bounded measurable kernel with separable reproducing kernel Hilbert space (RKHS) $\Hk$ and feature map $\phi$. For a random element $T$ write
+\begin{equation}\mu=\E\phi(H),\qquad M_T(t)=\E[\phi(H)\mid T=t],\qquad \Var(\phi(H))=\E\norm{\phi(H)-\mu}^2 .\end{equation}
+\begin{definition}[Population decomposition]\label{def:pop} For a conditioning variable $T$,
+\begin{equation}V=\E\norm{\phi(H)-\mu}^2,\quad W_T=\E\norm{\phi(H)-M_T(T)}^2,\quad B_T=\E\norm{M_T(T)-\mu}^2 .\end{equation}\end{definition}
+
+\section{The estimator implemented in STEER (54E)}\label{sec:impl}
+\paragraph{Encoder outputs.} $h_i^\lambda(x)=g_i^\lambda(x)/\norm{g_i^\lambda(x)}$. Heads and penalty only receive $h_i^\lambda$. A batch has $N$ images ($N=128$; $64$ on MM-IMDb), two augmented views each, hence $n=2N$ rows. $\im(a)$ is the image of row $a$.
+\paragraph{Reference.} $c_a=\sg\!\big[r_{\bar\imath}\big(h_{\bar\imath}^{\lambda_C}(x_a^{(\bar\imath)})\big)\big]$, L2-normalised: the shared head of the other modality, always at the centroid, without gradient.
+\paragraph{Weights.} A soft neighbourhood in the reference space, never containing the same image:
+\begin{equation}\label{eq:weights}
+p_{ab}=\frac{\mathbf 1[\im(a)\ne\im(b)]\,\exp\!\big(-\norm{c_a-c_b}^2/2\sigma_a^2\big)}{\sum_{b'}\mathbf 1[\im(a)\ne\im(b')]\exp\!\big(-\norm{c_a-c_{b'}}^2/2\sigma_a^2\big)},\qquad \Big(\sum_b p_{ab}^2\Big)^{-1}=\alpha\,(n-2),\quad \alpha=\tfrac1{16}.
+\end{equation}
+$\sigma_a$ is found by bisection. Neighbourhoods overlap, are not symmetric, and are not a partition.
+\paragraph{Kernel.} With $m_i$ the median squared distance of $3000$ training outputs $h_i^{\lambda_C}$, refreshed every 5\,\% of the epochs and shared by all preferences,
+\begin{equation}\label{eq:kernel}k(h,h')=\tfrac12(h^\top h')^2+\tfrac12\cdot\tfrac13\sum_{s\in\{1,\frac14,\frac1{16}\}}\exp\!\Big(-\frac{\norm{h-h'}^2}{2\,s\,m_i}\Big),\qquad k(h,h)=1,\quad 0\le k\le1 .\end{equation}
+\paragraph{Shares.} With $k_{ab}=k(h_a,h_b)$,
+\begin{equation}\label{eq:est}
+\Vh=1-\frac1n\sum_a\frac1{n-2}\!\!\sum_{b:\im(b)\neq\im(a)}\!\!k_{ab},\qquad \Wh=1-\frac1n\sum_a\sum_b p_{ab}k_{ab},\qquad \Bh:=\Vh-\Wh .
+\end{equation}
+\paragraph{Penalty.} With $\epsilon=10^{-6}$ and a detached coefficient $\gamma_i$,
+\begin{equation}\label{eq:pen}P_i(\lambda)=\gamma_i\,\frac{\lR\,\Wh_i+\lU\,\Bh_i}{\Vh_i+\epsilon}.\end{equation}
+\paragraph{Gradient routing.} $P_i$ is averaged over the preferences of the update. Its gradient reaches the base of encoder $i$ and its adapters active at $\lambda$, not the heads and not the other encoder. No gradient passes through $c$, $p$, $m_i$ or $\gamma_i$.
+\paragraph{Calibration.} At the vertices $e_R$ and $e_{U_i}$ let $a_i$ and $b_i$ be the ratios of the medians, over the last measurements, of the norms of the acquisition gradient and of the penalty gradient (with $\gamma=1$) on the encoder base. Then $\gamma_i=\min\{\tfrac12\sqrt{a_ib_i},a_i,b_i\}$, updated every 50 updates, changed by at most a factor 2 and never above 10 times its first value, with a linear ramp over the first epochs of the penalty.
+
+\begin{proposition}[What \eqref{eq:est} is]\label{prop:what} \emph{(standard identity, applied)}
+(i) $\Bh/\Vh$ equals the graph-based estimator of \citet{deb2020measuring} for the association of $h$ (response) with $c$ (predictor), with the weight $1/d_a$ of a graph neighbour replaced by $p_{ab}$ and the all-pairs average restricted to pairs of different images.
+(ii) If the rows form groups and $p_{ab}$ is uniform over the rows of the same group and another image, $\Wh$ is the usual unbiased within-group variance in $\Hk$ (weighted by group size) and $\Bh$ a weighted unbiased squared maximum mean discrepancy between groups.
+(iii) In general $\Vh=\Wh+\Bh$ is a \emph{definition}, not the law of total variance, and $\Bh$ can be negative.\end{proposition}
+\begin{proof}(i) That estimator is $\big[\frac1n\sum_a\frac1{d_a}\sum_{b\sim a}k_{ab}-\overline{k}\big]/\big[\frac1n\sum_ak_{aa}-\overline{k}\big]$, with $\overline k$ the all-pairs average. Since $k_{aa}=1$, the denominator is $\Vh$ and the numerator is $\Vh-\Wh$. (ii) For $H,H'$ independent from the same group law, $1-\E k(H,H')=\E\norm{\phi(H)-\E\phi(H)}^2$. (iii) By \eqref{eq:est}. If $c$ carries no information on $h$, $\E\Bh=0$ and $\Bh<0$ happens with positive probability in non-degenerate cases.\end{proof}
+
+\section{Ideal recovery}
+\begin{proposition}[Linear kernel, additive representation]\label{prop:ideal} \emph{(standard)} Let $Z=f(S)+h(U)$ in a Hilbert space, $\E\norm{Z}^2<\infty$, $S\indep U$. Then
+\begin{equation}\E\norm{Z-\E[Z|S]}^2=\tr\Cov(h(U)),\qquad \E\norm{\E[Z|S]-\E Z}^2=\tr\Cov(f(S)).\end{equation}
+The same holds for modality 2 by exchanging the indices.\end{proposition}
+\begin{proof}Independence gives $\E[Z|S]=f(S)+\E h(U)$. Hence $Z-\E[Z|S]=h(U)-\E h(U)$ and $\E[Z|S]-\E Z=f(S)-\E f(S)$. Take expected squared norms.\end{proof}
+Independence is needed: if $U=S$ and $h=f$, then $\E[Z|S]=Z$ and the within term is $0$ although $\tr\Cov(h(U))>0$.
+
+\begin{proposition}[When the reference can replace $S$]\label{prop:ref} \emph{(standard argument, applied)} Suppose \textbf{(A1)} $S=\psi(C)$ almost surely for a measurable $\psi$, and \textbf{(A2)} $H\indep C\mid S$. Then $\E[\phi(H)|C]=\E[\phi(H)|S]$ almost surely, and $W_C=W_S$, $B_C=B_S$.\end{proposition}
+\begin{proof}By (A1) $\sigma(S)\subseteq\sigma(C)$, so $\E[\phi(H)|C]=\E[\phi(H)|C,S]$, which equals $\E[\phi(H)|S]$ by (A2).\end{proof}
+In model \eqref{eq:gen}, (A2) holds when $S,U_1,U_2$ are mutually independent, the augmentations are independent, and $C$ is a function of $X_2$ only (parameters fixed). It does \emph{not} require $C$ to be free of $U_2$. (A1) is a property of the learned reference and is never guaranteed: $X_2$ does not identify $S$ by assumption.
+
+\section{Nonlinear kernels}
+\begin{proposition}[RKHS law of total variance]\label{prop:total} \emph{(standard; \citealp[Proposition~1]{daveiga2021kernel})} For every $T$, $V=W_T+B_T$, with $W_T=\E k(H,H)-\E\norm{M_T(T)}^2$ and $B_T=\E\norm{M_T(T)}^2-\norm\mu^2$.\end{proposition}
+\begin{proof}$\phi(H)-M_T(T)$ is orthogonal in $L^2(\Hk)$ to every square-integrable function of $T$. Apply Pythagoras.\end{proof}
+
+\begin{proposition}[What $W$ and $B$ contain]\label{prop:anova} \emph{(Hoeffding--Sobol decomposition in $\Hk$; reading for STEER)} Let $H=F(S,U)$, $S\indep U$. With
+$\phi_S=M_S(S)-\mu$, $\phi_U=M_U(U)-\mu$, $\phi_{SU}=\phi(H)-\mu-\phi_S-\phi_U$ and $V_\bullet=\E\norm{\phi_\bullet}^2$,
+\begin{equation}V=V_S+V_U+V_{SU},\qquad B_S=V_S,\qquad W_S=V_U+V_{SU}\ \ge\ V_U .\end{equation}
+\end{proposition}
+\begin{proof}The three terms are centred and mutually orthogonal because $\E[\phi_{SU}|S]=\E[\phi_{SU}|U]=0$ and $S\indep U$. $B_S=\E\norm{\phi_S}^2$ by definition; subtract from $V$.\end{proof}
+So the within share is an \emph{upper bound} of the pure private variation, and exact only if $V_{SU}=0$. Additivity before the kernel does not give $V_{SU}=0$:
+\begin{example}[Additive representation, Gaussian kernel]\label{ex:gauss} Let $Z=f(S)+h(U)$ with $f(S)\perp h(U)$ (orthogonal subspaces) and one Gaussian kernel. The kernel factorises, $\phi(Z)=\phi_1(f(S))\otimes\phi_2(h(U))$. With $a=\norm{\E\phi_1}^2$, $b=\norm{\E\phi_2}^2$,
+\begin{equation}V=1-ab,\quad V_S=b(1-a),\quad V_U=a(1-b),\quad V_{SU}=(1-a)(1-b)>0\end{equation}
+as soon as neither factor is degenerate.\end{example}
+\begin{example}[L2 normalisation]\label{ex:l2} Let $S=\pm1$ with equal probability, $U\in\{0,u\}$, $S\indep U$, and $H=(S,U)/\sqrt{1+U^2}$, with the linear kernel. The first coordinate is $S\,(1+U^2)^{-1/2}$. Its interaction term is $S\{(1+U^2)^{-1/2}-\E(1+U^2)^{-1/2}\}$, so $V_{SU}=\Var\big((1+U^2)^{-1/2}\big)>0$ although $(S,U)$ is additive.\end{example}
+
+\section{Imperfect neighbourhoods}\label{sec:imperfect}
+\begin{assumption}\label{ass:iid} The images are independent and identically distributed. Encoder, reference map and bandwidths are fixed (independent of the evaluated batch). The weights are a function of $\mathcal C$, the references of all rows, with $p_{ab}=0$ if $\im(a)=\im(b)$.\end{assumption}
+Let $m_a=\E[\phi(h_a)\mid\mathcal C]$. By independence across images it depends only on the references of image $\im(a)$. We call this image-level reference $C$. Let $d_b=\sum_ap_{ab}$ (how often row $b$ is used; mean 1).
+
+\begin{proposition}[Exact error decomposition]\label{prop:error} \emph{(this work; elementary)} Under Assumption~\ref{ass:iid},
+\begin{equation}\label{eq:decomp}\begin{aligned}
+\Wh-W_S={}&\underbrace{\Wh-\E[\Wh|\mathcal C]}_{\text{sampling, given }\mathcal C}+\underbrace{W^n_{\mathcal C}-W_C}_{\text{sampling of }\mathcal C}\\&+\underbrace{\tfrac1{2n}\sum_{a,b}p_{ab}\norm{m_a-m_b}^2}_{\text{smoothing}\ \ge0}+\underbrace{\tfrac1{2n}\sum_a(1-d_a)\norm{m_a}^2}_{\text{unequal use}}+\underbrace{\mathcal I}_{\text{insufficiency}\ \ge0}-\underbrace{\mathcal L}_{\text{leakage}\ \ge0}
+\end{aligned}\end{equation}
+where $W^n_{\mathcal C}=1-\frac1n\sum_a\norm{m_a}^2$ and, with $M_{SC}=\E[\phi(H)|S,C]$,
+\begin{equation}\mathcal I=\E\big[\Var(M_{SC}\mid C)\big],\qquad \mathcal L=\E\big[\Var(M_{SC}\mid S)\big].\end{equation}
+If $H\indep C\mid S$, then $\mathcal L=0$, $\mathcal I=\E\Var(M_S(S)|C)$, and $B_C=B_S-\mathcal I\le B_S$.
+\end{proposition}
+\begin{proof}Rows of different images are independent given $\mathcal C$, so $\E[k_{ab}|\mathcal C]=\ip{m_a}{m_b}$ whenever $p_{ab}>0$. Use $\ip{m_a}{m_b}=\frac12(\norm{m_a}^2+\norm{m_b}^2-\norm{m_a-m_b}^2)$ and $\sum_bp_{ab}=1$:
+$\E[\Wh|\mathcal C]=1-\frac1{2n}\sum_a\norm{m_a}^2-\frac1{2n}\sum_bd_b\norm{m_b}^2+\frac1{2n}\sum_{ab}p_{ab}\norm{m_a-m_b}^2$. Subtract $W^n_{\mathcal C}$. For the last two terms, the tower property and Pythagoras give $W_C-W_{SC}=\E\Var(M_{SC}|C)$ and $W_S-W_{SC}=\E\Var(M_{SC}|S)$; subtract. If $H\indep C|S$, $M_{SC}=M_S(S)$ is a function of $S$.\end{proof}
+
+\begin{corollary}[Bounds]\label{cor:bounds} Under Assumption~\ref{ass:iid} and $0\le k\le1$, $k(h,h)=1$:
+\begin{enumerate}[label=(\alph*),nosep]
+\item with $\kappa_I=\frac1n\sum_{a:\im(a)=I}(1+d_a)$, $\Pr\big(|\Wh-\E[\Wh|\mathcal C]|\ge t\mid\mathcal C\big)\le2\exp\!\big(-2t^2/\sum_I\kappa_I^2\big)$; if all $d_a=1$ the right-hand side is $2e^{-Nt^2/2}$;
+\item $\Pr(|W^n_{\mathcal C}-W_C|\ge t)\le 2e^{-2Nt^2}$;
+\item the unequal-use term is at most $\frac1{4n}\sum_a|1-d_a|$ in absolute value;
+\item if $c\mapsto m$ is $L$-Lipschitz, the smoothing term is at most $\frac{L^2}{2n}\sum_{a,b}p_{ab}\norm{c_a-c_b}^2$;
+\item on $\{\Vh>0\}$, $\big|\Wh/\Vh-W_S/V\big|\le\big(|\Wh-W_S|+\tfrac{W_S}{V}|\Vh-V|\big)/\Vh$.
+\end{enumerate}\end{corollary}
+\begin{proof}(a) Given $\mathcal C$ the images are independent. Changing the rows of image $I$ changes only the terms $p_{ab}k_{ab}$ with $a$ or $b$ in $I$, each by at most $p_{ab}$, so $\Wh$ moves by at most $\kappa_I$. Apply McDiarmid. For $d_a=1$, $\kappa_I=4/n=2/N$. (b) Hoeffding for the $N$ image averages of $\norm{m_a}^2\in[0,1]$. (c) $\sum_a(1-d_a)=0$, so $\norm{m_a}^2$ may be replaced by $\norm{m_a}^2-\frac12\in[-\frac12,\frac12]$. (d) Immediate. (e) $\frac{\Wh}{\Vh}-\frac{W_S}V=\frac{(\Wh-W_S)-\frac{W_S}V(\Vh-V)}{\Vh}$.\end{proof}
+
+\begin{remark}[No consistency with a fixed fraction]\label{rem:frac} In \eqref{eq:weights} the effective number of neighbours is a fixed fraction $\alpha$ of the batch. As $N\to\infty$ the sampling terms vanish and the smoothing term converges to a positive limit in general. The consistency theorems for $K$-nearest-neighbour graphs require $K=o(n/\log n)$ \citep{deb2020measuring,huang2022kernel} and do not apply. A discrete $S$, recovered in well-separated clusters each larger than the neighbourhood, is an exception: then $m_a=m_b$ inside the neighbourhood.\end{remark}
+\begin{remark}[During training]The encoder and the reference are trained on the same images, so Assumption~\ref{ass:iid} holds for held-out batches, not for training batches.\end{remark}
+
+\begin{proposition}[Contaminated neighbourhoods, discrete $S$]\label{prop:contam} \emph{(this work; elementary)} Let $S$ take $K$ values. Let the weights depend on the data only through side information that is independent of $(h_a)$ given the factors considered, and let $\delta$ be the average weight on rows with $S_b\neq S_a$.
+\begin{enumerate}[label=(\alph*),nosep]
+\item \emph{Any contamination.} If the weights are independent of $(h_a)$ given $(S_a)$, then $\big|\E[\Wh\,|\,(S_a),p]-W^n_S\big|\le\delta$, where $W^n_S=1-\frac1n\sum_a\norm{M_S(S_a)}^2$. The constant 1 cannot be improved over kernels with $0\le k\le1$, $k(h,h)=1$.
+\item \emph{Random contamination.} If the $K$ values are equally frequent and each wrong neighbour is drawn from the other classes at random,
+\begin{equation}\label{eq:atten}\E\Bh_\delta=\Big(1-\tfrac{K}{K-1}\,\delta\Big)B_S .\end{equation}
+\item \emph{Structured contamination.} Let $T\indep S$. If a neighbour is drawn with probability $1-\delta$ from the population sharing $S$ and with probability $\delta$ from the population sharing $T$, then $\E\Bh_\delta=(1-\delta)B_S+\delta B_T$.
+\end{enumerate}\end{proposition}
+\begin{proof}(a) $\E[\Wh|\cdot]-W^n_S=\frac1n\sum_a\sum_{b:S_b\ne S_a}p_{ab}\big(\norm{M_S(S_a)}^2-\ip{M_S(S_a)}{M_S(S_b)}\big)$. Both terms in the bracket are expectations of $k$, hence in $[0,1]$. If $k$ takes the value 0 between two classes and 1 within, the bracket is 1. (b) The mean embedding of a random other class is $(K\mu-M_S(s))/(K-1)$. So $\E\ip{M_S(S)}{\cdot}=(K\norm\mu^2-\E\norm{M_S}^2)/(K-1)=\norm\mu^2-B_S/(K-1)$, and $\E\Bh_\delta=(1-\delta)B_S-\delta B_S/(K-1)$. (c) For $b$ sharing $T_a$ and otherwise independent, $\E k_{ab}=\E\norm{M_T(T)}^2$.\end{proof}
+
+\begin{corollary}[Direction of the regulariser]\label{cor:dir} Fix the weights and let $\theta$ be the encoder parameters. In the population limit of the ratio, random contamination gives
+\begin{equation}\nabla_\theta\frac{W_\delta}{V}=\Big(1-\tfrac{K}{K-1}\delta\Big)\nabla_\theta\frac{W_S}{V}:\end{equation}
+the direction is unchanged for $\delta<\frac{K-1}K$, lost at equality, reversed beyond. Structured contamination gives $\nabla_\theta\frac{W_\delta}{V}=(1-\delta)\nabla_\theta\frac{W_S}V+\delta\nabla_\theta\frac{W_T}V$, which in general has another direction.\end{corollary}
+\begin{proof}$W_\delta/V=1-B_\delta/V$ and Proposition~\ref{prop:contam}.\end{proof}
+On a finite batch the gradient is $s_\delta\,g+\xi$ with $s_\delta$ the factor above and $\xi$ a sampling error that does not shrink with $\delta$. The cosine with $g$ therefore falls. Because $\gamma_i$ is inversely proportional to the norm of the penalty gradient, calibration restores the \emph{size} of the update, not its signal-to-noise ratio.
+
+\section{Preference-dependent gradient}
+\begin{proposition}\label{prop:grad} \emph{(this work; algebra)} For $P_i$ in \eqref{eq:pen}, with $\gamma_i$ and the weights detached,
+\begin{equation}\label{eq:grad}\frac{\nabla P_i}{\gamma_i}=(\lR-\lU)\,\nabla\frac{\Wh_i}{\Vh_i+\epsilon}+\lU\,\frac{\epsilon}{(\Vh_i+\epsilon)^2}\,\nabla\Vh_i .\end{equation}
+\begin{enumerate}[label=(\alph*),nosep]
+\item If $\lR>\lU$, a sufficiently small gradient step on $P_i$ alone lowers $\Wh_i/(\Vh_i+\epsilon)$, up to the $\epsilon$ term; if $\lR<\lU$ it raises it. The direction depends on $\lambda$ only through the sign and size of $\lR-\lU$.
+\item If $\lR=\lU$, only the second term remains, $\lU\,\frac{\epsilon\Vh_i}{(\Vh_i+\epsilon)^2}\nabla\log\Vh_i$, of relative size at most $\epsilon/\Vh_i$: it lowers the total variance, very weakly unless $\Vh_i\lesssim\epsilon$.
+\item $\gamma_i\ge0$ rescales the gradient and never changes its sign or direction.
+\item $P_i$ is exactly invariant to $g_i\mapsto s\,g_i$, $s>0$. It is not invariant to a contraction of $h_i$ around its mean.
+\end{enumerate}\end{proposition}
+\begin{proof}$\lR W+\lU(V-W)=(\lR-\lU)W+\lU V$ and $\nabla\frac{V}{V+\epsilon}=\frac{\epsilon\nabla V}{(V+\epsilon)^2}$. (a) First-order expansion of the step $-\eta\nabla P_i$. (b) $\nabla V=V\nabla\log V$. (c) $\gamma_i$ is detached. (d) $h_i$ does not change with $s$; for the contraction the kernel is not homogeneous.\end{proof}
+\begin{remark}[What is not implied]The statement concerns the penalty alone, at fixed references, at one update. The parameters are shared by all preferences and by the acquisition losses. Nothing here implies monotone steering at the end of training, or any downstream accuracy.\end{remark}
+
+\section{Counterexamples}
+\begin{enumerate}[nosep,leftmargin=*]
+\item \textbf{Interaction only.} $S,U=\pm1$ independent and uniform, $H=SU$, linear kernel: $\E[H|S]=0$, so $B_S=0$ and $W_S=V$, although $H$ depends on $S$. ``Within'' is not ``private''.
+\item \textbf{Leakage.} $S$ constant, $U_1=U_2$, $H=U_1$, $C=U_2$: $B_C=V$ although nothing is shared through $S$. The method cannot tell a shared factor from correlated private factors.
+\item \textbf{Insufficient reference.} $C$ constant: $B_C=0$ and $W_C=V$ whatever $H$ contains. All variation is then called private.
+\item \textbf{Smoothing.} $S$ uniform on an interval, $H=\sin(\omega S)$, linear kernel, $C=S$: $B_C=V$, but with a fixed neighbourhood fraction $\E\Bh\to0$ as $\omega\to\infty$.
+\item \textbf{Variance is not accessibility.} $H=(A\,T,\,y)$ with $T$ independent of the label $y$: as $A\to\infty$ the share of variance explained by $y$ tends to 0, and a linear classifier still predicts $y$ perfectly.
+\item \textbf{Equality without the assumptions.} $W_C=W_S$ can hold with $\mathcal I=\mathcal L>0$: equal shares do not prove that $C$ identifies $S$.
+\end{enumerate}
+
+\section{Relation to the literature}
+\begin{center}\small\begin{tabular}{p{5.6cm}p{9.2cm}}\toprule
+Existing work & Relation \\\midrule
+\citet{deb2020measuring} & $\Bh/\Vh$ is their estimator with soft weights and a fixed neighbourhood fraction (Prop.~\ref{prop:what}). \\
+\citet{huang2022kernel} & Conditional version; with an empty conditioning set it is the same population measure. \\
+\citet{azadkia2021simple} & Nearest-neighbour dependence coefficient, a special case according to \citet{deb2020measuring}. \\
+\citet{daveiga2021kernel,barr2022generalized} & RKHS total variance and variance decompositions with kernels (Props.~\ref{prop:total}, \ref{prop:anova}); used for sensitivity analysis, not as a loss. \\
+\citet{devroye2018nearest} & Nearest-neighbour estimation of the residual variance: the linear-kernel, scalar form of $\Wh$. \\
+\citet{muandet2017kernel} & Conditional mean embeddings, the objects $M_T$. \\
+\citet{gretton2005measuring} & HSIC measures dependence, not a share of variance: no within/between split. \\
+\citet{pogodin2023efficient} & Kernel conditional-independence penalty for representation learning; supervised setting, no preference. \\
+\citet{liang2023factorized,dufumier2025align,wang2025information} & Shared and private content through information bounds; no neighbourhood variance. \\
+\citet{dimitriadis2025pareto} & Preference-conditioned adapters; the preference weighs task losses only. \\
+\citet{daunhawer2023identifiability} & Identifiability of shared factors by multimodal contrastive learning: conditions close to (A1). \\\bottomrule\end{tabular}\end{center}
+\textbf{Not new:} the statistic, its consistency for vanishing neighbourhood fractions, the RKHS total variance, the functional decomposition. \textbf{Specific to STEER, as far as our search shows:} (1) using the two shares as one regulariser whose \emph{sign} is set by the preference, with exact neutrality when $\lR=\lU$; (2) conditioning on a detached reference of the other modality; (3) the error decomposition \eqref{eq:decomp} and the attenuation/rotation results for this regulariser. Their proofs are elementary.
+
+\section{Limits}
+(A1) cannot be checked without the true factor. Smoothing, insufficiency and random contamination all push shared variation into $W$; leakage does the opposite, so the sign of the total error is unknown on real data. Shares are not information, and they do not bound downstream accuracy.
+\input{validation}
+\bibliographystyle{plainnat}\bibliography{refs}\end{document}

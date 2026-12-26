@@ -1,0 +1,34 @@
+\documentclass[10pt]{article}\input{macros}
+\title{A preference-dependent kernel variance decomposition for multimodal representations}\author{}\date{}
+\begin{document}\maketitle
+\noindent\emph{Concise version for the main paper. Proofs, constants and further counterexamples: appendix document.}
+
+\section{Motivation}
+Contrastive objectives $\mathcal L_R,\mathcal L_{U_1},\mathcal L_{U_2}$ reward the presence of shared and modality-specific content. They do not control how much of the representation each kind of content occupies. For a preference $\lambda=(\lR,\lambda_{U_1},\lambda_{U_2})\in\Delta^2$, STEER adds a regulariser that measures, inside encoder $i$, which part of the variation the \emph{other} modality explains, and lowers that part or its complement according to $\lambda$.
+
+\section{Definition}
+Let $h_i=h_i^\lambda(x_i)$ be the L2-normalised output of encoder $i$, and $k$ a kernel with $k(h,h)=1$, $0\le k\le1$ (half squared inner product, half Gaussian at three scales). The reference $c_a=\sg[r_{\bar\imath}(h^{\lambda_C}_{\bar\imath}(x_a))]$ is the shared head of the other modality at the centroid, without gradient. Soft neighbours $p_{ab}\propto\exp(-\norm{c_a-c_b}^2/2\sigma_a^2)$ exclude the same image, and $\sigma_a$ fixes the effective number of neighbours to $1/16$ of the batch. With $\bar k$ the average of $k$ over pairs of different images,
+\begin{equation}\label{eq:main}
+\Vh_i=1-\bar k,\qquad \Wh_i=1-\frac1n\sum_{a,b}p_{ab}\,k(h_a,h_b),\qquad \Bh_i=\Vh_i-\Wh_i,\qquad
+P_i(\lambda)=\gamma_i\frac{\lR\Wh_i+\lU\Bh_i}{\Vh_i+\epsilon}.
+\end{equation}
+$\Bh_i/\Vh_i$ is a soft-neighbour version of the kernel measure of association of \citet{deb2020measuring}. We do not claim the statistic; we use it as a regulariser whose sign is set by the preference:
+\begin{equation}\label{eq:maingrad}\frac{\nabla P_i}{\gamma_i}=(\lR-\lU)\,\nabla\frac{\Wh_i}{\Vh_i+\epsilon}+O(\epsilon/\Vh_i)\,\nabla\log\Vh_i .\end{equation}
+The penalty concentrates images that the other modality sees as similar when $\lR>\lU$, removes what the other modality explains when $\lR<\lU$, and is neutral when $\lR=\lU$.
+
+\section{What the two shares measure}
+Let $X_1=g_1(S,U_1)$, $X_2=g_2(S,U_2)$, let $\phi$ be the feature map of $k$, and let $V=W_S+B_S$ be the law of total variance of $\phi(h_i)$ given $S$ \emph{(standard)}.
+\begin{proposition}[Content, standard]\label{p:content} If $S\indep U_i$ and $h_i=F(S,U_i)$, then $B_S=V_S$ (variation explained by $S$ alone) and $W_S=V_{U_i}+V_{SU_i}\ge V_{U_i}$, where $V_{SU_i}$ is the interaction term. For a linear kernel and $h_i=f(S)+g(U_i)$, $B_S=\tr\Cov f(S)$ and $W_S=\tr\Cov g(U_i)$.\end{proposition}
+\begin{theorem}[Error of the cross-modal neighbourhood]\label{t:error} Let images be i.i.d., the encoders fixed, $\mathcal C$ all references, $m_a=\E[\phi(h_a)|\mathcal C]$, $d_b=\sum_ap_{ab}$, and $h_i\indep C\mid S$. Then
+\begin{equation}\label{eq:mainerr}\Wh_i-W_S=\underbrace{\tfrac1{2n}\textstyle\sum_{a,b}p_{ab}\norm{m_a-m_b}^2}_{\text{smoothing }\ge0}+\underbrace{\E\Var(\E[\phi(h_i)|S]\mid C)}_{\text{insufficient reference }\ge0}+\underbrace{\tfrac1{2n}\textstyle\sum_a(1-d_a)\norm{m_a}^2}_{\text{unequal use}}+\text{sampling},\end{equation}
+and the sampling part is $O_p(N^{-1/2})$ when $\max_bd_b$ is bounded. Suppose moreover that $S$ takes $K$ equally frequent values, and that a fraction $\delta$ of the neighbour weight falls on images of the other classes, drawn at random independently of $(h_a)$. Then
+\begin{equation}\label{eq:mainatt}\E\Bh_i=\Big(1-\frac{K}{K-1}\,\delta\Big)B_S .\end{equation}
+For any contamination of weight $\delta$ independent of $(h_a)$ given $S$, the bias of $\Wh_i$ is at most $\delta$ in absolute value.\end{theorem}
+\textbf{Consequences.} (i) If $S=\psi(C)$ almost surely, the reference replaces $S$ exactly in the population; this is an assumption on the learned reference, not a property of the data. (ii) Smoothing and an insufficient reference both move shared variation into $\Wh_i$: shared content is \emph{under}-estimated. (iii) Random errors shrink the regulariser without rotating its expected gradient until $\delta=(K-1)/K$; errors that follow another factor rotate it. (iv) If $U_1$ and $U_2$ are dependent, or if nothing is shared but the private factors are correlated, $\Bh_i$ counts this as shared. (v) The equation concerns one update at fixed references. It does not guarantee monotone steering or downstream accuracy.
+
+\section{Evidence}
+\input{evidence_main}
+
+\section{Scope of the claim}
+$\Bh_i/\Vh_i$ estimates the share of kernel variance of encoder $i$ explained by the shared head of the other modality. It is a proxy of the shared factor only when that reference identifies the factor. $\Wh_i/\Vh_i$ is residual variation: private factors, interactions, nuisance and noise. Neither is a mutual information, and we claim no partial information decomposition.
+\bibliographystyle{plainnat}\bibliography{refs}\end{document}
