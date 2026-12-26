@@ -82,7 +82,7 @@ Each step moves 0.25 of weight from one other objective, the third fixed: 20 ste
 | u2 alone | – | – | 0.0 (**8.1 at 5 %**) |
 
 - **Complementary benefit is real with few labels, in the encoders and in u2.** At 5 % u2 reads texture at 39 at U2 and 47 at 25/0/75.
-- **Heads leak, but this is not what moves V1.** r1 reads deformation at 70 at U1, r2 reads texture at 69 at U2: the "shared" heads carry the unique factors. Shape in u1 at C, R, U1, U2: 78, 98, 57, 78; in u2: 97, 100, 92, 46 (chance 10; 100 % of the labels). Shape stays readable at 95-99 at the unique vertices, which creates the ceiling. The shared heads alone still have their optimum at the expected vertices.
+- **Heads leak, but this is not what moves V1.** r1 reads deformation at 70 at U1, r2 reads texture at 69 at U2: the "shared" heads carry the unique factors. Shape in u1 at C, R, U1, U2: 78, 98, 57, 78; in u2: 97, 100, 92, 46 (chance 6.7, 15 shapes; 100 % of the labels). Shape stays readable at 95-99 at the unique vertices, which creates the ceiling. The shared heads alone still have their optimum at the expected vertices.
 - **One classifier fitted at the centroid** and applied elsewhere prefers the centroid (texture 59.5 there, 38.4 at U2). This is by construction: the coordinates move with the preference. It says nothing about alignment. [Table 4](tables/EXP76_table_4_fixed_classifier.md).
 
 ## Models

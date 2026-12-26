@@ -13,7 +13,7 @@ Exp70: the penalty changes the adapters only. Exp71: the penalties change the pr
 
 **Exp71** keeps the encoder's effective rank better than Exp70 but steers little, and loses texture (56.4). On MM-IMDb it is below A1 and 54E on mean AP. The heads do not receive the preference, so little steering was expected.
 
-**Shape in the unique heads** (linear probe, held-out / 200 test): Exp70 u1 60/62 at U1 and 91/91 at the centroid, u2 47/46 at U2 and 99/98 at the centroid. Exp71 u1 65/68 and 75/77, u2 61/62 and 88/89. Chance 10: shape is not removed.
+**Shape in the unique heads** (linear probe, held-out / 200 test): Exp70 u1 60/62 at U1 and 91/91 at the centroid, u2 47/46 at U2 and 99/98 at the centroid. Exp71 u1 65/68 and 75/77, u2 61/62 and 88/89. Chance 6.7 (15 shapes): shape is not removed.
 
 **Penalty strength.** The same rule sets it, but it ends elsewhere: on TriFeature Exp70 stops at the limit (10 times the first value) for both images, 54E for image 1 only. A lower limit was not tried; the plan excluded a new search.
 

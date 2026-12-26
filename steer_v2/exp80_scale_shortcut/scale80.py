@@ -26,8 +26,8 @@ def raw(enc, k, x, ps):
 # ------------------------------------------------------------------ clean samples and labels
 def clean():
     if A.source == "tri":
-        R = L.XT.rows(); R = {"train": R["train"], "valid": R["val"], "test": R["heldout"], "test200": R["test"]}; I = {(s, k): torch.cat(list(torch.utils.data.DataLoader(L.XT.W.Imgs(L.XT.W.DATA, r, f"M{k}_path"), batch_size=250, num_workers=10))).half() for s, r in R.items() for k in (1, 2)}
-        return {s: len(r) for s, r in R.items()}, (lambda s, k, i: I[s, k][torch.as_tensor(i)].float().to(dev)), {s: {f: torch.tensor([int(q[c]) for q in r], device=dev) for f, c in (("shape", "R"), ("deformation", "U1"), ("texture", "U2"))} for s, r in R.items()}
+        R = L.XT.rows(); R = {"train": R["train"], "valid": R["val"], "test": R["heldout"], "test200": R["test"]}; V = {c: np.unique([int(q[c]) for q in R["train"]]) for c in ("R", "U1", "U2")}; assert all({int(q[c]) for q in r} <= set(V[c].tolist()) for r in R.values() for c in V), V; I = {(s, k): torch.cat(list(torch.utils.data.DataLoader(L.XT.W.Imgs(L.XT.W.DATA, r, f"M{k}_path"), batch_size=250, num_workers=10))).half() for s, r in R.items() for k in (1, 2)}
+        return {s: len(r) for s, r in R.items()}, (lambda s, k, i: I[s, k][torch.as_tensor(i)].float().to(dev)), {s: {f: torch.as_tensor(np.searchsorted(V[c], [int(q[c]) for q in r]), device=dev) for f, c in (("shape", "R"), ("deformation", "U1"), ("texture", "U2"))} for s, r in R.items()}
     if A.source == "mm":
         import data67 as M; d = M.MMIMDB(dev, M.SPLITS, train=False); return {s: len(d.len[s]) for s in M.SPLITS}, d.clean, {s: {"genres": torch.as_tensor(np.asarray(d.Y[s]), device=dev).double()} for s in M.SPLITS}      # noqa: E702
     d = L.data; return {s: len(d.label[s]) for s in ("train", "valid", "test")}, d.clean, {s: {"digit": torch.as_tensor(d.label[s], device=dev)} for s in ("train", "valid", "test")}
@@ -86,7 +86,7 @@ def cka(Gs):
 # ------------------------------------------------------------------ probes: exact convex optimum (quadratic upper bound, accelerated)
 def fit(X, y, cs=CS):
     """minimum of mean loss + |w|^2 / (2 C n), bias free; softmax if y is an index, one sigmoid per column otherwise -> (C, d + 1, outputs)"""
-    X = X.double(); n, d = X.shape; mu = X.mean(0); X1 = torch.cat([X - mu, torch.ones(n, 1, dtype=X.dtype, device=dev)], 1); soft = y.dim() == 1; T = F.one_hot(y, 10).double() if soft else y; f = (lambda z: z.softmax(-1)) if soft else torch.sigmoid; e, U = eigh(X1.T @ X1 / n * (.5 if soft else .25)); r = 1 / (torch.tensor(cs, dtype=X.dtype, device=dev) * n)[:, None, None]; reg = torch.ones(d + 1, 1, dtype=X.dtype, device=dev); reg[-1] = 0; den = e.clamp(min=0)[None, :, None] + r; w = v = torch.zeros(len(cs), d + 1, T.shape[1], dtype=X.dtype, device=dev); t = torch.ones_like(r)
+    X = X.double(); n, d = X.shape; mu = X.mean(0); X1 = torch.cat([X - mu, torch.ones(n, 1, dtype=X.dtype, device=dev)], 1); soft = y.dim() == 1; T = F.one_hot(y, int(y.max()) + 1).double() if soft else y; f = (lambda z: z.softmax(-1)) if soft else torch.sigmoid; e, U = eigh(X1.T @ X1 / n * (.5 if soft else .25)); r = 1 / (torch.tensor(cs, dtype=X.dtype, device=dev) * n)[:, None, None]; reg = torch.ones(d + 1, 1, dtype=X.dtype, device=dev); reg[-1] = 0; den = e.clamp(min=0)[None, :, None] + r; w = v = torch.zeros(len(cs), d + 1, T.shape[1], dtype=X.dtype, device=dev); t = torch.ones_like(r)
     for it in range(IT):
         g = X1.T @ (f(X1 @ v) - T) / n + r * reg * v; st = U @ ((U.T @ g) / den); new = v - st; up = ((v - new) * (new - w)).sum((1, 2), keepdim=True) > 0; s = (1 + torch.sqrt(1 + 4 * t * t)) / 2; v = new + torch.where(up, 0., (t - 1) / s) * (new - w); w = new; t = torch.where(up, 1., s)
         if it % 25 == 24 and float((st * g).sum((1, 2)).max()) < 1e-9: break      # noqa: E701

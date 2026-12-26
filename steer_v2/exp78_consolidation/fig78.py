@@ -96,4 +96,4 @@ if on("H"):                                                          # what each
                 a.set_xticks(range(3), ("shape", "deform.", "texture"), fontsize=8); a.set_yticks(range(4), ("$r_1$", "$r_2$", "$u_1$", "$u_2$") if a is r[0] else [""] * 4); a.tick_params(length=0); [v.set_visible(False) for v in a.spines.values()]
                 if ir == 0: a.set_title(f"at {pn}", fontsize=9.5)      # noqa: E701
             r[0].set_ylabel(NM[m], fontsize=11, fontweight="bold")
-        f.suptitle(f"What a linear probe reads in each head, TriFeature, 3,000 held-out images, {'5 %' if b == '5 %' else '100 %'} of the labels (chance 10)", fontsize=10); save(f, f"head_contents_trifeature_{'5' if b == '5 %' else 'all'}")
+        f.suptitle(f"What a linear probe reads in each head, TriFeature, 3,000 held-out images, {'5 %' if b == '5 %' else '100 %'} of the labels (chance: shape 6.7, others 10)", fontsize=10); save(f, f"head_contents_trifeature_{'5' if b == '5 %' else 'all'}")

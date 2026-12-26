@@ -33,7 +33,7 @@ The measurements agree with this reading: with the base protected, only the adap
 - The penalty strength stops at its limit (10 times the first value) for both images and all seeds. In 54E the same limit is reached for image 1 only. Same ratio rule, but not the same final strength: 25 to 27 against 31 to 38 (image 1), 11 to 12 against 6 to 9 (image 2).
 
 ## A warning about 54E
-Its encoder outputs are almost constant at some preferences: variance below 0.05 at 3 of 16 (TriFeature), 4 of 16 (MM-IMDb) and 10 of 16 preferences (AV-MNIST). Our probes standardise the features and still read them; a use without standardisation could fail.
+After L2 normalisation its encoder outputs point in almost one direction at some preferences (concentration, not a small magnitude; see Exp80): variance below 0.05 at 3 of 16 (TriFeature), 4 of 16 (MM-IMDb) and 10 of 16 preferences (AV-MNIST). Our probes standardise the features and still read them; a use without standardisation could fail.
 
 ## TriFeature, 100 % of the labels, 3,000 held-out images
 | Model | Shape at R | Deformation at U1 | Texture at U2 | Selected (shape / deformation / texture) | Span |
@@ -54,7 +54,7 @@ For shape, 16, 8, 3 and 11 preferences reach 100 %: the choice among them is a t
 | Exp70 | 91/91 | 93/92 | 60/62 | 87/88 | 99/98 | 100/100 | 96/96 | 47/46 |
 | Exp71 | 75/77 | 93/93 | 65/68 | 75/76 | 88/89 | 100/100 | 79/79 | 61/62 |
 
-Chance is 10. No model removes shape; no separation is claimed.
+Chance is 6.7 (15 shapes). No model removes shape; no separation is claimed.
 
 ## MM-IMDb, 100 % of the labels, four heads, selected preference
 | Metric | A1 | 54E | Exp70 | Exp71 | SimCLR | FactorCL | CoMM | CLIP | GMC |

@@ -32,6 +32,6 @@ A1 and P pass in all seeds. Same data and duration, only the penalty is added in
 | A1 | 0.219, 0.074 | 0.366, 0.243 |
 | 54E | 0.219, 0.097 | 0.367, 0.608 |
 
-With the penalty, L_U1 improves on the training recordings and worsens on new ones: it generalises worse. The cause inside the penalty was not isolated.
+**Corrected on 2026-12-26 (Exp80).** The two columns are not comparable: the training log averages the sampled preferences weighted by their U1 weight, the check uses the centroid. At the centroid L_U1 rises on the training recordings as well (0.36 to 0.60, new recordings 0.37 to 0.62). So the penalty damages the U1 objective at the centroid; it is not a generalisation failure. At U1 the loss stays low (0.27). Concentration of the outputs accompanies this but reproduces only 13 % of it.
 
-All three seeds are reported. The encoder outputs of 54E are almost constant (variance below 0.05) at 10 of the 16 preferences. The probes standardise the features, so the accuracy does not show it.
+All three seeds are reported. After L2 normalisation the encoder outputs of 54E point in almost one direction (variance below 0.05; this is not a small magnitude, see Exp80) at 10 of the 16 preferences. The probes standardise the features, so the accuracy does not show it.
