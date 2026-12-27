@@ -1,0 +1,30 @@
+# Exp86 protocol: repairing 54E on AV-MNIST, with 5 and with 15 preferences per update
+
+Requested on 2026-12-27. Written before any training of this experiment. The failure: in all six 54E runs (Exp72 with 15 preferences, Exp85 with 5) the held-out L_U1 at the centroid is higher at the end than at the first validation. The training check asks that it is not.
+
+## What the diagnostic found (existing checkpoints, no digit label, no test sample)
+1. Not a direct reward for an offset: adding a common offset to healthy A1 outputs changes the penalised share W/V by at most 0.007 in the three seeds (large offsets raise it), and a common shift is at most 0.5 % of its gradient.
+2. Not batch norm: with the statistics of each preference instead of the pooled ones, the variance at the centroid stays below 0.03.
+3. The penalty does pay for concentration once aligned directions exist. At R, with the bandwidth of the training, W/V of the image encoder is 0.976 in A1 and 0.900 in 54E, but 0.943 when the same 54E outputs are centred (audio: 0.993, 0.905, 0.963).
+4. The head suffers from it: a new u1 head on the frozen 54E encoder reaches a centroid loss of 0.90 to 1.10, and 0.39 with centred inputs (A1: 0.32 to 0.33).
+Points 3 and 4 are correlational. The training below is the test.
+
+## The change (54Ec)
+The same penalty, computed on hc = normalise(h - batch mean of h), for each preference. Bandwidth and calibration of gamma on hc as well. No new loss, no new weight, no change of the network, the heads or the evaluation. AV-MNIST only.
+
+## Step 1: pilot, seed 41 (not a reported seed), training and validation recordings only
+Runs: 54Ec with 5 and 15 preferences; original 54E with 5, to verify that seed 41 shows the failure.
+- 54Ec is adopted if both pilots pass the unchanged training check (`health72.py`).
+- If one fails: 54Ec is reported as failed, and centring the input of the heads is tested next, under an addition to this protocol.
+- No digit accuracy of a pilot on the test set is computed or used.
+
+## Step 2: seeds 42, 43, 44, with 5 and with 15 preferences (six runs)
+Same data, schedule and evaluation as Exp72 and Exp85. All runs are reported, whatever the check says.
+1. **Main question: is the failure repaired?** Yes if all three seeds pass the unchanged check, separately for 5 and 15.
+2. **Is steering kept?** Span, V1 selection on two seeds applied to the third, rank correlation, against original 54E and A1. If 54Ec loses the span of 54E, this is reported: the span of 54E on AV-MNIST was a loss near U1 and U2, so a smaller span is not by itself a worse model.
+3. **Digit accuracy**, four heads, 100 % of the labels (5 and 10 % second): 54Ec against original 54E, A1, P and the baselines, paired bootstrap over test recordings as in Exp72.
+4. Variance and L_U1 at the 16 preferences: does the concentration disappear?
+
+## Limits fixed in advance
+- The change was designed after seeing the AV-MNIST failure. A pass shows that the failure can be repaired, not that 54Ec is a better method.
+- For the paper, 54Ec cannot replace 54E on one dataset only. That would need all datasets again; it is not part of this experiment.
