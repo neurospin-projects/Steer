@@ -28,3 +28,15 @@ Same data, schedule and evaluation as Exp72 and Exp85. All runs are reported, wh
 ## Limits fixed in advance
 - The change was designed after seeing the AV-MNIST failure. A pass shows that the failure can be repaired, not that 54Ec is a better method.
 - For the paper, 54Ec cannot replace 54E on one dataset only. That would need all datasets again; it is not part of this experiment.
+
+# Addition 1 (2026-12-27, written before any training of 54Ew)
+Seen at this point: the pilots of step 1 up to epoch 70 (5 preferences) and 50 (15 preferences), and their snapshots (`diag86c.py`, training recordings only). The pilots are still running; their final check is reported whatever it says.
+- 54Ec, 5 preferences: L_U1 at the centroid 0.388, 0.397, 0.482, 0.510 at epochs 10, 30, 50, 70 (original penalty 0.388, 0.433, 0.529, 0.577). The rise is smaller, not repaired. With 15 preferences: 0.378, 0.375, 0.378.
+- 54Ec restores the variance (image encoder, centroid, 5 preferences, epoch 70: 0.35 against 0.05), but at R every run, 54Ec included, has an effective number of directions (participation ratio) of 1.0 to 1.1, and the last R adapter grows to about 3 times the base weights.
+- The gradient of the penalty is not stronger on the adapters than on the base, on which gamma is calibrated.
+
+Reading: W/V on centred outputs is a ratio of traces. It is lowered most cheaply by amplifying the one direction that the reference predicts best. Centring cannot prevent this, neither in the penalty nor at the input of the heads. For this reason the fallback of step 1 (centring the input of the heads) is replaced, before any run of it.
+
+**54Ew**: the same penalty on whitened outputs, hw = normalise((h - mean) S^-1/2), S = batch covariance at that preference + 0.01 x mean eigenvalue x identity (fixed now, not tuned). Bandwidth and calibration on hw. No new loss, no new weight in the objective, no change of the network or the evaluation.
+
+Pilot: seed 41, 5 and 15 preferences, training check only. 54Ew is adopted if both pass. If one fails, no further variant is started without the user. Step 2 is unchanged, with 54Ew in the place of 54Ec.
