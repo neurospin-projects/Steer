@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exp86: 54E on AV-MNIST with the penalty on centred outputs. RUNS = comma-separated fix:M:seed (centred|none, 5|15), one per array index. PILOT=1: training and training check only, no test sample is read. TEST=1: compressed run in a separate folder
+# Exp86: 54E on AV-MNIST with the penalty on centred outputs. RUNS = comma-separated fix:M:seed (centred|whitened|half|none, 5|15), one per array index. PILOT=1: training and training check only, no test sample is read. TEST=1: compressed run in a separate folder
 # Output: icml_outputs/exp86/<fix>_m<M>/exp72/...   Resubmitting continues.
 #SBATCH -C h100
 #SBATCH --nodes=1

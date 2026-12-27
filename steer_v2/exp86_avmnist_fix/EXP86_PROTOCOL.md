@@ -40,3 +40,14 @@ Reading: W/V on centred outputs is a ratio of traces. It is lowered most cheaply
 **54Ew**: the same penalty on whitened outputs, hw = normalise((h - mean) S^-1/2), S = batch covariance at that preference + 0.01 x mean eigenvalue x identity (fixed now, not tuned). Bandwidth and calibration on hw. No new loss, no new weight in the objective, no change of the network or the evaluation.
 
 Pilot: seed 41, 5 and 15 preferences, training check only. 54Ew is adopted if both pass. If one fails, no further variant is started without the user. Step 2 is unchanged, with 54Ew in the place of 54Ec.
+
+# Addition 2 (2026-12-27, written before any training of 54Eh; requested by the user after the report of step 1)
+Seen at this point: the five pilots and the controls of `diag86d.py` (see the EXP86 report). The damage is carried by the shared (R) adapters, which the penalty enlarges.
+
+**54Eh**: the original penalty of 54E, on the original outputs, with half the strength. gamma_i = 0.5 x the value of the unchanged calibration rule, limits included. The factor 0.5 is the only value tested. Nothing else changes.
+
+Pilot: seed 41, 5 and 15 preferences, training check only, limit of 0.02 unchanged. No digit accuracy.
+- Both pass: 54Eh goes to step 2, unchanged (seeds 42 to 44, 5 and 15 preferences, all runs reported). The steering question of step 2 matters most here: a weaker penalty can pass simply because it steers less, like A1. A pass with the span of A1 is not reported as a repair of 54E.
+- One fails: AV-MNIST is closed, the original 54E is kept and the failure is reported as a limitation. No other strength is tried.
+- `diag86d.py` is run on both pilots in either case (exploratory).
+- The original penalty was not run on seed 41 with 15 preferences: the 15-preference pilot is compared with seeds 42 to 44 (+0.134 to +0.378).
