@@ -168,6 +168,7 @@ def main():
     if TRAIN:
         o = os.environ["STEER_V2_OUT"]
         for f in glob.glob(os.path.join(o, "checkpoints", "*", "config.json")) + glob.glob(os.path.join(o, "checkpoints", "*", "snapshots", "*", "config.json")) + glob.glob(os.path.join(o, "**", "runs", "*", "*", "config.json"), recursive=True):
+            if os.path.realpath(f) != os.path.join(os.path.realpath(o), os.path.relpath(f, o)): continue      # reached through a link: an older experiment, never written      # noqa: E701
             c = json.load(open(f))
             if c.get("seed") == int(a[a.index("--seed") + 1]) and "standardisation" not in c: c |= dict(standardisation=KIND, standardisation_eps=EPS, standardisation_samples=NSTAT); json.dump(c, open(f, "w"), indent=1)      # noqa: E701,E702
 
