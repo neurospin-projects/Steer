@@ -36,3 +36,24 @@ Secondary: the preference chosen on four seeds and scored on the fifth; the four
 Validation of the evaluation on V1, seed 42, 5 preferences: stored embeddings reproduced (6e-5), 8 of 9 scores to five decimals, the ninth (prematurity at U tractography) 0.604 instead of 0.611; on the stored file it gives exactly 0.611.
 - Cause: the tractography head of V1 is nearly constant in three of five seeds (variance of the normalised output 4e-4 to 2e-3, against 0.95 for folding). Noise of 2e-5 on this file moves the prematurity AUC between 0.55 and 0.65, because the probe standardises each value and the penalty strength of the classifier is chosen with 33 positives.
 - Therefore, for 54E and V1 alike, and as secondary results: (a) variance and number of directions of each head at the three vertices; (b) every score at the consensus preference again with 20 draws of noise of 2e-5: median and range. The main comparison keeps the V1 scores as they are.
+
+# Addition 2 (2027-01-01): Exp87b, a repaired training protocol
+The user allowed changes of the protocol ("i think you have the right to change the protocol so it works better") and suggested adapters on top of the frozen encoders only. Written before the pilots. Seen at this point: no downstream score of any 54E model; training curves of the exact V1 protocol up to epoch 11; `diag87.py` (UK Biobank training subjects, no label).
+
+Diagnosis
+- Tractography: the common part of the output is 46 times larger than the differences between subjects (folding 0.5). Variance of the normalised output 0.0003. Heads alone, held-out subjects, batch 512: unique loss 5.15 as it is, 4.03 centred, 3.97 standardised (chance 5.54).
+- Shared information: heads alone hardly find any (4.79 standardised, chance 4.85). Adapters in the last stage do: V1 seed 42 on HCP subjects, batch 16, 2.61 against 3.63 for mismatched pairs (chance 2.77); on ABCD 2.96 against 3.40, above chance but ordered.
+- Exact protocol with 54E: after the start of the penalty the variance at R falls to 0.000 for both encoders, as on AV-MNIST.
+
+Pilots: seed 41 (not reported), 20 epochs, 2,000 UK Biobank subjects kept out for validation, 5 preferences
+| Name | Adapters | Encoder output before heads and penalty | Batch |
+|---|---|---|---|
+| exact | last stage | as in V1 | 16 |
+| fixed | last stage | standardised, statistics of the frozen encoder | 16 |
+| pref | last stage | standardised for each preference (batch in training, clean training subjects in evaluation) | 16 |
+| pref64 | last stage | the same | 64 |
+| top64 | on top of the frozen encoder only | the same | 64 |
+
+Choice, on the held-out UK Biobank subjects only, at the last epoch: lowest mean of the six values loss / chance (L_R, L_U1, L_U2 with 128 subjects, each at the centroid and at its own vertex), among the variants whose L_U1 and L_U2 at the centroid do not rise by more than 0.02 from the epoch before the penalty starts; if none passes, the lowest mean, and this is said. No downstream score is computed for a pilot.
+Then: the chosen variant, seeds 42 to 46, same evaluation as above. The runs of the exact protocol are finished, evaluated and reported in any case.
+Limit: the chosen variant does not have the training protocol of V1. A difference with V1 or the baselines then mixes the protocol and the objective. Separating them needs a control without steering under the new protocol; to be decided with the user after the scores.

@@ -49,8 +49,28 @@ def many(enc, x, wr, wu):
     return h.view(P, n, -1)
 
 
+NORM = dict(kind="none", fixed={}, table=None)                      # Exp87b. none: V1. fixed: (h - mean) / sd of the frozen encoder. batch: the same with the statistics of each preference (training: the batch; evaluation: table, from clean training subjects)
+
+
 def encode_many(m, k, x, lams):
-    t = lambda j: torch.tensor([float(v[j]) for v in lams], device=x.device, dtype=x.dtype); return many(m[f"enc_m{k}"], x, t(0), t(k))      # noqa: E731
+    t = lambda j: torch.tensor([float(v[j]) for v in lams], device=x.device, dtype=x.dtype); h = many(m[f"enc_m{k}"], x, t(0), t(k))      # noqa: E731
+    if NORM["kind"] == "none": return h      # noqa: E701
+    if NORM["kind"] == "fixed": mu, sd = NORM["fixed"][k]; return (h - mu) / sd      # noqa: E701,E702
+    if NORM["table"] is None: mu, sd = h.mean(1, keepdim=True), h.var(1, keepdim=True, unbiased=False)      # noqa: E701
+    else: q = [NORM["table"][k][key(v)] for v in lams]; mu, sd = (torch.stack([c[j] for c in q])[:, None] for j in (0, 1))      # noqa: E701,E702
+    return (h - mu) / (sd + 1e-3 * sd.mean(-1, keepdim=True)).sqrt()
+
+
+key = lambda v: tuple(round(float(c), 4) for c in v)      # noqa: E731
+
+
+@torch.no_grad()
+def table(m, T, lams):
+    """mean and variance of each encoder output at every preference; T = {k: [frozen features of clean training subjects]}"""
+    o = {}
+    for k in (1, 2):
+        enc = m[f"enc_m{k}"]; w = lambda j: torch.tensor([float(v[j]) for v in lams], device=T[k][0].device); h = torch.cat([many(enc, x, w(0), w(k)) for x in T[k]], 1); o[k] = {key(v): (h[j].mean(0), h[j].var(0, unbiased=False)) for j, v in enumerate(lams)}      # noqa: E731
+    return o
 
 
 def encode(m, k, x, lam): return encode_many(m, k, x, [lam])[0]
@@ -69,9 +89,27 @@ class base_grad:
     def __exit__(self, *_): [p.requires_grad_(False) for p in self.p]
 
 
-def build(dev, **kw):
+class Standard(nn.Module):
+    def __init__(self, d): super().__init__(); self.register_buffer("mu", torch.zeros(d)); self.register_buffer("sd", torch.ones(d))
+    def forward(self, h): return (h - self.mu) / self.sd
+
+
+def top_only(M):
+    """adapters on top only: encoder entirely frozen -> standardised output (fixed statistics) -> z + scale (l_R A_R B_R z + l_U A_U B_U z)"""
+    for e, al in ((M.enc_champo, 4.), (M.enc_alma, 4.)):             # 0.25 was a damping for the raw tractography layer
+        q = e.convnet.encoder
+        for n, c in list(q._modules.items()):
+            if isinstance(c, WRAP): q._modules[n] = c.base      # noqa: E701
+        d = q._modules["Linear"].out_features; eye = nn.Linear(d, d); nn.init.eye_(eye.weight); nn.init.zeros_(eye.bias); q.add_module("Standard", Standard(d)); q.add_module("Top", LoRADualLinear(eye, rank=round(.15 * d), alpha=al))
+
+
+def build(dev, top=False, **kw):
     """-> the V1 model and its view as the dictionary used by 54E (modality 1 = folding, 2 = tractography)"""
-    M = SteerNeuroModel(**(ARGS | kw)).to(dev); return M, {"enc_m1": M.enc_champo, "enc_m2": M.enc_alma, "proj_r1": Head(M.r_champo), "proj_r2": Head(M.r_alma), "proj_u1": Head(M.u_champo), "proj_u2": Head(M.u_alma)}
+    M = SteerNeuroModel(**(ARGS | kw)); top_only(M) if top else None; M = M.to(dev); return M, view(M)
+
+
+def view(M):
+    return {"enc_m1": M.enc_champo, "enc_m2": M.enc_alma, "proj_r1": Head(M.r_champo), "proj_r2": Head(M.r_alma), "proj_u1": Head(M.u_champo), "proj_u2": Head(M.u_alma)}
 
 
 def groups(m):

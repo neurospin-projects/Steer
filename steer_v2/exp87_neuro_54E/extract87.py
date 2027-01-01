@@ -15,7 +15,10 @@ from extract_embeddings import PairedInferenceDataset, load_model
 from paired_dataset import paired_subjects
 
 ap = argparse.ArgumentParser(); ap.add_argument("--ckpt", required=True); ap.add_argument("--out", required=True); ap.add_argument("--limit", type=int, default=None); ap.add_argument("--workers", type=int, default=12); a = ap.parse_args()
-M, _ = load_model(a.ckpt, "cuda"); m = {"enc_m1": M.enc_champo, "enc_m2": M.enc_alma, "proj_r1": N.Head(M.r_champo), "proj_r2": N.Head(M.r_alma), "proj_u1": N.Head(M.u_champo), "proj_u2": N.Head(M.u_alma)}; lams = [tuple(v) for v in N.simplex_grid(4)] + [N.C]; subs = paired_subjects(limit=a.limit); Z1, Z4, ids = [], [], []
+q = torch.load(a.ckpt, map_location="cuda", weights_only=False)
+if "norm" in q: M, m = N.build("cuda", top=q["args"]["top"]); M.load_state_dict(q["model_state_dict"]); M.eval(); N.NORM.update(q["norm"])      # noqa: E701,E702
+else: M, _ = load_model(a.ckpt, "cuda"); m = N.view(M)      # noqa: E701,E702
+lams = [tuple(v) for v in N.simplex_grid(4)] + [N.C]; subs = paired_subjects(limit=a.limit); Z1, Z4, ids = [], [], []
 with torch.no_grad():
     for c, l_, s in DataLoader(PairedInferenceDataset(subs), batch_size=64, num_workers=a.workers):
         b = N.blocks(m, {1: N.trunk(m["enc_m1"], c.cuda()), 2: N.trunk(m["enc_m2"], l_.cuda())}, lams); r = F.normalize(.5 * (b["r1"] + b["r2"]), dim=-1); ids += list(s)
