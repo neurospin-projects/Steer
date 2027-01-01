@@ -26,6 +26,7 @@ only() { [ -z "$TEST" ] || { echo "FINISHED $f $v $s test failures=$F $(date)"; 
 if [ -n "$MECH" ]; then X="$I/exp88/mech/${f}_${v}_s$s.pkl"; G=; case $v in P|A1|54E) export STD=none STEER_V2_OUT="$I";; esac      # MECH=1: mechanism of a trained model, also of the originals; MECH=fast: test on the short runs of job MSMOKE
   [ "$MECH" != fast ] || { X="$I/exp88_smoke_$MSMOKE/mech/${f}_${v}_s$s.pkl"; G=--fast; [ $STD = none ] || export STEER_V2_OUT="$I/exp88_smoke_$MSMOKE/${f}_$v"; }
   e_ exp88_standardisation mech88.py --source $f --model "$c@$s" --out "$X" $G; echo "FINISHED mech $f $v $s failures=$F $(date)"; exit $F; fi
+if [ -n "$DYN" ]; then case $v in P|A1|54E) export STD=none STEER_V2_OUT="$I";; esac; e_ exp88_standardisation dyn88.py --model "$c@$s" --out "$I/exp88/dyn/${v}_s$s.npz"; echo "FINISHED dyn $v $s failures=$F $(date)"; exit $F; fi      # DYN=1: TriFeature, held-out losses at the saved epochs
 if [ -n "$CHECK" ]; then e_ exp88_standardisation check88.py; echo "FINISHED check $f $STD failures=$F"; exit $F; fi
 # eval50 also reads three points halfway between the centroid and a vertex, outside the 16 points. PrefStd has no statistics there (protocol: an error), so it is evaluated at the seven points of the grid. EV50=1: this step only
 PT=; [ $STD != pref ] || PT="--points R U1 U2 C R-U1 R-U2 U1-U2"

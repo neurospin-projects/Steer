@@ -1,0 +1,87 @@
+\documentclass[10pt]{article}\input{macros}
+\usepackage{adjustbox,pdflscape}\graphicspath{{../figures/}}
+\newcommand{\tab}[3]{\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\textwidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}}
+\newcommand{\ltab}[3]{\begin{landscape}\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\linewidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}\end{landscape}}
+\newcommand{\fig}[4]{\begin{figure}[tbp]\centering\includegraphics[width=#4\textwidth]{#1}\caption{#2}\label{fig:#3}\end{figure}}
+\title{Does preference-specific standardisation repair STEER?\\[4pt]\large Experiment 88: TriFeature, MM-IMDb, AV-MNIST}\author{}\date{1 January 2027}
+\begin{document}\maketitle
+
+\begin{abstract}\noindent
+In the neuroimaging study, standardising the encoder output separately for each preference repaired the training of STEER 54E. We test the same operation on three multimodal datasets with 36 new trainings (four variants, three seeds). It does not remove the concentration of the outputs: the variance rises, as it must, but the effective rank at the R vertex does not. It removes about three quarters of the damage that the penalty does to one unique loss on AV-MNIST, in all three seeds. Steering is preserved and comes from the encoder, not from the statistics. The price is a smaller span on TriFeature deformation ($-9$ points) and on MM-IMDb (by half or more), where the preferred point at 100\,\% of the labels is no longer reproducible. The gain in score on MM-IMDb is also obtained by standardising the plain model without any steering. We recommend to keep 54E unchanged as the main model and to report standardisation as an ablation.
+\end{abstract}
+
+\section{Question and design}
+For encoder $i$, preference $\lambda$, row $a$ and feature $d$, with the mean $\mu_d$ and variance $v_d$ over the batch,
+\begin{equation}z_{ad}(\lambda)=\frac{h_{ad}(\lambda)-\mu_d(\lambda)}{\sqrt{v_d(\lambda)+10^{-3}\,\overline{v}(\lambda)}},\qquad\text{then } z\mapsto z/\norm{z}.\end{equation}
+Heads, references and penalty all receive the result (Figure~\ref{fig:arch}). \textbf{PrefStd}: statistics at each $\lambda$, with gradient. \textbf{FixedStd}: statistics at the centroid for every $\lambda$, without gradient. \textbf{P-Std}: the plain model, which has one preference. At evaluation a stored table of statistics from 3,000 clean training samples is used. Everything else is unchanged: 15 preferences per update, seeds 42--44, losses, routing, schedules, probes, selection rules. P, A1 and 54E are the existing runs; their scores are reproduced exactly (largest difference 0).
+
+\paragraph{How to read the results.} Main readout: the four heads, linear probe. Preferences are chosen on validation scores of two seeds and scored on the third. No seed, epoch or variant was selected. \emph{Consistent}: same sign in the three seeds. \emph{Supported}: consistent, and the 95\,\% bootstrap interval over test units excludes zero (one star); two stars if the $t$ interval over seeds excludes zero too. Many contrasts are shown and no correction for their number is made.
+\fig{exp88_fig1_architectures}{Where the output is standardised.}{arch}{.86}
+
+\section{The twelve questions}
+\newcommand{\q}[2]{\paragraph{#1. #2}}
+\q{1}{Does it resolve the concentration?} \textbf{No.} The protocol asks for three things together: a higher effective rank, lower held-out losses and a better score. The rank fails. At R, on encoder 1 and 2, it is 3.2 and 1.6 on TriFeature (54E: 4.4 and 4.7), 76 and 474 on MM-IMDb (139 and 450), 6.0 and 9.3 on AV-MNIST (9.5 and 13.5). The variance after the L2 norm rises to .68--1.00, but this is a mathematical consequence of the operation, not evidence of a repair (Table~\ref{tab:conc}, Figure~\ref{fig:conc}).
+\q{2}{Does it improve acquisition?} \textbf{On AV-MNIST yes, in part.} $L_{U_1}$ at the centroid falls from .630 to .339 (.242 for A1). On TriFeature it does not change consistently (1.102 and 1.082; A1 .825). On MM-IMDb $L_R$ improves from 3.63 to 3.38, but the plain model gains the same (3.72 to 3.40), so this is an effect of standardisation in general (Table~\ref{tab:loss}).
+\q{3}{Is the steering still in the encoder?} \textbf{Yes.} With the statistics of the centroid for all preferences, the encoder alone gives the same range of scores as the full model (TriFeature deformation 29.5 against 30.6, texture 38.2 against 38.0, MM-IMDb 4.9 against 4.8, AV-MNIST 2.1 against 1.5). With the encoder held at the centroid, the statistics alone give 6.7, 12.5, 1.3 and 1.0 (Figure~\ref{fig:cond}).
+\q{4}{Is the preference reproducible?} \textbf{It depends on the dataset.} TriFeature: as before (rank correlation .89 and .95). AV-MNIST: .90 against .67. MM-IMDb at 100\,\% of the labels: lost, .01 against .93 for mean AP and .09 against .92 for weighted F1; at 5\,\%, .79 against .96 (Table~\ref{tab:pref}).
+\q{5}{Downstream scores?} \textbf{Small changes of both signs.} Against 54E at the selected preference and 100\,\%: deformation $-2.1$ (supported), texture $-0.7$ (mixed signs), weighted F1 $+0.1$ (mixed), mean AP $+0.5$ (supported), digit $+0.3$ (not supported).
+\q{6}{Per preference or fixed?} \textbf{This experiment cannot answer it in general.} FixedStd fails on TriFeature for a reason of its own (Section~\ref{sec:fixed}). Only on MM-IMDb are the two comparable. There FixedStd has the better score (mean AP 61.1 against 60.5) and PrefStd the larger span (1.6 against 0.6).
+\q{7}{Is the penalty still useful with standardisation?} \textbf{Yes, for steering.} Without it the span almost disappears: PrefStd with the penalty minus without is $+29.6$ (deformation), $+32.2$ (texture), $+1.1$ (mean AP), $+2.0$ (digit), all supported. For the score the penalty helps texture ($+3.3$; $+13.2$ at 5\,\%) and digit ($+0.5$), costs 0.4 in mean AP, and leaves deformation unchanged at 100\,\%.
+\q{8}{Is the AV-MNIST instability fixed?} \textbf{Reduced, not removed.} The Exp72 rule fails in the three seeds of 54E and of FixedStd and holds in the three seeds of PrefStd. But $L_{U_1}$ stays .08--.11 above A1 in every seed; the limit fixed in advance was .02. About 75\,\% of the excess is gone (Figure~\ref{fig:av}).
+\q{9}{TriFeature alignment?} \textbf{At least as good.} The consensus is exactly U1 for deformation and U2 for texture; for 54E it is a neighbour of each. The expected vertex is at most 1.7 points below the best of the 16 points. Shape in the unique heads at their own vertex is as in 54E: $u_1$ 59 / 69 (linear / MLP; 54E 57 / 67), $u_2$ 48 / 48 (46 / 48), chance 6.7. The span is smaller for deformation (32.9 against 41.9) and similar for texture (37.9 against 39.0).
+\q{10}{Does it beat the stronger real-world baselines?} \textbf{Not on MM-IMDb.} SimCLR stays ahead on all three scores (weighted F1 $-0.4$, macro F1 $-0.9$, mean AP $-0.9$). Against the published methods: better on weighted F1 than all four ($+0.5$ to $+1.4$); level with FactorCL, CoMM and CLIP-style on mean AP. On AV-MNIST at 100\,\% it is ahead of every external method, by only 0.5 over FactorCL (supported by the bootstrap, not by the $t$ interval); at 5\,\% it is level with CLIP-style (Table~\ref{tab:ext}).
+\q{11}{General solution, specific to neuroimaging, or ablation?} \textbf{An ablation here.} It helps where the penalty harms acquisition (AV-MNIST) and costs span elsewhere. In the neuroimaging study the base encoders were frozen and there was no L2 norm; the benefit found there is not reproduced as a general benefit.
+\q{12}{Extend to MOSEI?} \textbf{No.} No result here justifies the cost.
+
+\section{Mechanism}
+\fig{exp88_fig3_concentration}{Variance and effective rank of encoder 1, mean of three seeds. Standardisation raises the variance at R but not the rank.}{conc}{.98}
+\paragraph{Concentration.} In 54E the output at R has almost no variance after the L2 norm because all images share one direction. Subtracting the mean removes this direction. What remains at R is still dominated by few components: the first one holds 86--100\,\% on TriFeature, 98\,\% in encoder 1 of MM-IMDb, 69--86\,\% on AV-MNIST (Table~\ref{tab:conc}). On MM-IMDb standardisation lowers the rank even without steering (P 508 to P-Std 362).
+\paragraph{What the penalty still does.} The share $B/V$ at R and at the private vertices is almost the same as in 54E on TriFeature (.94 against .97 at R, at most .01 at the own vertex). One exception: at the \emph{other} modality's private vertex, encoder 1 keeps .03 instead of .52 (Figure~\ref{fig:share}). $B/V$ is a kernel estimate, not mutual information.
+\paragraph{Dynamics.} On TriFeature the rank at R collapses within about 20 epochs of the start of the penalty, with or without standardisation (Figure~\ref{fig:dyn}). On AV-MNIST $L_{U_1}$ rises after the start of the penalty in 54E and stays flat with PrefStd. The curves use unweighted losses on held-out or validation data, never the weighted training logs.
+\fig{exp88_fig2_training_dynamics}{Losses, norms and rank during training. Thin lines: seeds. TriFeature: saved epochs, held-out images. AV-MNIST and MM-IMDb: the five validations of the trainer.}{dyn}{.98}
+\fig{exp88_fig4_shared_share_over_preferences}{Share $B/V$ of encoder 1 over the 16 preferences.}{share}{.95}
+\fig{exp88_fig9_encoder_or_statistics}{54E-PrefStd, encoders, probes refitted: range of the score over the 16 preferences. ``Encoder only'': statistics of the centroid for all. ``Statistics only'': encoder at the centroid. The last four are inputs the heads never saw: a distribution-shift diagnostic, not a causal decomposition.}{cond}{.98}
+
+\subsection{Why FixedStd fails on TriFeature}\label{sec:fixed}
+FixedStd collapses on TriFeature in all three seeds: deformation 29 and texture 16 at the selected preference, against 79 and 68 for 54E. This is not an evaluation error. The raw outputs grow without limit, to lengths of $10^{13}$ to $10^{17}$, and had already reached about $6\times10^{8}$ at epoch 30, ten epochs \emph{before} the penalty starts. On AV-MNIST they also grow (181 and 586 at the centroid, against 5 in A1); on MM-IMDb they do not. Treating the statistics as constants is the likely cause: \citet{ioffe2015batch} describe that parameters can grow without bound when the gradient ignores the normalisation. This is a \textbf{hypothesis}, because PrefStd differs from FixedStd in two ways, the gradient and the preference of the statistics, and no run separates them.
+
+This was our design choice, stated in the protocol, and it weakens one planned contrast: on TriFeature and AV-MNIST, PrefStd minus FixedStd must not be read as the value of preference-specific statistics. A clean test would need FixedStd with a gradient through the statistics. It was not run.
+
+\section{Downstream}
+\fig{exp88_fig5_trifeature_landscapes}{TriFeature, four heads, 3,000 held-out images: accuracy at the 16 preferences, mean of three seeds.}{tri}{.95}
+\fig{exp88_fig6_mmimdb}{MM-IMDb, 100\,\% of the labels. Top: mean AP over the preferences. Bottom: genres, selected preference, difference to SimCLR.}{mm}{.98}
+\fig{exp88_fig7_avmnist_stability}{AV-MNIST: unique losses at the centroid and accuracy. One point per seed.}{av}{.98}
+\fig{exp88_fig8_score_against_span}{Selected score against reproducible span, 100\,\% of the labels. Bars: smallest and largest seed. Dotted: strongest external method. Plain models have no span.}{span}{.98}
+\fig{exp88_fig10_shape_in_unique_heads}{Shape that can still be read in the unique heads.}{shape}{.9}
+\paragraph{MM-IMDb: the gain belongs to standardisation, not to steering.} P-Std minus P is $+1.3$ in mean AP, $+0.8$ in weighted F1 and $+1.1$ in macro F1, all supported. 54E-PrefStd then adds nothing that is supported over P-Std at 100\,\% in mean AP (60.5 and 60.4). At the same time the landscape becomes flat (Figure~\ref{fig:mm}), which explains the loss of a reproducible preference. 54E-PrefStd is below SimCLR in 19 of the 23 genres; more than half of the total gap is in four of them: short, animation, history and documentary (Table~\ref{tab:genre}).
+\paragraph{TriFeature.} Both test sets agree (Table~\ref{tab:both}). PrefStd gives slightly lower scores than 54E at the centroid (deformation $-2.2$, supported) and the same score for texture after selection.
+
+\section{Cost}
+Standardisation costs no measurable training time except for FixedStd on AV-MNIST (129 against 116 minutes, because the centroid is added to each pass), and at most 0.7\,GB (Table~\ref{tab:abl}).
+
+\section{What is established, and what is not}
+\textbf{Confirmed} (fixed in advance, three seeds): the rank at R is not restored; steering comes from the encoder; the penalty remains necessary for the span; the AV-MNIST damage is reduced but above the limit; the span falls on TriFeature deformation and on MM-IMDb; P-Std is better than P on MM-IMDb.\\
+\textbf{Exploratory}: condition E (rotated statistics); the list of genres; the reading of the AV-MNIST rank correlation, which rests on three pairs of seeds.\\
+\textbf{Hypotheses}: the growth of FixedStd is caused by the missing gradient; on MM-IMDb standardisation limits over-fitting of $L_R$ (its validation loss rises less, 4.02 against 4.30 at the end).\\
+\textbf{Limits}: three seeds; the two secondary points of \texttt{eval50} are not comparable for PrefStd (protocol, addition during the runs); TriFeature peak memory was not recorded.
+
+\section{Recommendation}
+Keep 54E unchanged in the main paper. Put in the appendix: the table of seven models (Table~\ref{tab:abl}), Figure~\ref{fig:cond} (steering is in the encoder) and Figure~\ref{fig:av}. Mention P-Std when MM-IMDb is discussed, because a plain model with standardised outputs reaches the score of the steered one. Do not claim that standardisation removes the concentration. Do not extend to MOSEI.
+
+\bibliographystyle{plainnat}\bibliography{refs}
+\clearpage\appendix\section{Tables}
+Stars: see Section 1. Three values for a steered model: centroid / preference chosen by V1 on two seeds, scored on the third / the same with the regional consensus.
+\ltab{T12_ablation}{Seven models, 100\,\% of the labels: score at the selected preference (reproducible span). Minutes of one training on one H100; on TriFeature, 54E models also need 30 epochs of their A1 run, not counted.}{abl}
+\ltab{T5_downstream}{Downstream scores, mean of three seeds.}{down}
+\tab{T7_contrasts}{Main contrasts, differences per seed in parentheses.}{con}
+\ltab{T13_against_external_methods}{Selected preference minus each external method, 95\,\% bootstrap intervals. SimCLR is an internal diagnostic baseline.}{ext}
+\ltab{T6_preferences}{Spans and reproducibility of the preference. Names of the points: weights of R / U1 / U2 in per cent.}{pref}
+\ltab{T1_concentration}{Concentration on clean test images. Norm A: raw output. C: after the L2 norm. PC1: share of the first component.}{conc}
+\tab{T2_variance_shares_and_gradients}{Share $B/V$ and gradient norms on the base weights, without gamma. For P and A1 the penalty is measured, not trained.}{share}
+\tab{T3_heldout_losses}{Held-out losses without weights. Own gain: centroid minus vertex of the objective; star: same sign in three seeds.}{loss}
+\tab{T4_encoder_or_normalisation}{54E-PrefStd: range over the 16 preferences (mean over the 16).}{cond}
+\ltab{T8_trifeature_both_test_sets}{TriFeature on both test sets: centroid / selected / span.}{both}
+\tab{T9_shape_in_unique_heads}{Shape in the unique heads, linear / MLP probe. Chance 6.7.}{shape}
+\tab{T10_avmnist_stability}{AV-MNIST: unique losses at the centroid.}{av}
+\ltab{T11_genres}{MM-IMDb: average precision per genre, 100\,\% of the labels; steered models: selected preference (span).}{genre}
+\end{document}
