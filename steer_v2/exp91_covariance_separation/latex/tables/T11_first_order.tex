@@ -1,0 +1,75 @@
+\begin{tabular}{llrrrrrrr}\toprule
+Model & Preference, penalty & overlap & shape & own & other & variance & log participation & overlap shape-own\\\midrule
+P, encoder 1 & C, overlap, graph+ & $-$0.50$^{\dagger}$ & $-$0.10$^{*}$ & 0.18$^{*}$ & 0.02$^{\dagger}$ & 0.15$^{\dagger}$ & 0.10$^{*}$ & $-$0.30$^{*}$\\
+P, encoder 1 & C, overlap, projection & $-$0.44$^{\dagger}$ & 0.27$^{\dagger}$ & $-$0.20$^{\dagger}$ & 0.05$^{\dagger}$ & 0.14$^{\dagger}$ & 0.26$^{*}$ & $-$0.38$^{\dagger}$\\
+P, encoder 1 & C, overlap, true groups & $-$0.49$^{\dagger}$ & 0.11$^{*}$ & $-$0.03 & 0.04$^{\dagger}$ & 0.15$^{\dagger}$ & 0.17$^{*}$ & $-$0.35$^{\dagger}$\\
+P, encoder 1 & C, share B/V & $-$0.12$^{*}$ & $-$0.73$^{\dagger}$ & 0.50$^{\dagger}$ & $-$0.02$^{*}$ & 0.29$^{\dagger}$ & $-$0.01 & 0.07$^{\dagger}$\\
+P, encoder 2 & C, overlap, graph+ & $-$0.38$^{\dagger}$ & 0.11$^{*}$ & 0.12$^{*}$ & $-$0.12$^{\dagger}$ & 0.26$^{\dagger}$ & $-$0.05 & $-$0.27$^{\dagger}$\\
+P, encoder 2 & C, overlap, projection & $-$0.07$^{\dagger}$ & 0.76$^{\dagger}$ & $-$0.55$^{\dagger}$ & $-$0.05$^{\dagger}$ & 0.03 & 0.60$^{\dagger}$ & $-$0.05$^{\dagger}$\\
+P, encoder 2 & C, overlap, true groups & $-$0.31$^{\dagger}$ & 0.39$^{\dagger}$ & $-$0.12$^{*}$ & $-$0.12$^{\dagger}$ & 0.22$^{\dagger}$ & 0.18$^{\dagger}$ & $-$0.22$^{\dagger}$\\
+P, encoder 2 & C, share B/V & $-$0.18$^{\dagger}$ & $-$0.96$^{\dagger}$ & 0.69$^{\dagger}$ & 0.01 & 0.23$^{*}$ & $-$0.70$^{\dagger}$ & $-$0.13$^{*}$\\
+A1, encoder 1 & C, overlap, graph+ & $-$0.49$^{\dagger}$ & $-$0.12 & 0.22$^{*}$ & 0.01 & 0.14$^{\dagger}$ & 0.06 & $-$0.29$^{*}$\\
+A1, encoder 1 & C, overlap, projection & $-$0.42$^{\dagger}$ & 0.29$^{\dagger}$ & $-$0.19$^{*}$ & 0.05$^{*}$ & 0.16$^{\dagger}$ & 0.19 & $-$0.34$^{*}$\\
+A1, encoder 1 & C, overlap, true groups & $-$0.48$^{\dagger}$ & 0.10 & 0.01 & 0.03$^{*}$ & 0.16$^{\dagger}$ & 0.13 & $-$0.32$^{*}$\\
+A1, encoder 1 & C, share B/V & $-$0.11$^{*}$ & $-$0.79$^{\dagger}$ & 0.57$^{\dagger}$ & $-$0.02$^{*}$ & 0.20$^{*}$ & $-$0.00 & 0.07\\
+A1, encoder 1 & R, overlap, graph+ & $-$0.55$^{\dagger}$ & $-$0.20$^{*}$ & 0.30$^{*}$ & 0.01 & 0.12$^{\dagger}$ & 0.14$^{*}$ & $-$0.30$^{*}$\\
+A1, encoder 1 & R, overlap, projection & $-$0.56$^{\dagger}$ & 0.20$^{\dagger}$ & $-$0.08 & 0.04$^{*}$ & 0.14$^{\dagger}$ & 0.11 & $-$0.43$^{*}$\\
+A1, encoder 1 & R, overlap, true groups & $-$0.58$^{\dagger}$ & 0.09 & 0.04 & 0.03$^{*}$ & 0.15$^{\dagger}$ & 0.10 & $-$0.40$^{*}$\\
+A1, encoder 1 & R, share B/V & $-$0.04 & $-$0.80$^{\dagger}$ & 0.57$^{\dagger}$ & $-$0.01 & 0.18$^{*}$ & 0.30$^{\dagger}$ & 0.15$^{\dagger}$\\
+A1, encoder 1 & U1, overlap, graph+ & $-$0.47$^{\dagger}$ & $-$0.10 & 0.19$^{*}$ & 0.01$^{*}$ & 0.15$^{\dagger}$ & 0.06 & $-$0.29$^{*}$\\
+A1, encoder 1 & U1, overlap, projection & $-$0.37$^{\dagger}$ & 0.30$^{\dagger}$ & $-$0.20$^{*}$ & 0.04$^{\dagger}$ & 0.17$^{\dagger}$ & 0.23$^{*}$ & $-$0.32$^{*}$\\
+A1, encoder 1 & U1, overlap, true groups & $-$0.45$^{\dagger}$ & 0.08 & 0.01 & 0.03$^{\dagger}$ & 0.17$^{\dagger}$ & 0.14 & $-$0.31$^{*}$\\
+A1, encoder 1 & U1, share B/V & $-$0.15$^{*}$ & $-$0.76$^{\dagger}$ & 0.53$^{\dagger}$ & $-$0.02 & 0.22$^{\dagger}$ & $-$0.04 & 0.03\\
+A1, encoder 1 & U2, overlap, graph+ & $-$0.49$^{\dagger}$ & $-$0.01 & 0.13$^{*}$ & 0.03$^{*}$ & 0.21$^{\dagger}$ & 0.13 & $-$0.34$^{*}$\\
+A1, encoder 1 & U2, overlap, projection & $-$0.41$^{\dagger}$ & 0.37$^{\dagger}$ & $-$0.23$^{\dagger}$ & 0.05$^{\dagger}$ & 0.24$^{\dagger}$ & 0.33$^{*}$ & $-$0.36$^{*}$\\
+A1, encoder 1 & U2, overlap, true groups & $-$0.47$^{\dagger}$ & 0.16$^{*}$ & $-$0.03 & 0.04$^{\dagger}$ & 0.23$^{\dagger}$ & 0.22$^{*}$ & $-$0.36$^{*}$\\
+A1, encoder 1 & U2, share B/V & $-$0.10$^{*}$ & $-$0.76$^{\dagger}$ & 0.50$^{\dagger}$ & $-$0.01 & 0.19$^{*}$ & $-$0.11$^{*}$ & 0.04\\
+A1, encoder 2 & C, overlap, graph+ & $-$0.32$^{\dagger}$ & 0.04 & 0.05 & $-$0.06$^{\dagger}$ & 0.14$^{\dagger}$ & $-$0.04 & $-$0.25$^{\dagger}$\\
+A1, encoder 2 & C, overlap, projection & 0.12$^{\dagger}$ & 0.82$^{\dagger}$ & $-$0.73$^{\dagger}$ & 0.04$^{*}$ & $-$0.14$^{*}$ & 0.72$^{\dagger}$ & 0.06$^{*}$\\
+A1, encoder 2 & C, overlap, true groups & $-$0.19$^{\dagger}$ & 0.41$^{\dagger}$ & $-$0.28$^{*}$ & $-$0.04$^{*}$ & 0.05 & 0.28$^{\dagger}$ & $-$0.16$^{\dagger}$\\
+A1, encoder 2 & C, share B/V & $-$0.33$^{\dagger}$ & $-$0.97$^{\dagger}$ & 0.78$^{\dagger}$ & $-$0.03 & 0.34$^{\dagger}$ & $-$0.75$^{\dagger}$ & $-$0.22$^{\dagger}$\\
+A1, encoder 2 & R, overlap, graph+ & $-$0.41$^{\dagger}$ & $-$0.22$^{\dagger}$ & 0.28$^{\dagger}$ & $-$0.07$^{*}$ & 0.18$^{\dagger}$ & $-$0.25$^{\dagger}$ & $-$0.27$^{\dagger}$\\
+A1, encoder 2 & R, overlap, projection & $-$0.02 & 0.70$^{\dagger}$ & $-$0.61$^{\dagger}$ & 0.03 & $-$0.20$^{*}$ & 0.59$^{\dagger}$ & $-$0.11$^{*}$\\
+A1, encoder 2 & R, overlap, true groups & $-$0.26$^{*}$ & 0.34$^{\dagger}$ & $-$0.22$^{*}$ & $-$0.03$^{*}$ & $-$0.02 & 0.22$^{\dagger}$ & $-$0.23$^{\dagger}$\\
+A1, encoder 2 & R, share B/V & $-$0.29$^{\dagger}$ & $-$0.97$^{\dagger}$ & 0.80$^{\dagger}$ & $-$0.05 & 0.44$^{\dagger}$ & $-$0.73$^{\dagger}$ & $-$0.09\\
+A1, encoder 2 & U1, overlap, graph+ & $-$0.31$^{\dagger}$ & 0.14$^{*}$ & $-$0.02 & $-$0.06$^{\dagger}$ & 0.15$^{\dagger}$ & 0.04 & $-$0.24$^{\dagger}$\\
+A1, encoder 2 & U1, overlap, projection & 0.03 & 0.78$^{\dagger}$ & $-$0.68$^{\dagger}$ & $-$0.02 & 0.06 & 0.68$^{\dagger}$ & 0.03\\
+A1, encoder 2 & U1, overlap, true groups & $-$0.27$^{\dagger}$ & 0.31$^{\dagger}$ & $-$0.17$^{*}$ & $-$0.07$^{\dagger}$ & 0.16$^{*}$ & 0.17$^{*}$ & $-$0.20$^{\dagger}$\\
+A1, encoder 2 & U1, share B/V & $-$0.24$^{\dagger}$ & $-$0.95$^{\dagger}$ & 0.70$^{\dagger}$ & 0.06$^{*}$ & 0.11$^{*}$ & $-$0.67$^{\dagger}$ & $-$0.20$^{\dagger}$\\
+A1, encoder 2 & U2, overlap, graph+ & $-$0.35$^{\dagger}$ & 0.12$^{*}$ & 0.01 & $-$0.07$^{\dagger}$ & 0.18$^{\dagger}$ & 0.03 & $-$0.26$^{\dagger}$\\
+A1, encoder 2 & U2, overlap, projection & 0.05$^{*}$ & 0.79$^{\dagger}$ & $-$0.67$^{\dagger}$ & $-$0.01 & 0.00 & 0.68$^{\dagger}$ & 0.05$^{*}$\\
+A1, encoder 2 & U2, overlap, true groups & $-$0.30$^{\dagger}$ & 0.30$^{\dagger}$ & $-$0.14$^{*}$ & $-$0.08$^{\dagger}$ & 0.16$^{\dagger}$ & 0.17$^{*}$ & $-$0.22$^{\dagger}$\\
+A1, encoder 2 & U2, share B/V & $-$0.30$^{\dagger}$ & $-$0.96$^{\dagger}$ & 0.71$^{\dagger}$ & 0.03 & 0.21$^{\dagger}$ & $-$0.68$^{\dagger}$ & $-$0.25$^{\dagger}$\\
+54E, encoder 1 & C, overlap, graph+ & $-$0.19$^{\dagger}$ & 0.34$^{*}$ & 0.19$^{\dagger}$ & $-$0.03 & $-$0.14$^{\dagger}$ & 0.33$^{*}$ & $-$0.12$^{*}$\\
+54E, encoder 1 & C, overlap, projection & $-$0.06$^{*}$ & 0.59$^{\dagger}$ & 0.06$^{*}$ & $-$0.04$^{*}$ & $-$0.21$^{\dagger}$ & 0.53$^{\dagger}$ & $-$0.04\\
+54E, encoder 1 & C, overlap, true groups & $-$0.20$^{\dagger}$ & 0.29$^{*}$ & 0.13$^{\dagger}$ & $-$0.01 & $-$0.10$^{*}$ & 0.34$^{\dagger}$ & $-$0.14$^{*}$\\
+54E, encoder 1 & C, share B/V & $-$0.15$^{*}$ & $-$0.77$^{\dagger}$ & $-$0.31$^{*}$ & 0.12$^{\dagger}$ & 0.64$^{\dagger}$ & $-$0.20 & $-$0.12$^{*}$\\
+54E, encoder 1 & R, overlap, graph+ & $-$0.07$^{\dagger}$ & $-$0.12$^{*}$ & $-$0.00 & $-$0.00 & $-$0.05$^{*}$ & 0.27$^{\dagger}$ & 0.04$^{\dagger}$\\
+54E, encoder 1 & R, overlap, projection & $-$0.16$^{*}$ & $-$0.19$^{\dagger}$ & $-$0.01 & $-$0.03$^{\dagger}$ & 0.05$^{*}$ & 0.33$^{\dagger}$ & 0.04$^{*}$\\
+54E, encoder 1 & R, overlap, true groups & $-$0.26$^{\dagger}$ & $-$0.17$^{*}$ & 0.01 & $-$0.04$^{*}$ & 0.10$^{\dagger}$ & 0.33$^{*}$ & 0.07$^{\dagger}$\\
+54E, encoder 1 & R, share B/V & $-$0.03$^{*}$ & $-$0.02 & $-$0.01 & $-$0.01$^{\dagger}$ & 0.03 & 0.08$^{*}$ & 0.01\\
+54E, encoder 1 & U1, overlap, graph+ & $-$0.00 & 0.03$^{*}$ & 0.05$^{*}$ & $-$0.01$^{*}$ & 0.10$^{\dagger}$ & 0.05$^{\dagger}$ & $-$0.01\\
+54E, encoder 1 & U1, overlap, projection & 0.00 & 0.06$^{\dagger}$ & $-$0.15$^{*}$ & 0.00 & 0.05$^{*}$ & 0.30$^{\dagger}$ & 0.02\\
+54E, encoder 1 & U1, overlap, true groups & 0.01 & 0.04$^{*}$ & $-$0.03$^{*}$ & 0.00 & 0.07$^{*}$ & 0.07$^{*}$ & 0.00\\
+54E, encoder 1 & U1, share B/V & $-$0.00 & $-$0.04$^{*}$ & $-$0.05$^{*}$ & $-$0.00 & $-$0.09$^{*}$ & $-$0.01 & $-$0.00\\
+54E, encoder 1 & U2, overlap, graph+ & $-$0.87$^{\dagger}$ & $-$0.93$^{\dagger}$ & 0.94$^{\dagger}$ & 0.32$^{\dagger}$ & 0.88$^{\dagger}$ & 0.93$^{\dagger}$ & 0.48$^{\dagger}$\\
+54E, encoder 1 & U2, overlap, projection & $-$0.88$^{\dagger}$ & $-$0.87$^{\dagger}$ & 0.90$^{\dagger}$ & 0.30$^{*}$ & 0.88$^{\dagger}$ & 0.88$^{\dagger}$ & 0.46$^{\dagger}$\\
+54E, encoder 1 & U2, overlap, true groups & $-$0.88$^{\dagger}$ & $-$0.79$^{\dagger}$ & 0.85$^{\dagger}$ & 0.27$^{*}$ & 0.87$^{\dagger}$ & 0.80$^{\dagger}$ & 0.42$^{\dagger}$\\
+54E, encoder 1 & U2, share B/V & $-$0.81$^{\dagger}$ & $-$0.99$^{\dagger}$ & 0.92$^{\dagger}$ & 0.35$^{\dagger}$ & 0.85$^{\dagger}$ & 0.99$^{\dagger}$ & 0.49$^{\dagger}$\\
+54E, encoder 2 & C, overlap, graph+ & $-$0.09 & 0.30$^{\dagger}$ & $-$0.28$^{\dagger}$ & $-$0.01 & $-$0.31$^{\dagger}$ & 0.25$^{\dagger}$ & $-$0.09\\
+54E, encoder 2 & C, overlap, projection & 0.13 & 0.86$^{\dagger}$ & $-$0.83$^{\dagger}$ & 0.05 & $-$0.79$^{\dagger}$ & 0.76$^{\dagger}$ & 0.03\\
+54E, encoder 2 & C, overlap, true groups & $-$0.11 & 0.30$^{\dagger}$ & $-$0.27$^{\dagger}$ & $-$0.02 & $-$0.31$^{\dagger}$ & 0.24$^{\dagger}$ & $-$0.11$^{*}$\\
+54E, encoder 2 & C, share B/V & $-$0.19 & $-$0.96$^{\dagger}$ & 0.80$^{\dagger}$ & $-$0.03 & 0.91$^{\dagger}$ & $-$0.66$^{\dagger}$ & $-$0.07\\
+54E, encoder 2 & R, overlap, graph+ & $-$0.11$^{\dagger}$ & $-$0.05$^{*}$ & 0.03$^{*}$ & 0.01 & $-$0.03 & 0.46$^{\dagger}$ & 0.05$^{\dagger}$\\
+54E, encoder 2 & R, overlap, projection & $-$0.09$^{\dagger}$ & $-$0.07$^{*}$ & 0.03$^{*}$ & 0.02 & $-$0.07$^{\dagger}$ & 0.36$^{\dagger}$ & 0.04$^{*}$\\
+54E, encoder 2 & R, overlap, true groups & $-$0.19$^{\dagger}$ & 0.01 & $-$0.02 & 0.04$^{*}$ & 0.02 & 0.20$^{\dagger}$ & $-$0.00\\
+54E, encoder 2 & R, share B/V & $-$0.03$^{*}$ & 0.03 & $-$0.04$^{*}$ & $-$0.07$^{*}$ & 0.04 & 0.04 & $-$0.02\\
+54E, encoder 2 & U1, overlap, graph+ & $-$0.87$^{\dagger}$ & $-$0.96$^{\dagger}$ & 0.99$^{\dagger}$ & 0.23$^{\dagger}$ & 0.95$^{\dagger}$ & 0.95$^{\dagger}$ & 0.35$^{\dagger}$\\
+54E, encoder 2 & U1, overlap, projection & $-$0.86$^{\dagger}$ & $-$0.82$^{\dagger}$ & 0.89$^{\dagger}$ & 0.16$^{\dagger}$ & 0.88$^{\dagger}$ & 0.81$^{\dagger}$ & 0.32$^{\dagger}$\\
+54E, encoder 2 & U1, overlap, true groups & $-$0.94$^{\dagger}$ & $-$0.71$^{\dagger}$ & 0.83$^{\dagger}$ & 0.11$^{*}$ & 0.88$^{\dagger}$ & 0.70$^{\dagger}$ & 0.30$^{\dagger}$\\
+54E, encoder 2 & U1, share B/V & $-$0.77$^{\dagger}$ & $-$1.00$^{\dagger}$ & 0.98$^{\dagger}$ & 0.27$^{\dagger}$ & 0.92$^{\dagger}$ & 1.00$^{\dagger}$ & 0.35$^{\dagger}$\\
+54E, encoder 2 & U2, overlap, graph+ & $-$0.07$^{*}$ & $-$0.04$^{*}$ & 0.09 & $-$0.04 & $-$0.01 & $-$0.07 & $-$0.07$^{*}$\\
+54E, encoder 2 & U2, overlap, projection & 0.03$^{*}$ & 0.07$^{\dagger}$ & $-$0.45$^{\dagger}$ & 0.12$^{\dagger}$ & $-$0.05$^{\dagger}$ & 0.48$^{\dagger}$ & 0.03$^{*}$\\
+54E, encoder 2 & U2, overlap, true groups & $-$0.06$^{*}$ & $-$0.06$^{\dagger}$ & 0.13$^{\dagger}$ & $-$0.04$^{\dagger}$ & $-$0.03$^{*}$ & $-$0.14$^{\dagger}$ & $-$0.06$^{*}$\\
+54E, encoder 2 & U2, share B/V & 0.01 & $-$0.00 & $-$0.01 & $-$0.02 & 0.12$^{\dagger}$ & 0.03 & 0.01\\
+\bottomrule\end{tabular}

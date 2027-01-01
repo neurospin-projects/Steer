@@ -65,3 +65,9 @@ GO only if all six hold. Otherwise NO-GO, with the conditions that failed. The n
 5. At a private vertex, lower omega makes shape cleaner, which is against the purpose of that vertex.
 
 Exploratory results added later will be marked as such.
+
+## Additions after the protocol was fixed (2027-01-01, same day)
+The six conditions, their thresholds and the rule that chooses the estimator were not changed. The verdict was NO-GO, with G2, G5 and G6 failing, both before and after these additions.
+1. The first gradient run held the estimators graph, projection and projection corrected, but not the positive-part version that the rule of section 2 then selected (graph+). The gradients were recomputed on the same batches with graph+ added (analytic gradient, checked numerically). G5 and G6 are judged on graph+.
+2. The virtual descent was rerun with graph+ added, 200 steps instead of 400, and a line search that accepts only steps lowering the objective: the first fixed-step version could overshoot. The variant with free row norms was dropped.
+3. Exploratory, not part of the rule: effective rank as a competitor of the overlap in section 3, the same analysis without the preferences where shape exceeds 90 % of the variance, and a simulation of the accuracy of the label-based truth when shape holds under 1 % of the variance.

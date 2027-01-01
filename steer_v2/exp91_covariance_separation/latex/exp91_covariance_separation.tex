@@ -1,0 +1,218 @@
+\documentclass[10pt]{article}\input{macros}
+\usepackage{adjustbox}\graphicspath{{../figures/}}
+\newcommand{\SB}{\Sigma_B}\newcommand{\SW}{\Sigma_W}\newcommand{\om}{\omega}\newcommand{\PR}{\mathrm{PR}}\newcommand{\gp}{\texttt{graph+}}
+\newcommand{\tab}[3]{\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\textwidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}}
+\newcommand{\fig}[4]{\begin{figure}[tbp]\centering\includegraphics[width=#4\textwidth]{#1}\caption{#2}\label{fig:#3}\end{figure}}
+\title{Should shared and residual covariance be pushed apart?\\[4pt]\large Experiment 91, covariance separation diagnostic on TriFeature}\author{}\date{1 January 2027}
+\begin{document}\maketitle
+
+\begin{abstract}\noindent
+The variance penalty of STEER 54E decides how much variance the shared factor keeps, but it does not separate the directions of the shared factor from those of the rest. We examine a candidate penalty that would: the normalised overlap $\om=\tr(\SB\SW)/(\norm{\SB}_F\norm{\SW}_F)$ between the covariance explained by the shared factor and the residual covariance. No representation is trained. We prove what $\om$ does and does not guarantee, measure it with true labels on existing models, test six label-free estimators, study its gradients on frozen networks and follow its descent on free vectors. The decision rule was fixed before any computation. \textbf{The answer is NO-GO.} Three of the six conditions fail. (i)~The best label-free estimator ranks preferences correctly in 54E but its error exceeds the whole variation of $\om$ in A1. (ii)~Its gradient is nearly unrelated between two training batches at the private vertices of 54E (cosine .04 and .01), and disagrees with the gradient computed with the true groups at the shared vertex (.10 and .06). (iii)~The estimator can be minimised without separating anything: in several starts the estimate falls far below zero while the true overlap rises, in the worst case from .07 to .95. Two conditions hold: part of the overlap comes from a labelled private factor, and $\om$ predicts private-factor accuracy beyond the share of variance. The second result is smaller with the estimated overlap, and away from the shared vertex effective rank explains as much. The measure itself is the complement of the correlation matrix distance of \citet{herdin2005}; only its use on an explained and a residual covariance would be new.
+\end{abstract}
+
+\section{Question, answer and status}
+Let $H$ be the output of one encoder and $Z$ the factor shared by the two modalities. The law of total covariance gives $\Cov(H)=\SB+\SW$ with $\SB=\Cov(\E[H\mid Z])$ and $\SW=\E[\Cov(H\mid Z)]$. The candidate penalty is
+\begin{equation}\label{eq:om}\om(\SB,\SW)=\frac{\tr(\SB\SW)}{\norm{\SB}_F\norm{\SW}_F+\varepsilon}.\end{equation}
+\textbf{Would it be justified, estimable without labels, and useful beyond the shares $\tr\SB/V$ and $\tr\SW/V$ that 54E already controls?}
+
+\begin{table}[h]\centering\small\caption{The decision rule, fixed before the computations, and its outcome. GO needs all six.}\label{tab:rule}
+\begin{tabular}{p{.05\textwidth}p{.47\textwidth}p{.09\textwidth}p{.29\textwidth}}\toprule & Condition & Outcome & Main reason\\\midrule
+G1 & statements proved, no counterexample destroys the use & holds, with limits & zero overlap means orthogonal ranges, nothing more\\
+G2 & Spearman $\ge.8$ and error below half the range, 128 images, seeds 43 and 44 & \textbf{fails} & error .034 and .119 in A1, half range .012 and .010\\
+G3 & room: own private factor at least 25\,\% of the numerator & holds & 33--65\,\% in 54E\\
+G4 & out-of-sample $R^2$ up by $\ge.05$ over the share & holds & up by .09 and .06 with the true overlap, .04 and .03 with the estimated one\\
+G5 & gradients: learned against true groups $\ge.5$, two batches $>.2$ & \textbf{fails} & .06--.10 at R; .01--.19 between batches in five of six cases of 54E\\
+G6 & no loss of the private factor, no collapse in the descent & \textbf{fails} & rank falls to .35 in A1 encoder 2; shape grows from 24 to 63\,\%\\\bottomrule\end{tabular}\end{table}
+
+\paragraph{Labels used below.} \textbf{[Fixed]}: in the protocol before any computation. \textbf{[Exploratory]}: added afterwards. \textbf{[Proved]}: under the stated assumptions only. \textbf{[Hypothesis]}: not tested here. Three changes were made after the protocol and are listed in Section~\ref{sec:changes}. Neither the thresholds nor the verdict changed.
+
+\section{Theory}
+$\SB$ and $\SW$ are $p\times p$, symmetric and positive semidefinite (PSD), both non-zero, and $\varepsilon=0$ unless stated. $\PR(\Sigma)=(\tr\Sigma)^2/\norm{\Sigma}_F^2$ is the participation ratio. Every statement was also checked numerically (\texttt{theory91.py}).
+
+\subsection{What the overlap measures}
+\begin{proposition}[Range, zero, one]\label{prop:range}
+(a) $\tr(\SB\SW)=\norm{\SB^{1/2}\SW^{1/2}}_F^2\ge0$ and $\om\in[0,1]$. (b) $\om=0$ if and only if $\im\SB\perp\im\SW$. (c) $\om=1$ if and only if $\SW=c\,\SB$ with $c>0$.
+\end{proposition}
+\begin{proof}(a) By cyclicity $\tr(\SB\SW)=\tr(\SW^{1/2}\SB^{1/2}\SB^{1/2}\SW^{1/2})=\norm{\SB^{1/2}\SW^{1/2}}_F^2$. The upper bound is Cauchy--Schwarz for the Frobenius product. (b) The norm is zero iff $\SB^{1/2}\SW^{1/2}=0$, that is $\im\SW^{1/2}\subset\ker\SB^{1/2}=(\im\SB)^\perp$, and a PSD matrix and its root have the same range. (c) Equality in Cauchy--Schwarz means proportional matrices; both are PSD and non-zero, so $c>0$.\end{proof}
+
+\begin{proposition}[Reading as inner products]\label{prop:pairs}
+Let $b$ and $w$ be independent, centred, with covariances $\SB$ and $\SW$. Then $\tr(\SB\SW)=\E\ip{b}{w}^2$.
+\end{proposition}
+\begin{proof}$\E\ip bw^2=\E\,b^\top ww^\top b=\E\,b^\top\SW b=\tr(\SW\SB)$.\end{proof}
+
+\begin{proposition}[Chance level]\label{prop:haar}
+If $Q$ is a uniform random rotation, $\E\,\om(Q\SB Q^\top,\SW)=\sqrt{\PR(\SB)\PR(\SW)}/p$.
+\end{proposition}
+\begin{proof}$\E\,Q\SB Q^\top=(\tr\SB/p)I$ and the norms do not depend on $Q$, so the expectation is $\tr\SB\tr\SW/(p\norm{\SB}_F\norm{\SW}_F)$.\end{proof}
+\noindent\emph{Consequence.} With directions chosen at random, $\om$ falls when either rank falls. A lower overlap is therefore not evidence of separation until the ranks are compared.
+
+\begin{proposition}[Floor]\label{prop:floor}
+$\om\ge\dfrac{\lambda_{\min}(\SW)}{\norm{\SW}_F}\cdot\dfrac{\tr\SB}{\norm{\SB}_F}$.
+\end{proposition}
+\begin{proof}$\SW\succeq\lambda_{\min}(\SW)I$ gives $\tr(\SB\SW)\ge\lambda_{\min}(\SW)\tr\SB$.\end{proof}
+\noindent A residual that occupies all directions, such as isotropic noise, forbids $\om=0$. Reaching zero requires removing residual variance from the directions of the shared factor.
+
+\subsection{What a zero overlap does not give}
+Four properties must be kept apart: orthogonal ranges, statistical independence, disentanglement (each part carries one factor), and accessibility (a probe reads the factor). None of the following is repaired by a better estimator.
+\begin{example}[Orthogonal, not independent]$S>0$ non-constant, $\xi=\pm1$ a fair sign independent of $S$, $H=(S,S\xi)$. Then $\E[H\mid S]=(S,0)$ and $\om=0$, yet the second coordinate determines $S$ through its absolute value.\end{example}
+\begin{example}[Independent, overlapping]$H=Sa+Ua'$ with $S\indep U$ and an angle of $20^\circ$ between $a$ and $a'$. Then $\om=\cos^2 20^\circ=.88$. The linear map sending $(a,a')$ to an orthonormal basis gives $\om=0$, and unregularised linear probes read the same information before and after.\end{example}
+\begin{example}[Orthogonal, not disentangled]Private factor and nuisance share one residual direction, with variances 1 and 25, orthogonal to the shared factor. Then $\om=0$ while the private factor is 4\,\% of the residual.\end{example}
+\begin{example}[Whitened outputs]If $\SB+\SW=I$, then $\om=\sum_j\rho_j^2(1-\rho_j^2)/\sqrt{\sum_j\rho_j^4\sum_j(1-\rho_j^2)^2}$, with $\rho_j^2$ the eigenvalues of $\SB$. The overlap vanishes only if each direction is entirely shared or entirely residual: it becomes a condition on \emph{how well} the shared factor is explained, not on angles.\end{example}
+
+\subsection{Gradient and collapse}
+For centred rows $H$ and estimators $\widehat\Sigma_B=H^\top M_BH/n$, $\widehat\Sigma_W=H^\top M_WH/n$ with symmetric $M_B,M_W$,
+\begin{equation}\label{eq:grad}\nabla_H\om=\frac2n\left[M_BH\Big(\frac{\SW}{D}-\om\frac{\SB}{\norm{\SB}_F^2}\Big)+M_WH\Big(\frac{\SB}{D}-\om\frac{\SW}{\norm{\SW}_F^2}\Big)\right],\qquad D=\norm{\SB}_F\norm{\SW}_F.\end{equation}
+\begin{proposition}[Where the gradient vanishes]\label{prop:grad}
+For PSD estimates and $\varepsilon=0$: (a) $\nabla\om=0$ where $\om=0$ and where $\om=1$; (b) if $\nabla\om$ is $L$-Lipschitz, $\norm{\nabla\om}^2\le2L\,\om$; (c) $\om(a\SB,b\SW)=\om(\SB,\SW)$ for $a,b>0$; (d) for $\varepsilon>0$, $\om_\varepsilon(a\SB,\SW)\to0$ as $a\to0$.
+\end{proposition}
+\begin{proof}(a) Minimum and maximum of a differentiable function on an open set. (b) $0\le\om(x-\nabla\om/L)\le\om(x)-\norm{\nabla\om}^2/(2L)$. (c) and (d) by substitution.\end{proof}
+\noindent Two lines at angle $\theta$ give $\om=\cos^2\theta$ and slope $|\sin2\theta|$: a fully overlapping representation receives no signal. By (d), a stabilising $\varepsilon$ rewards shrinking either component. By (c), without $\varepsilon$ the value of a vanishing component remains well defined, but it is then decided by noise.
+
+\subsection{Estimation without labels}
+Let $P$ be the row-stochastic matrix of soft neighbours found in the other modality and $J=I-\mathbf 1\mathbf 1^\top/n$.
+\begin{proposition}[When predictable and residual parts add up]\label{prop:cross}
+With $M=JPJ$, $\Cov(H)-\Cov(PH)-\Cov((I-P)H)=\frac1nH^\top(M+M^\top-2M^\top M)H$. It is zero for every $H$ if and only if $2M-J$ is orthogonal on centred vectors. For symmetric $M$ this means that $M$ is an orthogonal projector.
+\end{proposition}
+\begin{proof}Expand with $H$ centred. A symmetric matrix $A$ with $H^\top AH=0$ for all centred $H$ is zero there, and $(2M-J)^\top(2M-J)=4M^\top M-2M-2M^\top+J$ equals $J$ exactly when $M+M^\top=2M^\top M$. If $M$ is symmetric this reads $M=M^2$.\end{proof}
+\noindent Soft neighbours are not a projection. The missing cross term is 17--24\,\% of the total covariance in Frobenius norm on our models, so $\Cov(H)=\Cov(PH)+\Cov((I-P)H)$ must not be assumed.
+
+\begin{proposition}[Bias with correct groups]\label{prop:bias}
+Let $Q$ be the projector on $q$ centred group directions, groups balanced and correct, and noise Gaussian with the same covariance $\SW$ in every group. For $\widehat\Sigma_B=H^\top QH/n$ and $\widehat\Sigma_W=H^\top(J-Q)H/n$,
+\[\E\tr(\widehat\Sigma_B\widehat\Sigma_W)=\tfrac{n-1-q}{n}\Big[\tr(\SB\SW)+\tfrac qn\norm{\SW}_F^2\Big],\qquad\E\tr\widehat\Sigma_B=\tr\SB+\tfrac qn\tr\SW.\]
+\end{proposition}
+\begin{proof}$QH$ and $(J-Q)H$ are independent for Gaussian noise. $\E\widehat\Sigma_B=\SB+\frac qn\SW$ and $\E\widehat\Sigma_W=\frac{n-1-q}n\SW$; multiply and take the trace.\end{proof}
+\noindent The estimate of $\SB$ contains a copy of $\SW$, which overlaps perfectly with $\SW$. When shape is a small part of the variance, which is precisely what 54E produces at a private vertex, this copy dominates.
+
+\begin{proposition}[Wrong neighbours]\label{prop:wrong}
+If a fraction $1-\kappa$ of the neighbours is drawn at random, the graph estimator converges to $\SB'=\kappa\SB$ and $\SW'=\SW+(1-\kappa)\SB$. Then $\tr(\SB'\SW')=\kappa\tr(\SB\SW)+\kappa(1-\kappa)\norm{\SB}_F^2$, which is positive even if the true overlap is zero.
+\end{proposition}
+\begin{proof}For two images with the same $Z$ the mean product of centred outputs is $\SB$, for two random images it is 0; the total is unchanged.\end{proof}
+
+\begin{proposition}[The estimator can be minimised without separating]\label{prop:game}
+Suppose $M_W$ has an eigenvector $v\perp\mathbf1$ with eigenvalue $-\mu<0$ and $v^\top M_Bv>0$. Then $H=va^\top$, for any unit vector $a$, gives $\widehat\om=-1$.
+\end{proposition}
+\begin{proof}$\widehat\Sigma_B=\frac{v^\top M_Bv}n\,aa^\top$ and $\widehat\Sigma_W=-\frac{\mu\norm v^2}n\,aa^\top$ are proportional with a negative factor.\end{proof}
+\noindent This applies to the graph estimator. $M_W=I-(P+P^\top)/2$ is PSD only if all eigenvalues of $(P+P^\top)/2$ are at most one. This holds for a doubly stochastic $P$, but ours has column sums from .09 to 1.65 and a largest eigenvalue of 1.02. Taking the positive part of $\widehat\Sigma_B$ does not help, since the defect is in $\widehat\Sigma_W$.
+
+\paragraph{Kernel version.} For features $\phi(h)$ with Gram matrix $K$, every formula holds with $\tr(\Sigma_1\Sigma_2)=\tr(KM_1KM_2)/n^2$. Covariance operators and their Hilbert--Schmidt norms are classical \citep{baker1973,gretton2005measuring,fukumizu2009}. The kernel overlap concerns the orthogonality of ranges in feature space. It implies neither independence nor orthogonality in the output space.
+
+\section{Setting}
+\paragraph{Data.} Modality 1 shows shape (15 classes, shared) and deformation (10, private); modality 2 shows shape and texture (10, private). The 3,000 held-out images contain every combination twice, which gives unbiased covariance estimates for each effect without correction. The 200 test images are reported separately (Table~\ref{tab:checks}).
+\paragraph{Models.} P (plain, no steering), A1 (adapters conditioned on the preference), 54E (A1 with the variance penalty), seeds 42 to 44, 16 preferences; FactorCL and CoMM as external methods. Outputs have unit norm. The main outputs are the encoders $h_1$ and $h_2$. R, U1 and U2 are the vertices of the preference triangle, C its centroid.
+\paragraph{Estimators.} \emph{Smoother}: covariances of $PH$ and $(I-P)H$. \emph{Graph}: products between neighbours; its traces are exactly the $B$, $W$, $V$ of 54E. \emph{\gp}: graph with the positive part of $\widehat\Sigma_B$. \emph{Projection}: projector on the eigenvectors of $(P+P^\top)/2$ with eigenvalue above $\frac12$. \emph{Projection corrected}: the bias of Proposition~\ref{prop:bias} subtracted. \emph{Cross-fitted}: neighbours split in two halves. The rule selected \gp{} on seed 42 (Spearman .95, tied to two decimals with projection corrected); it is judged on seeds 43 and 44.
+
+\section{How much overlap is there?}
+\tab{T0_summary}{Summary. Overlap with the true labels and estimated with \gp{} on 128 images; means of three seeds. For P, accuracies are in the earlier reports.}{summary}
+\fig{exp91_fig1_spectra}{Spectra of the shared and residual covariances. At R, 54E leaves one shared component and almost no residual; at the vertex of its own private factor, shape falls by more than an order of magnitude.}{spectra}{1}
+\fig{exp91_fig2_simplex}{True and estimated overlap over the 16 preferences, mean of three seeds. The label-free estimate is too high nearly everywhere.}{simplex}{1}
+\fig{exp91_fig6_models}{Overlap of shape with each part of the rest. Points: seeds. Black lines: overlap of 15 random groups of images.}{models}{.95}
+
+\paragraph{Values [Fixed].} In A1 the overlap is .28--.31 in encoder 1 and .05--.08 in encoder 2, whatever the preference: A1 does not steer it. 54E moves it widely (Figure~\ref{fig:simplex}): .18 and .06 at the centroid, .23 and .19 at the own private vertex, and .96 and .97 at R. The value at R is not a failure of the shared objective. There the residual holds .2\,\% and under .05\,\% of the variance, and what is left of it lies along the single remaining shape direction.
+
+\paragraph{References [Fixed].} Every encoder has more overlap than random rotations (.005--.033), and less than, or at R the same as, random groups of images (.30--.97). Shape is thus already further from the rest than an arbitrary grouping would be.
+
+\paragraph{Who makes it [Fixed] (Table~\ref{tab:who}).} The unlabelled residual makes 47--64\,\% of the numerator at the centroid and, in 54E, 88--99\,\% at R and at the other modality's vertex. The own private factor makes 16--46\,\% at the centroid, and in 54E 33\,\% (encoder 1) and 65\,\% (encoder 2) at its own vertex. Hence G3 holds. There is some room, but in encoder 1 most of what such a penalty would act on is not a labelled factor. The factor private to the other modality contributes nothing.
+
+\paragraph{Reliability.} Values are stable when half of the images are used, and under standardisation or centring, except at R and at U2 in encoder 1 of 54E, where standardisation lowers them sharply (.96 to .38 at R). \textbf{[Exploratory]} A simulation with known covariances shows that the label-based value is accurate to about .03 when shape holds at least 2\,\% of the variance, and too high by .05--.08 when it holds .3--.7\,\%. The value of 54E encoder 2 near U2 (.19) is in the second regime.
+\tab{T2_who}{Who makes the overlap.}{who}
+\tab{T3_checks}{Finite samples and scale controls.}{checks}
+
+\section{Can it be estimated without labels?}
+\fig{exp91_fig3_estimated_and_true}{Left: estimates of \gp{} on 128 images against the truth; one point per preference and seed. Right: mean error against batch size; the dotted line is the training size.}{est}{1}
+\paragraph{Selected estimator [Fixed].} On seeds 43 and 44 the Spearman correlation with the truth is .85 and .88 in A1, .80 and .82 in 54E: the ranking condition is met in all four cases. The error is .034 and .119 in A1 against a half range of .012 and .010, and .116 and .237 in 54E against .397 and .463. \textbf{G2 therefore fails in A1}, where the overlap hardly varies, and passes in 54E. A level error matters for a penalty, because it sets when the penalty would stop acting.
+\paragraph{Why it is biased.} Proposition~\ref{prop:bias} predicts estimates that are too high with small batches and small shape variance, and almost all points of Figure~\ref{fig:est} lie above the diagonal. The uncorrected projection is worst (error .42 in encoder 2 of 54E at 128 images). With the true groups, errors become small at 3,000 images (below .04 for \gp); with learned neighbours encoder 2 of 54E keeps an error near .15. This last part comes from the neighbours, not from the batch size.
+\paragraph{Sensitivity (Table~\ref{tab:sens}).} With 25\,\% of random wrong neighbours the error of \gp{} in A1 rises from .03 to .20 (encoder 1). Neighbours that share the private factor are worse (.35), as Proposition~\ref{prop:wrong} suggests. Doubling the bandwidth multiplies the error by five in encoder 1 of A1.
+\paragraph{Kernel version (Table~\ref{tab:rkhs}).} In the space of the 54E kernel the true values rank the preferences differently from the linear ones in encoder 2 of 54E (Spearman .41). The choice of space changes the question, and no estimator is accurate in both encoders.
+\tab{T5_estimators}{All estimators, batch sizes, learned neighbours and true groups.}{estimators}
+\tab{T6_sensitivity}{Bandwidth, shuffled reference and wrong neighbours.}{sens}
+\tab{T7_rkhs}{Kernel version.}{rkhs}
+
+\section{Does a lower overlap go with a more readable factor?}
+\fig{exp91_fig4_overlap_and_accuracy}{Left: accuracy of the own private factor against true overlap. Right: variance of accuracy explained on a seed not used for the fit, blue A1, orange 54E.}{acc}{1}
+\paragraph{Rule [Fixed].} In 54E, adding the true overlap to the share of shape raises the $R^2$ on a new seed from .84 to .93 (deformation, encoder 1) and from .88 to .95 (texture, encoder 2) with all labels, and by .12 and .06 with 5\,\% of them. At equal share, lower overlap goes with higher accuracy in all three seeds. \textbf{G4 holds.} In A1 the gain is at most .02.
+\paragraph{What weakens it [Exploratory] (Table~\ref{tab:robust}).} (i)~Shape exceeds 90\,\% of the variance at 5 of the 16 preferences of 54E, where the encoder has lost almost all its residual. Without them the overlap still adds .14 in encoder 1 but nothing in encoder 2 ($-.01$). Effective rank, which needs no labels, explains the same variation there: once it is in the model the overlap adds .03 and $-.02$. Over all preferences it adds .11 and .03 beyond share and rank. (ii)~A penalty would only have the \emph{estimated} overlap, which adds .04 and .03. (iii)~The relation is not uniform: in encoder 2 of A1 a lower overlap goes with \emph{lower} texture accuracy before the share is accounted for.
+\paragraph{Interpretation.} These are associations over 16 dependent preferences of three trained models per variant. They do not show that lowering the overlap would raise accuracy.
+\tab{T8_accessibility}{Out-of-sample $R^2$ for all outcomes. $^{*}$ same sign in three seeds, $^{**}$ 95\,\% interval over seeds without zero.}{access}
+\tab{T8b_levels_left_out}{The same, with whole levels of the shared weight left out.}{levels}
+\tab{T8c_robustness}{Exploratory: effective rank as a competitor, and without the preferences near R.}{robust}
+\tab{T9_duplicates}{Rank correlation with related measures, including the overlap of Experiment 89.}{dup}
+\paragraph{Does it repeat Experiment 89?} Partly. That report measured the overlap of labelled factors. The new quantity correlates with it at .76 to .86 in three of the four cases and at $-.10$ in encoder 1 of A1. What is new is the part that comes from the unlabelled residual.
+
+\section{Gradients on frozen networks}
+\fig{exp91_fig5_gradients}{Shared trunk of the encoders, \gp{} on 128 images, bars from the lowest to the highest seed. Left: cosine with the gradient from true groups on the same batch, and between two batches. Centre: cosine with the gradient of $B/V$. Right: first-order effect of one descent step on images outside the batch.}{grad}{1}
+Gradients were computed at the encoder output, in the shared trunk and in both adapter families. No optimiser was created, and the weights were verified to be unchanged. The six questions of the specification:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Do learned and true groups agree?} Yes on the same batch (.76--.98), except at R in 54E (.10 and .06), where the residual is almost absent.
+\item \textbf{Does it repeat or oppose the variance penalty?} Mostly neither. In the trunk, at C, R and the own vertex, the cosine with the gradient of $B/V$ lies between $-.23$ and .27. At the vertex of the \emph{other} modality it is .94--.97 in 54E: there the two penalties are the same.
+\item \textbf{Is it minimised by collapse?} See Section~\ref{sec:descent}. With \gp{}, yes in several cases.
+\item \textbf{Does it vanish when the overlap is small?} Only weakly. The mean gradient size goes from .14 in the lowest quarter of values to .30 in the highest (Spearman .33). In small batches an estimate close to zero still produces a gradient.
+\item \textbf{Is it reliable at the training batch size?} Not in 54E. Two batches agree at .33--.49 in A1, but at .04 (U1, encoder 1) and .01 (U2, encoder 2) at the private vertices of 54E. The gradient of $B/V$ agrees at .75--.97 in A1 and is also unstable at those vertices ($-.01$, .02), because shape has already been removed.
+\item \textbf{Does it disturb the preferences?} The cosines with the shared and unique losses are small at C, R and the own vertex (at most .18 in absolute value). In 54E at the vertex of the other modality the gradient opposes the shared loss ($-.38$ and $-.52$).
+\end{enumerate}
+\textbf{G5 fails}, on the agreement with true groups at R and on the agreement of batches.
+\paragraph{One step, other images (Table~\ref{tab:first}).} In A1 a step lowers the true overlap as intended (cosines $-.31$ to $-.55$). At the private vertices of 54E it does nothing measurable ($-.00$ and $-.07$). The effect on the own private share is not supported negative for \gp{} at the own vertex. With the projection estimator it is, in encoder 2 ($-.67$ in A1, $-.45$ in 54E): that estimator, which cannot be gamed, would reduce texture where texture is wanted.
+\paragraph{Numerical stability and cost.} At R the product of norms in \eqref{eq:om} falls to $3\times10^{-6}$. An $\varepsilon$ of $10^{-3}$ then divides the gradient by about ten, and $10^{-2}$ by a hundred, while smaller values leave noise at full strength. In single precision the gradient deviates by at least 2.8\,\% in the worst case. The cost is small: about 7\,ms per evaluation against 5\,ms for the variance penalty and 13\,ms for one unique loss through the encoder. Cost is not an obstacle.
+\tab{T10_gradients}{Cosines of gradients. $^{*}$ same sign in three seeds, $^{**}$ 95\,\% interval without zero.}{grads}
+\tab{T11_first_order}{First-order effect of one step on other images.}{first}
+\tab{T12_cost}{Cost of one evaluation with its gradient.}{cost}
+
+\section{Virtual descent: what does the penalty do when nothing restrains it?}\label{sec:descent}
+Copies of 1,024 outputs are moved freely on the unit sphere by gradient descent with a line search. No network is involved, so this is the worst case rather than a forecast of training.
+\begin{itemize}[leftmargin=*]
+\item \textbf{Projection estimator.} It reaches zero, and the true overlap falls below .03 at C and at the own vertex. Shape and private shares change little. Part of the gain is a loss of rank of the shape covariance, down to .25 and .27 of its initial value at the own vertex of 54E. Classes become aligned along fewer directions.
+\item \textbf{\gp.} In encoder 2 of A1 and at the centroid of 54E, the objective becomes negative (down to $-.96$) while the \emph{true} overlap rises: .07 to .57 in A1 encoder 2, .19 to .48 and .07 to .95 in the two encoders of 54E. Shape takes up to 99\,\% of the variance and the private factor disappears. This is the mechanism of Proposition~\ref{prop:game}. At the own vertex of A1 encoder 2, the participation ratio falls to .35 and shape grows from 24 to 63\,\%. \textbf{G6 fails.}
+\item \textbf{Share $B/V$, for comparison.} It removes shape, as intended, and the remaining overlap is then small because little shape is left.
+\end{itemize}
+The estimator with the best ranking is thus the one that can be gamed, and the one that cannot be gamed is the most biased at the training batch size. Projection corrected ranks as well as \gp{} and has an exact PSD residual, which makes it the natural candidate for any later work. It was not followed in the descent.
+\tab{T13_descent}{Virtual descent. Ratios are values after the descent divided by values before. ``Overlap'': projection estimator. ``Overlap+'': \gp.}{descent}
+
+\section{Related work and originality}
+\begin{itemize}[leftmargin=*]
+\item \textbf{The measure exists.} The correlation matrix distance of \citet{herdin2005} is $1-\tr(R_1R_2)/(\norm{R_1}_F\norm{R_2}_F)$, exactly $1-\om$, proposed for radio channels. (The typeset original could not be opened; the formula was confirmed from later papers and software that cite it.) \citet{elsayed2016} measure how much variance of one neural epoch is captured by the subspace of another, normalised by the largest possible value.
+\item \textbf{Orthogonality of shared and private parts} is an established regulariser. Domain Separation Networks \citep{bousmalis2016} penalise $\norm{H_c^\top H_p}_F^2$ between the outputs of two encoders; FOCAL \citep{liu2023focal} penalises inner products of shared and private outputs of the same sample; DeCUR \citep{wang2024decur} splits dimensions into common and unique ones within a cross-correlation loss; MultiLoReFT \citep{tonekaboni2026} combines HSIC and orthogonal projections; \citet{shihata2026} penalises $\norm{\Cov(u_i,c_i)}_F^2$. All need two explicit blocks. \citet{wang2025information} address disentanglement through information constraints.
+\item \textbf{Classical background.} Between and within covariance \citep{fisher1936}, principal angles \citep{bjorck1973}, kernel measures of association \citep{deb2020measuring}, and the role of signal--noise overlap in few-shot accuracy \citep{sorscher2022}.
+\end{itemize}
+In the works we read, we did not find a penalty on $\om$ between the covariance explained by another modality and the residual covariance \emph{of one undivided representation}. This is a limited search, not proof of novelty. A paper could claim at most a new use of a known measure.
+
+\section{Changes after the protocol, and limits}\label{sec:changes}
+\begin{enumerate}[leftmargin=*]
+\item The first gradient run did not contain the estimator that the rule then selected. It was added and the same batches recomputed.
+\item The descent was rerun with \gp, with 200 steps and a line search; the first version used fixed steps and could overshoot. A variant without unit norms was dropped.
+\item The analyses with effective rank, without the region of R, and the simulation of label-based accuracy are exploratory.
+\end{enumerate}
+The verdict was NO-GO with the same failed conditions before and after these changes. The thresholds are conventions. There is one synthetic data set, three seeds and one reference (the other modality's shared head). Intervals over three seeds are wide. First-order effects and free descent do not replace training, where the contrastive losses would resist some of these failures.
+
+\section{Decision}
+\textbf{NO-GO for the training experiment.} The nine questions:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Mathematically sound?} Yes as a measure of orthogonal ranges. It implies neither independence, nor disentanglement, nor accessibility.
+\item \textbf{Estimable without labels?} The ranking is, in 54E. The level is not, at the training batch size.
+\item \textbf{Is overlap left in 54E?} Yes, but it is already at or below the level of random groups, and about half or more of it comes from the unlabelled residual in most cases.
+\item \textbf{Does lower overlap go with accessibility?} Yes in 54E, as an association. In encoder 2 it comes from the preferences near R.
+\item \textbf{Value beyond the shares?} Yes with the true overlap ($+.09$, $+.06$), less with the estimated one, and little or none away from R once rank is included.
+\item \textbf{Gradients reliable and complementary?} Complementary at most preferences; not reliable at the vertices of 54E.
+\item \textbf{New collapse mechanisms?} Yes: a negative optimum of \gp, loss of rank of the shared covariance, and shrinkage when $\varepsilon>0$.
+\item \textbf{Original?} The measure is not. Its use here may be.
+\item \textbf{Current paper or future work?} Future work. For the current paper, one sentence and an appendix figure are enough: the penalty reallocates variance, and the remaining overlap is at or below that of random groups.
+\end{enumerate}
+
+\subsection*{Practical recommendations}
+\begin{itemize}[leftmargin=*]
+\item Keep 54E unchanged. Do not add a separation term to the ICML experiments.
+\item Report $\om$, if at all, as a diagnostic computed with labels, always with the participation ratios and the random-group reference.
+\item Do not read a low overlap at a vertex as disentanglement: shape is still decoded from the unique heads (54E, held-out images, linear/MLP probes: 57/67\,\% in $u_1$ at U1 and 46/48\,\% in $u_2$ at U2; chance 6.7\,\%).
+\item Before any reconsideration: an estimator with a PSD residual and corrected bias, tested in the same descent; statistics over more than one batch; and no action where either trace is below about 2\,\% of the variance.
+\end{itemize}
+\paragraph{Possible later experiment (not launched, not recommended now).} If those three points were solved, a $2\times2$ design would isolate the effect: A1; 54E; A1 with separation only; 54E with separation; same seeds, all preferences, with a rank control, judged on private-factor accuracy and on reproducibility of the preferences rather than on $\om$ itself.
+
+\appendix
+\section{Other outputs}
+\tab{T1_overlap}{Overlap, references and ranks for the encoders.}{overlap}
+\tab{T4_other_outputs}{The same overlap in the heads, the concatenations and the external methods. Dimensions differ between methods, so comparisons are descriptive.}{others}
+In the joint output of the four heads the overlap is about .10 in P, A1 and at the centroid of 54E, and .25 at U2 in 54E. FactorCL has .43 and .18 in its two encoders, CoMM .43 and .02.
+
+\section{Reproduction}
+\texttt{cov91.py} (truth and estimators), \texttt{grad91.py} with \texttt{jeanzay/exp91.slurm} (gradients, one GPU), \texttt{descent91.py}, \texttt{theory91.py} (numerical check of the propositions), \texttt{an91.py} (decision and tables), \texttt{fig91.py}. Protocol: \texttt{EXP91\_PROTOCOL.md}, committed before the computations.
+
+\bibliographystyle{plainnat}\bibliography{refs}
+\end{document}

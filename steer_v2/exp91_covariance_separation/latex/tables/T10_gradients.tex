@@ -1,0 +1,37 @@
+\begin{tabular}{llrrrrrrrrr}\toprule
+Model & Preference, parameters & Oracle: graph+ & Oracle: projection & Oracle: corrected+ & Oracle: kernel & Two batches & With the share B/V & With L\_R & With L\_U & Share B/V: two batches\\\midrule
+P, encoder 1 & C, base & 0.93$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.44$^{\dagger}$ & 0.21$^{\dagger}$ & 0.02$^{*}$ & $-$0.01 & 0.74$^{\dagger}$\\
+P, encoder 2 & C, base & 0.91$^{\dagger}$ & 0.99$^{\dagger}$ & 0.97$^{\dagger}$ & 0.99$^{\dagger}$ & 0.44$^{\dagger}$ & $-$0.04 & $-$0.01 & 0.11$^{\dagger}$ & 0.97$^{\dagger}$\\
+A1, encoder 1 & C, base & 0.92$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.43$^{\dagger}$ & 0.20$^{*}$ & 0.03$^{\dagger}$ & 0.01 & 0.78$^{\dagger}$\\
+A1, encoder 1 & C, R adapters & 0.91$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.51$^{\dagger}$ & 0.23$^{*}$ & 0.05$^{\dagger}$ & 0.01 & 0.85$^{\dagger}$\\
+A1, encoder 1 & C, U adapters & 0.93$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.43$^{\dagger}$ & 0.26$^{*}$ & 0.04$^{*}$ & 0.00 & 0.75$^{\dagger}$\\
+A1, encoder 1 & R, base & 0.90$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.97$^{\dagger}$ & 0.49$^{\dagger}$ & 0.25$^{*}$ & 0.01$^{*}$ & 0.05$^{*}$ & 0.79$^{\dagger}$\\
+A1, encoder 1 & R, R adapters & 0.89$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.97$^{\dagger}$ & 0.57$^{\dagger}$ & 0.30$^{*}$ & 0.01$^{\dagger}$ & 0.07$^{*}$ & 0.84$^{\dagger}$\\
+A1, encoder 1 & U1, base & 0.93$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.41$^{\dagger}$ & 0.20$^{*}$ & 0.03 & 0.00 & 0.75$^{\dagger}$\\
+A1, encoder 1 & U1, U adapters & 0.94$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.98$^{\dagger}$ & 0.42$^{\dagger}$ & 0.23$^{\dagger}$ & 0.03 & 0.01 & 0.72$^{\dagger}$\\
+A1, encoder 1 & U2, base & 0.94$^{\dagger}$ & 0.99$^{\dagger}$ & 0.99$^{\dagger}$ & 0.99$^{\dagger}$ & 0.43$^{\dagger}$ & 0.14$^{*}$ & 0.05 & 0.02 & 0.75$^{\dagger}$\\
+A1, encoder 2 & C, base & 0.87$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.99$^{\dagger}$ & 0.33$^{\dagger}$ & 0.01 & $-$0.06$^{*}$ & 0.04$^{\dagger}$ & 0.97$^{\dagger}$\\
+A1, encoder 2 & C, R adapters & 0.88$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.99$^{\dagger}$ & 0.37$^{\dagger}$ & $-$0.03 & $-$0.07$^{\dagger}$ & 0.03$^{*}$ & 0.97$^{\dagger}$\\
+A1, encoder 2 & C, U adapters & 0.86$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.99$^{\dagger}$ & 0.31$^{\dagger}$ & 0.01 & $-$0.03$^{*}$ & 0.04$^{\dagger}$ & 0.97$^{\dagger}$\\
+A1, encoder 2 & R, base & 0.76$^{\dagger}$ & 0.98$^{\dagger}$ & 0.93$^{\dagger}$ & 0.98$^{\dagger}$ & 0.38$^{\dagger}$ & 0.27$^{\dagger}$ & $-$0.03$^{*}$ & 0.06$^{*}$ & 0.97$^{\dagger}$\\
+A1, encoder 2 & R, R adapters & 0.78$^{\dagger}$ & 0.98$^{\dagger}$ & 0.94$^{\dagger}$ & 0.98$^{\dagger}$ & 0.40$^{\dagger}$ & 0.24$^{\dagger}$ & $-$0.04$^{*}$ & 0.07$^{\dagger}$ & 0.97$^{\dagger}$\\
+A1, encoder 2 & U1, base & 0.94$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.99$^{\dagger}$ & 0.36$^{\dagger}$ & $-$0.08$^{*}$ & $-$0.02 & 0.04$^{*}$ & 0.96$^{\dagger}$\\
+A1, encoder 2 & U2, base & 0.94$^{\dagger}$ & 0.99$^{\dagger}$ & 0.98$^{\dagger}$ & 0.99$^{\dagger}$ & 0.39$^{\dagger}$ & $-$0.06$^{*}$ & 0.03 & 0.04$^{*}$ & 0.96$^{\dagger}$\\
+A1, encoder 2 & U2, U adapters & 0.94$^{\dagger}$ & 0.99$^{\dagger}$ & 0.97$^{\dagger}$ & 0.99$^{\dagger}$ & 0.37$^{\dagger}$ & $-$0.05 & 0.04 & 0.03 & 0.96$^{\dagger}$\\
+54E, encoder 1 & C, base & 0.98$^{\dagger}$ & 0.99$^{\dagger}$ & 0.99$^{\dagger}$ & 0.99$^{\dagger}$ & 0.47$^{\dagger}$ & $-$0.23$^{*}$ & 0.18$^{*}$ & 0.14$^{*}$ & 0.80$^{\dagger}$\\
+54E, encoder 1 & C, R adapters & 0.98$^{\dagger}$ & 1.00$^{\dagger}$ & 0.99$^{\dagger}$ & 1.00$^{\dagger}$ & 0.53$^{\dagger}$ & $-$0.26$^{*}$ & 0.13$^{*}$ & 0.09 & 0.87$^{\dagger}$\\
+54E, encoder 1 & C, U adapters & 0.98$^{\dagger}$ & 1.00$^{\dagger}$ & 0.99$^{\dagger}$ & 1.00$^{\dagger}$ & 0.54$^{\dagger}$ & $-$0.26$^{*}$ & 0.16$^{*}$ & 0.10 & 0.86$^{\dagger}$\\
+54E, encoder 1 & R, base & 0.10$^{*}$ & 0.25$^{*}$ & 0.25$^{*}$ & 0.07 & 0.13$^{\dagger}$ & 0.07 & $-$0.01 & 0.04$^{*}$ & $-$0.03$^{\dagger}$\\
+54E, encoder 1 & R, R adapters & 0.13$^{\dagger}$ & 0.30$^{*}$ & 0.30$^{*}$ & 0.06 & 0.22$^{\dagger}$ & 0.11 & 0.01$^{*}$ & 0.03$^{*}$ & $-$0.04$^{\dagger}$\\
+54E, encoder 1 & U1, base & 0.94$^{\dagger}$ & 0.97$^{\dagger}$ & 0.98$^{\dagger}$ & 0.99$^{\dagger}$ & 0.04$^{\dagger}$ & 0.24$^{\dagger}$ & 0.00 & 0.02$^{\dagger}$ & $-$0.01$^{*}$\\
+54E, encoder 1 & U1, U adapters & 0.94$^{\dagger}$ & 0.97$^{\dagger}$ & 0.98$^{\dagger}$ & 0.99$^{\dagger}$ & 0.06$^{\dagger}$ & 0.18$^{\dagger}$ & 0.02$^{*}$ & 0.03$^{*}$ & $-$0.01\\
+54E, encoder 1 & U2, base & 0.93$^{\dagger}$ & 0.97$^{\dagger}$ & 0.98$^{\dagger}$ & 0.85$^{\dagger}$ & 0.94$^{\dagger}$ & 0.94$^{\dagger}$ & $-$0.38$^{\dagger}$ & 0.90$^{\dagger}$ & 0.99$^{\dagger}$\\
+54E, encoder 2 & C, base & 0.92$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.98$^{\dagger}$ & 0.19$^{\dagger}$ & $-$0.23$^{\dagger}$ & 0.02$^{\dagger}$ & $-$0.00 & 0.97$^{\dagger}$\\
+54E, encoder 2 & C, R adapters & 0.93$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.98$^{\dagger}$ & 0.19$^{\dagger}$ & $-$0.26$^{\dagger}$ & 0.01$^{*}$ & 0.01 & 0.97$^{\dagger}$\\
+54E, encoder 2 & C, U adapters & 0.93$^{\dagger}$ & 0.99$^{\dagger}$ & 0.96$^{\dagger}$ & 0.98$^{\dagger}$ & 0.20$^{\dagger}$ & $-$0.25$^{\dagger}$ & 0.00 & $-$0.00 & 0.97$^{\dagger}$\\
+54E, encoder 2 & R, base & 0.06$^{*}$ & 0.11$^{\dagger}$ & 0.11$^{\dagger}$ & 0.19$^{\dagger}$ & 0.16$^{\dagger}$ & $-$0.05$^{\dagger}$ & 0.03$^{*}$ & 0.05$^{\dagger}$ & 0.01\\
+54E, encoder 2 & R, R adapters & 0.11$^{\dagger}$ & 0.16$^{\dagger}$ & 0.16$^{\dagger}$ & 0.23$^{\dagger}$ & 0.27$^{\dagger}$ & $-$0.05$^{\dagger}$ & $-$0.00 & 0.03$^{\dagger}$ & 0.00\\
+54E, encoder 2 & U1, base & 0.85$^{\dagger}$ & 0.45 & 0.91$^{\dagger}$ & 0.21 & 0.98$^{\dagger}$ & 0.97$^{\dagger}$ & $-$0.52$^{\dagger}$ & 0.97$^{\dagger}$ & 1.00$^{\dagger}$\\
+54E, encoder 2 & U2, base & 0.77$^{\dagger}$ & 0.91$^{\dagger}$ & 0.89$^{\dagger}$ & 0.96$^{\dagger}$ & 0.01 & 0.10$^{*}$ & 0.00 & $-$0.00 & 0.02\\
+54E, encoder 2 & U2, U adapters & 0.77$^{\dagger}$ & 0.92$^{\dagger}$ & 0.89$^{\dagger}$ & 0.96$^{\dagger}$ & 0.04 & 0.06$^{*}$ & 0.00 & $-$0.01 & 0.01\\
+\bottomrule\end{tabular}
