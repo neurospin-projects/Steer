@@ -23,6 +23,9 @@ e_() { ( cd "$S/$1" && shift && echo "+ std88 $* $(date +%T)" && python "$Z" run
 trained() { [ $F = 0 ] || { echo "FINISHED $f $v $s failures=$F (training) $(date)"; exit 1; }; echo "trained $(date)"; [ -z "$SKIP" ] || { echo "FINISHED $f $v $s failures=0 (training only)"; exit 0; }; }
 only() { [ -z "$TEST" ] || { echo "FINISHED $f $v $s test failures=$F $(date)"; exit $F; }; }
 [ "$f" = tri ] || export PYTHONPATH="$W/exp62_libs"; [ "$f" != mm ] || { export PYTHONPATH="$W/exp67_libs:$W/exp62_libs" OFFICIAL_CODE="$JOBSCRATCH/official"; cp -r "$W/exp62_/official" "$OFFICIAL_CODE"; }
+if [ -n "$MECH" ]; then X="$I/exp88/mech/${f}_${v}_s$s.pkl"; G=; case $v in P|A1|54E) export STD=none STEER_V2_OUT="$I";; esac      # MECH=1: mechanism of a trained model, also of the originals; MECH=fast: test on the short runs of job MSMOKE
+  [ "$MECH" != fast ] || { X="$I/exp88_smoke_$MSMOKE/mech/${f}_${v}_s$s.pkl"; G=--fast; [ $STD = none ] || export STEER_V2_OUT="$I/exp88_smoke_$MSMOKE/${f}_$v"; }
+  e_ exp88_standardisation mech88.py --source $f --model "$c@$s" --out "$X" $G; echo "FINISHED mech $f $v $s failures=$F $(date)"; exit $F; fi
 if [ -n "$CHECK" ]; then e_ exp88_standardisation check88.py; echo "FINISHED check $f $STD failures=$F"; exit $F; fi
 case $f in
 tri) cd "$STEER_V1_ROOT"; export OMP_NUM_THREADS=8; K="$O/checkpoints"; B="$K/steer_exp50_lr_${c}_s$s"; X=$c; [ $c != 54E ] || { X=A1; B="$K/steer_exp50_lr_A1_s$s"; }
