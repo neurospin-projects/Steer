@@ -1,0 +1,33 @@
+# Exp87 protocol: 54E on cortical folding x tractography with the STEER V1 protocol
+
+Requested by the user on 2027-01-01 ("run the exp54e on the steer_neuro dataset exactly like we did for the steer v1 protocol", "when training use num_preferences=5"). Written before any training.
+
+## Identical to V1 (steer_neuro, run family `last_stage_alpha0.25_club1.0_M5_ep20`)
+- Left central sulcus region, UK Biobank, 36,937 paired subjects, 16 kept out. Same two frozen encoders, same views and augmentation.
+- Adapters on the last stage and the final linear map (rank 15 %, alpha 4 for folding, 0.25 for tractography), heads 128 -> 64.
+- 20 epochs, batch 16, 5 of the 15 preferences per update, annealed from the centroid. AdamW 1e-3, weight decay 0.01, no schedule, no clipping.
+- Seeds 42, 43, 44, 45, 46. All are reported. The V1 files that keep the best 5 of 10 seeds are not used, for either method.
+- Read-out "dim" (64 values), three external tasks with the V1 functions: prematurity (ABCD, AUC), cognition (HCP, r), Isomap (HCP, r), 60 split seeds, 1000 permutations at the selected preference.
+- Preference: V1 consensus over the five seeds.
+
+## Replaced by 54E
+- Unique losses with negatives weighted by the other modality's reference, exclusive routing, encoder variance penalty with its usual calibration, no CLUB. Phases in the usual proportions: ordinary SimCLR for 3 epochs, ramp of 1, penalty from epoch 4 with a ramp of 1.
+- The encoders are frozen in V1, so the objective changes only adapters and heads. gamma is calibrated, as always, on the gradient of the base weights, here those of the adapted layers; they are not updated.
+- The penalty uses the encoder output divided by its norm, as always. The heads receive the output as in V1.
+
+## Questions and comparisons
+1. 54E against V1 with 5 preferences (same seeds) at each method's consensus preference, per task: mean and standard deviation over seeds, and the difference per seed. V1 with 4 preferences, GMC, CoMM, CLIP, FactorCL and the two frozen encoders are shown from the existing V1 files.
+2. Steering: span over the 15 preferences, rank correlation between seeds, selected preference.
+3. Training check: unique losses at the centroid (ordinary form, batches not yet used in the epoch), last epoch against the epoch before the penalty starts, limit +0.02 as on AV-MNIST. Reported, never used to drop a run.
+
+Secondary: the preference chosen on four seeds and scored on the fifth; the four heads [r1, u1, r2, u2].
+
+## Limits fixed in advance
+- The V1 consensus is chosen on the scores that are reported. This is kept for the comparison with V1; the leave-one-seed-out score shows its effect.
+- Prematurity has 33 positive subjects: differences below about 0.1 AUC are not resolved. Isomap labels come from the folding image. In V1 the frozen encoders alone were better than every trained model on each task (0.731, 0.148, 0.753).
+- Batch 16 leaves 15 other subjects to estimate the two parts of the variance, against 127 in the other 54E runs. `check87.py` measures how much cross-modal structure the penalty can see at 16, 64 and 128. The batch is not changed: the request is the V1 protocol.
+- Seeds measure training noise on fixed test subjects, not the uncertainty from the subjects.
+
+## Seen before the launch (checks and existing V1 logs; no new score)
+- `check87.py`, V1 seed 42: same heads as V1 (5e-5), exclusive routing, penalty gradient zero at the centroid. Share of variance predicted by the other modality: 0.037 (folding) and 0.041 (tractography) with 16 subjects, 0.043 and 0.039 with 128, about 0 with shuffled references. Batch 16 is enough for the penalty once the reference is trained.
+- V1 with 5 preferences learns little shared structure: L_R falls from 2.78 to 2.50-2.70 in 20 epochs (chance 2.77), and the tractography loss ends at chance or above in three of five seeds. 54E uses the shared heads as its reference, and the penalty starts at epoch 4, when this reference is still weak. This belongs to the V1 setting and is not changed.
