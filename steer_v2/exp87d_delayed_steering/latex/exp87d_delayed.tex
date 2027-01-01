@@ -1,0 +1,61 @@
+\documentclass[10pt]{article}\input{macros}
+\usepackage{adjustbox,pdflscape}\graphicspath{{../figures/}}
+\newcommand{\tab}[3]{\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\textwidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}}
+\newcommand{\ltab}[3]{\begin{landscape}\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\linewidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}\end{landscape}}
+\newcommand{\fig}[4]{\begin{figure}[tbp]\centering\includegraphics[width=#4\textwidth]{#1}\caption{#2}\label{fig:#3}\end{figure}}
+\title{Should steering start from the first update?\\[4pt]\large Experiment 87-D: TriFeature, MM-IMDb}\author{}\date{2 January 2027}
+\begin{document}\maketitle
+\begin{abstract}\noindent
+We test whether STEER improves when the representation is learned first, without any preference, and steered later. During the first 15\,\% of the training the delayed models see only the centroid and their adapters are frozen at zero; we verify that they are exactly preference-blind. Twelve new trainings, three seeds. Delaying does not help 54E on either dataset: no selected score or span improves in all three seeds, the selected scores of the private factors and of MM-IMDb fall by 0.5 to 1.9 points, and the span falls by 11\,\% on TriFeature texture and by one to two thirds on MM-IMDb. Without the penalty, delaying has almost no effect on MM-IMDb and costs 5 points of texture on TriFeature. We recommend to keep steering from the first update.
+\end{abstract}
+
+\section{Design}
+Until the end of the warm-up (epoch 30 of 200 on TriFeature, 15 of 100 on MM-IMDb) each update uses the centroid only, and the adapters receive no gradient and no weight decay. From the next update on, training is the original one: 15 preferences, adapters trained, same schedule, same start of the penalty. A1 and 54E are the existing runs.
+
+\paragraph{Blindness, checked in each run.} At the first steered update (540 on TriFeature, 3,645 on MM-IMDb) the largest entry of every adapter matrix $A$ is 0 and the largest difference between outputs at different preferences is 0, in all runs. At the last saved epoch of the blind phase the base and head weights are identical to those of P (largest difference 0). The delayed models are therefore P until steering starts.
+
+\paragraph{What the design does not separate.} The delayed adapters receive 15\,\% fewer updates and start at a lower learning rate. A difference can come from the delay itself or from the shorter training of the adapters.
+
+\paragraph{Reading.} Preferences are chosen on the validation scores of two seeds and scored on the third. One star: same sign in three seeds (consistent). Two stars: the 95\,\% $t$ interval also excludes zero (supported). No correction for the number of contrasts.
+
+\section{Results}
+\begin{center}\begin{tabular}{lrrrr}\toprule
+Selected score (span), 100\,\% & A1 & A1-delayed & 54E & 54E-delayed\\\midrule
+TriFeature, deformation & 76.0 (1.6) & 77.3 (1.7) & 79.1 (41.9) & 77.5 (39.8)\\
+TriFeature, texture & 65.4 (7.5) & 60.1 (6.0) & 67.8 (39.0) & 66.6 (34.6)\\
+MM-IMDb, weighted F1 & 61.2 (1.5) & 61.3 (1.5) & 61.4 (2.6) & 60.6 (0.9)\\
+MM-IMDb, mean AP & 60.2 (1.9) & 60.2 (1.8) & 60.0 (3.3) & 59.1 (2.2)\\\bottomrule\end{tabular}\end{center}
+\fig{exp87d_fig1_effects}{Delayed minus from the start, one point per seed. Top: score at the selected preference. Bottom: reproducible span.}{eff}{.95}
+
+\paragraph{54E: delaying is worse.} Selected score: deformation $-1.5$ (supported), texture $-1.1$, weighted F1 $-0.8$, mean AP $-0.8$ (consistent); at 5\,\% of the labels $-1.9$, $-0.5$ (mixed signs) and $-1.4$ for mean AP. Span: texture $-4.5$, weighted F1 $-1.7$, mean AP $-1.1$, all supported; deformation $-2.1$ with mixed signs. On MM-IMDb the preference is also less reproducible: rank correlation .74 against .93 for mean AP and .66 against .92 for weighted F1. On TriFeature it stays high (.86 and .93).
+
+\paragraph{A1: nearly neutral on MM-IMDb, mixed on TriFeature.} On MM-IMDb the selected scores change by 0.2 points or less. On TriFeature texture falls by 5.3 (supported) and deformation rises by 1.4 (consistent) at 100\,\%, but falls by 0.8 at 5\,\%.
+\fig{exp87d_fig2_landscapes}{Scores at the 16 preferences, 100\,\% of the labels, mean of three seeds.}{land}{.9}
+
+\paragraph{Losses.} On MM-IMDb 54E-delayed has clearly worse held-out losses: $L_R$ 3.80 against 3.63 at the centroid and 4.21 against 3.77 at R, $L_{U_1}$ .87 against .75 (Table~\ref{tab:loss}). The validation curves separate after the penalty starts, five epochs after steering (Figure~\ref{fig:dyn}). A1-delayed follows A1, so the damage needs the penalty.
+\fig{exp87d_fig4_validation_losses}{MM-IMDb: validation losses at the centroid. Thin lines: seeds.}{dyn}{.98}
+
+\paragraph{Shape in the unique heads.} Slightly more in 54E-delayed: $u_1$ at U1 59 / 68 against 57 / 67 (linear / MLP), $u_2$ at U2 52 / 54 against 46 / 48, consistent over seeds, not supported; chance 6.7 (Figure~\ref{fig:shape}, both test sets in Table~\ref{tab:shape}).
+\fig{exp87d_fig3_shape_in_unique_heads}{Shape read in the unique heads. One point per seed.}{shape}{.98}
+
+\paragraph{External methods.} 54E-delayed loses ground on MM-IMDb: in weighted F1 it is below FactorCL ($-0.4$) where 54E is above it ($+0.4$), and in mean AP it is $1.0$ below CoMM where 54E is level (Table~\ref{tab:ext}).
+
+\section{What is established}
+\textbf{Confirmed}: the delayed models are exactly blind before steering; delaying does not improve 54E in selected score, span or reproducibility on either dataset.\\
+\textbf{Exploratory}: the damage on MM-IMDb appears with the penalty.\\
+\textbf{Hypothesis}: when the penalty is calibrated, the delayed adapters have trained for only five epochs. The penalty then becomes stronger on encoder 1 (last gamma 10.5--14.2 against 7.1--9.4). A delay with a later penalty could behave differently; it was not tested and we do not propose it.\\
+\textbf{Limits}: three seeds; fewer adapter updates are confounded with the delay.
+
+\section{Recommendation}
+Keep steering from the first update. \textbf{Main paper}: one sentence in the method, with a reference to the appendix. \textbf{Appendix}: the table above, Figure~\ref{fig:eff} and Figure~\ref{fig:dyn}. The saving in time, about 3 to 4 minutes per training, does not justify the loss.
+
+\clearpage\appendix\section{Tables}
+\ltab{T2_effects}{Delayed minus from the start: mean (seeds 42, 43, 44). Last columns: effect of the penalty.}{eff}
+\ltab{T1_scores}{Scores: centroid / selected by V1 / selected by the regional consensus. SimCLR is an internal diagnostic baseline.}{sc}
+\tab{T4_spans_and_preferences}{Spans, rank correlation between seeds, and preferred points (weights of R / U1 / U2 in per cent).}{span}
+\ltab{T5_external}{Selected preference minus each external method, 95\,\% bootstrap intervals.}{ext}
+\ltab{T6_heldout_losses}{Held-out losses without preference weights; lower is better.}{loss}
+\ltab{T8_shape_in_unique_heads}{Shape in the unique heads, 3,000 / 200 images.}{shape}
+\tab{T7_trifeature_both_test_sets}{TriFeature on both test sets: centroid / selected / span.}{both}
+\tab{T9_gamma_and_cost}{Strength of the penalty for seeds 42, 43, 44 and minutes of one training on one H100.}{cost}
+\end{document}

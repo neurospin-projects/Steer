@@ -1,0 +1,70 @@
+\documentclass[10pt]{article}\input{macros}
+\usepackage{adjustbox,pdflscape}\graphicspath{{../figures/}}
+\newcommand{\tab}[3]{\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\textwidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}}
+\newcommand{\ltab}[3]{\begin{landscape}\begin{table}[p]\centering\caption{#2}\label{tab:#3}\begin{adjustbox}{max width=\linewidth,max totalheight=.84\textheight}\input{tables/#1}\end{adjustbox}\end{table}\end{landscape}}
+\newcommand{\fig}[4]{\begin{figure}[tbp]\centering\includegraphics[width=#4\textwidth]{#1}\caption{#2}\label{fig:#3}\end{figure}}
+\title{Are conditional negatives needed in STEER?\\[4pt]\large Experiment 86-N: TriFeature, MM-IMDb, AV-MNIST}\author{}\date{2 January 2027}
+\begin{document}\maketitle
+\begin{abstract}\noindent
+STEER uses conditional negatives in its two unique losses: images that are similar in the other modality count less as negatives. We replace them by ordinary negatives, with and without the variance penalty (18 new trainings, three seeds). The answer depends on what is measured. For the \emph{content of the unique heads} they are necessary: without them the shared factor of TriFeature stays readable in $u_2$ at its own vertex (98\,\%), even with the penalty; with both it falls to 46\,\%. For the \emph{scores} they are redundant on AV-MNIST and cost a little on MM-IMDb (0.3 to 0.7 points) and on TriFeature deformation. The cost on MM-IMDb is the same without the penalty, so it is not a conflict between the two. We recommend to keep them and to show the two-by-two table in the main paper.
+\end{abstract}
+
+\section{Design}
+In $L_{U_1}$ and $L_{U_2}$ each negative has the weight $(1-\rho)+\rho\,w_{ab}$, where $w_{ab}$ is a kernel on the reference of the other modality. The new models use weight 1 during the whole training. Everything else is unchanged, including the mined positives of TriFeature, the penalty and its calibration rule, 15 preferences per update and the seeds.
+
+\begin{center}\begin{tabular}{lcc}\toprule & no penalty & variance penalty\\\midrule ordinary negatives & A1-standard (new) & 54E-standard (new)\\ conditional negatives & A1 & 54E\\\bottomrule\end{tabular}\end{center}
+
+\paragraph{Rule fixed before training.} \emph{Necessary}: conditional negatives are better in all three seeds, with and without the penalty. \emph{Interference}: they are worse in all three seeds with the penalty. \emph{Redundant}: no consistent effect with the penalty. \emph{Mixed}: anything else. Consistent means the same sign in the three seeds (one star); supported means that the 95\,\% $t$ interval also excludes zero (two stars). Preferences are chosen on the validation scores of two seeds and scored on the third. Many contrasts are shown, without correction for their number.
+
+\section{Results}
+\subsection{Scores: small and mostly negative effects}
+\begin{center}\begin{tabular}{lrrrr}\toprule
+Selected preference, 100\,\% & A1-standard & A1 & 54E-standard & 54E\\\midrule
+TriFeature, deformation & 79.6 & 76.0 & 80.0 & 79.1\\
+TriFeature, texture & 63.2 & 65.4 & 67.5 & 67.8\\
+MM-IMDb, weighted F1 & 61.5 & 61.2 & 61.7 & 61.4\\
+MM-IMDb, mean AP & 60.5 & 60.2 & 60.5 & 60.0\\
+AV-MNIST, digit & 71.4 & 71.4 & 71.5 & 71.4\\\bottomrule\end{tabular}\end{center}
+With the penalty, conditional negatives change the selected score by $-0.9$ for deformation (supported), $+0.3$ for texture (mixed signs), $-0.3$ for weighted F1 (consistent), $-0.5$ for mean AP (supported) and $-0.1$ for the digit (mixed signs). At 5\,\% of the labels: $-1.5$, $-0.9$, $-0.5$ (mean AP, supported) and $+0.1$ (Figure~\ref{fig:eff}, Table~\ref{tab:eff}).
+\fig{exp86n_fig1_effects}{Effect of conditional negatives, one point per seed. Top: score at the selected preference. Bottom: reproducible span. Weighted F1 exists only at 100\,\% in the frozen protocol.}{eff}{.98}
+
+\paragraph{Is this interference with the penalty?} By the fixed rule, yes for deformation and for MM-IMDb (Table~\ref{tab:ver}). But the rule looks only at the sign with the penalty. On MM-IMDb the cost is also there \emph{without} the penalty ($-0.3$ in mean AP; $-0.7$ at 5\,\%), and the interaction is small ($-0.2$ at 100\,\%, $+0.3$ at 5\,\%). For deformation the cost is \emph{larger} without the penalty ($-3.6$ against $-0.9$). We therefore read it as a general cost of conditional negatives, not as a conflict between the two components.
+
+\subsection{Content of the unique heads: necessary}
+\fig{exp86n_fig3_shape_in_unique_heads}{Shape, the shared factor of TriFeature, read in the unique heads. One point per seed.}{shape}{.98}
+\begin{center}\begin{tabular}{lrrrr}\toprule
+Shape, 3,000 images, linear / MLP & A1-standard & A1 & 54E-standard & 54E\\\midrule
+$u_1$ at the vertex U1 & 82 / 89 & 68 / 79 & 76 / 80 & 57 / 67\\
+$u_2$ at the vertex U2 & 100 / 100 & 76 / 89 & 98 / 97 & 46 / 48\\
+$u_1$ at the centroid & 86 / 90 & 73 / 81 & 90 / 91 & 78 / 83\\
+$u_2$ at the centroid & 100 / 100 & 84 / 93 & 100 / 99 & 97 / 97\\\bottomrule\end{tabular}\end{center}
+At the own vertex the two components reinforce each other. In $u_2$ the penalty alone changes almost nothing (100 to 98), conditional negatives alone remove a part (100 to 76), both together give 46; the interaction is $-28.6$ with the linear and $-38.0$ with the MLP probe, supported. In $u_1$ it is smaller ($-5.0$ and $-3.6$). The 200-image test gives the same picture (Table~\ref{tab:shape}). This is a reduction, not a removal: chance is 6.7, and no new critic was trained. At the centroid, where the penalty cancels, shape stays readable in all models.
+
+\subsection{Steering and reproducibility}
+The steering of 54E does not depend on conditional negatives: the spans of 54E-standard are 40.0 (deformation) and 42.6 (texture), against 41.9 and 39.0, and the rank correlations between seeds are .89 and .96 against .91 and .95. Its consensus on TriFeature is exactly U1 and U2. On MM-IMDb conditional negatives widen the span (mean AP 3.3 against 2.4, consistent; at 5\,\% 4.1 against 3.1, supported). But a wider span there comes mostly from lower scores at the bad preferences, not from higher scores at the good ones (Figure~\ref{fig:land}).
+\fig{exp86n_fig2_landscapes}{Scores at the 16 preferences, 100\,\% of the labels, mean of three seeds.}{land}{.9}
+
+\subsection{Losses, external methods, AV-MNIST}
+\textbf{Losses} (Table~\ref{tab:loss}). On TriFeature the models trained with conditional negatives have the better weighted losses, as expected. The ordinary loss $L_{U_2}$ is lower for the models trained without them: they may use shape to tell images apart. \textbf{External methods} (Table~\ref{tab:ext}). The comparisons with FactorCL, CoMM, CLIP-style and GMC keep their sign at 100\,\% for 54E and 54E-standard, except mean AP against CoMM ($-0.1$ and $+0.4$, neither supported). On MM-IMDb both stay below SimCLR in mean AP ($-1.4$ and $-0.9$); in weighted F1 54E-standard is level with it ($-0.1$, not supported). \textbf{AV-MNIST} (Table~\ref{tab:av}). 54E-standard fails the stability rule in all three seeds, as 54E does: conditional negatives are not the cause of that failure.
+
+\section{What is established}
+\textbf{Confirmed}: conditional negatives are needed for lower shape in the unique heads, and the penalty needs them for its effect on $u_2$; they cost 0.3 to 0.7 points of mean AP on MM-IMDb; they do not cause the AV-MNIST failure.\\
+\textbf{Exploratory}: the reading of the wider span on MM-IMDb.\\
+\textbf{Hypothesis}: the cost in score is the price of giving up shared information, which also helps the probes. MM-IMDb has no labels of shared and private factors, so this cannot be checked there.\\
+\textbf{Limits}: three seeds; content is measured on one synthetic dataset; both probes still read shape far above chance.
+
+\section{Recommendation}
+Keep conditional negatives. Changing to 54E-standard because its test scores are slightly higher would be a choice made on test scores, and would give up the property that the unique heads are named after. \textbf{Main paper}: the two-by-two table of shape in the unique heads with the selected scores, and one sentence on the cost on MM-IMDb. \textbf{Appendix}: Figures~\ref{fig:eff} and \ref{fig:land}, all tables, the verdicts of the rule.
+
+\clearpage\appendix\section{Tables}
+\tab{T3_verdicts}{Verdict of the rule fixed in the protocol, higher is better. For the span of shape and for shape in the heads the direction has another meaning; see the text.}{ver}
+\ltab{T2_effects}{Conditional minus ordinary negatives: mean (seeds 42, 43, 44). Last columns: effect of the penalty.}{eff}
+\ltab{T1_scores}{Scores: centroid / selected by V1 / selected by the regional consensus. SimCLR is an internal diagnostic baseline.}{sc}
+\tab{T4_spans_and_preferences}{Spans, rank correlation between seeds, and preferred points (weights of R / U1 / U2 in per cent).}{span}
+\ltab{T5_external}{Selected preference minus each external method, 95\,\% bootstrap intervals.}{ext}
+\ltab{T6_heldout_losses}{Held-out losses without preference weights; lower is better.}{loss}
+\ltab{T8_shape_in_unique_heads}{Shape in the unique heads, 3,000 / 200 images; negative effect: less shape.}{shape}
+\tab{T7_trifeature_both_test_sets}{TriFeature on both test sets: centroid / selected / span.}{both}
+\tab{T9_gamma_and_cost}{Strength of the penalty for seeds 42, 43, 44 and minutes of one training on one H100.}{cost}
+\tab{T10_avmnist_stability}{AV-MNIST: unique losses at the centroid, each with the negatives used in training.}{av}
+\end{document}
