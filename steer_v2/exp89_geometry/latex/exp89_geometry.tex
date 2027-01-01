@@ -1,0 +1,208 @@
+\documentclass[10pt]{article}\input{macros}
+\graphicspath{{../figures/}}\newcommand{\Jsub}{J^{\mathrm{sub}}}\newcommand{\SNR}{\mathrm{SNR}}\newcommand{\diag}{\operatorname{diag}}\newcommand{\spn}{\operatorname{span}}
+\newcommand{\tab}[3]{\begin{table}[tbp]\centering\caption{#2}\label{tab:#3}\resizebox{\textwidth}{!}{\input{tables/#1}}\end{table}}
+\newcommand{\fig}[4]{\begin{figure}[tbp]\centering\includegraphics[width=#4\textwidth]{#1}\caption{#2}\label{fig:#3}\end{figure}}
+\title{What preference-dependent variance regularisation does\\ to the geometry of multimodal representations\\[4pt]\large Experiment 89, TriFeature}\author{}\date{1 January 2027}
+\usepackage{pdflscape}\begin{document}\maketitle
+
+\begin{abstract}\noindent
+STEER conditions two encoders on a preference $\lambda=(\lR,\lambda_{U_1},\lambda_{U_2})$. Its variant 54E adds a variance penalty to each encoder; A1 is the same model without the penalty. We ask what the penalty changes in the geometry of the outputs, and when this makes a factor easier to read. We use existing checkpoints only, on a data set whose three factors (shape, shared; deformation and texture, each private to one modality) are known, and we measure variance with the true factors, independently of the training estimator. Four findings. (i) The penalty moves variance between factors: at the vertex of a private factor it removes most of the shape variance of the corresponding encoder, and the freed budget goes to the private factor \emph{and} to unlabelled variation. Without the penalty the preference moves almost nothing. (ii) It does not separate the factor subspaces further: their overlap is already below chance without it. (iii) In the joint output of the four heads, the gain in class separation comes mainly from larger target variance for deformation and texture, and mainly from suppression of competing variance for shape. (iv) The gain in accuracy is larger with few labels for texture. Deleting shape after training reproduces about four fifths of the texture gain at 5\,\% of the labels, one fifth of the deformation gain, and little or none of either at 100\,\%; the rest requires training. We prove which of these effects follow from the penalty in a linear model, give the limit beyond which suppression cannot help, and give counterexamples. All results are on one synthetic data set with three seeds.
+\end{abstract}
+
+\section{Question and short answer}
+\emph{What does preference-dependent variance regularisation actually do to the geometry of multimodal representations, and under which conditions does this improve downstream factor accessibility?}
+
+\paragraph{What it does.} It reallocates a fixed budget of variance. An output of unit norm has total variance at most one, so what shape loses is available to the rest. The penalty decides how much shape remains; it does not choose what replaces it. The contrastive objectives, trained together with it, decide how the freed variance is divided between the target and the unlabelled residual.
+
+\paragraph{When it helps.} (a) The target must be present in the encoder in its own directions. (b) Shape must be a large part of the variance that competes with the target; if the residual dominates, the possible gain is small (Corollary~\ref{cor:limit}, Proposition~\ref{prop:ceiling}). (c) The number of labels must be small, or the directions of shape and target must overlap (Propositions~\ref{prop:few}--\ref{prop:over}). (d) The reference taken from the other modality must identify shape well. (e) The factor must not be readable only through its interaction with shape.
+
+\paragraph{Status of the statements.} \textbf{[Fixed]}: measure or test fixed in the protocol before the computations. \textbf{[Exploratory]}: added after the first results. \textbf{[Proved]}: in the stated model only. \textbf{[Hypothesis]}: not tested here. The accuracies were known before this study; the geometry was not.
+
+\section{Setting}
+\subsection{Data and models}
+Modality $i\in\{1,2\}$ shows a shape $S$ (15 classes, common to both) and a private factor: deformation $U_1$ (10) or texture $U_2$ (10). The held-out set has 3,000 images: all $15\times10\times10$ combinations, twice each, which makes the decomposition below exact. The 2,400 training images are balanced for every pair of factors. The 200-image test set is used for one-way quantities only.
+
+P is the plain model (no preference); A1 adds adapters conditioned on $\lambda$; 54E is A1 with the penalty. External methods: FactorCL, CoMM, GMC, a CLIP-style model; SimCLR is an internal diagnostic. Seeds 42, 43 and 44. Conditional models are evaluated at the centroid $C=(\frac13,\frac13,\frac13)$ and at the 15 points of a regular grid. R, U1 and U2 are its vertices. The main output is the four heads $[r_1,r_2,u_1,u_2]$; $[h_1,h_2]$, the encoders, is reported separately. The external encoders have 512 dimensions per modality, ours 256: absolute comparisons between methods are descriptive.
+
+\subsection{The penalty}
+For encoder $i$, with $V$ the total variance of its output, $B$ the part explained by a reference from the other modality and $W=V-B$,
+\begin{equation}\label{eq:pen}P_i(\lambda)=\gamma_i\,\frac{\ell_R(\lambda)\,W(h_i)+\ell_{U_i}(\lambda)\,B(h_i)}{V(h_i)+\varepsilon}.\end{equation}
+Both weights vanish at the centroid. At a private vertex the penalty is $B/V$, at R it is $W/V$. $B$ and $W$ are kernel estimates built on neighbours in the other modality. They are not mutual information, and no partial information decomposition is claimed. Their theory is in the companion document (Experiment 81).
+
+\subsection{Measures}
+Each block is divided by its norm; $b$ blocks are concatenated and divided by $\sqrt b$. The output $z$ then has $\E\norm{z}^2=1$, hence
+\begin{equation}\label{eq:budget}\norm{\E z}^2+V=1 .\end{equation}
+
+\paragraph{Variance decomposition.} With the true factors, $z=\mu+\sum_{e}f_e+\epsilon$ over the seven effects $e\in\{S,D,T,SD,ST,DT,SDT\}$. From the sums of squares $SS_e$, degrees of freedom $d_e$, and mean square $MS_0$ between the two copies of each combination,
+\begin{equation}\label{eq:anova}\widehat V_e=\frac{SS_e-d_e\,MS_0}{N},\qquad \widehat V_0=MS_0,\qquad V=\sum_e\widehat V_e+\widehat V_0 .\end{equation}
+Each $\widehat V_e$ is unbiased for independent images and can be slightly negative; nothing is clipped or forced to add up. $V_0$ contains everything without a label: size, position, colour and the rest.
+
+\paragraph{Class separation.} For factor $f$: between scatter $V_f$, within scatter $V_{\bar f}=V-V_f$, ratio $J_f=V_f/V_{\bar f}$. Let $U_f$ be the first nine left singular directions of the \emph{training} class means. On held-out images,
+\begin{equation}\psi_f=\frac{V_f(U_f)}{V_f},\qquad \phi_f=\frac{V_{\bar f}(U_f)}{V_{\bar f}},\qquad \Jsub_f=\frac{V_f(U_f)}{V_{\bar f}(U_f)} .\end{equation}
+$\psi_f$ is the part of the target captured, $\phi_f$ the leakage of competing variance into the target directions. The identity
+\begin{equation}\label{eq:attr}\Delta\log\Jsub_f=\underbrace{\Delta\log V_f}_{\text{A: amplification}}+\Delta\log\psi_f\underbrace{-\,\Delta\log V_{\bar f}}_{\text{B: suppression}}\underbrace{-\,\Delta\log\phi_f}_{\text{D: less leakage}}\end{equation}
+splits every change of class separation exactly. It is bookkeeping, not a causal model.
+
+\paragraph{Overlap.} $O_{fg}=\norm{U_f^\top U_g}_F^2/9$, compared with subspaces from permuted labels and with two halves of the training images for the same factor. Small overlap alone is not disentanglement: two factors can use orthogonal directions while one is still decodable from interactions.
+
+\paragraph{Uncertainty.} The unit is the seed. $^{\ast\ast}$: the paired 95\,\% $t$ interval excludes zero; $^{\ast}$: same sign in three seeds only. Three seeds give wide intervals, and no correction for multiple comparisons is made.
+
+\section{Theory}\label{sec:theory}
+\subsection{Existing results we use}
+The law of total variance and its kernel version \citep{daveiga2021kernel}; association measures based on kernels and nearest neighbours \citep{deb2020measuring,huang2022kernel}; few-example error of the nearest-mean rule, governed by distance between means, noise dimension and overlap of signal and noise \citep{sorscher2022}, with earlier small-sample theory in \citet{raudys1980}; accumulation of noise over many directions \citep{fan2008} and the failure of the full Fisher rule in high dimension \citep{bickel2004}; removal of a linearly decodable concept \citep{belrose2023}; covariance shrinkage \citep{ledoit2004}. None of these is a contribution of ours. What we add is their use to say when a penalty of the form~\eqref{eq:pen} can help, and the three statements on its flow and its ceiling.
+
+\subsection{What the penalty does alone}
+\begin{assumption}\label{ass:lin}$h=A_Sc_S+A_Uc_U+A_Ec_E$, where $c_S,c_U,c_E$ are centred, mutually uncorrelated, with identity covariance; $S$ shared, $U$ private, $E$ residual. The loadings are free parameters. The reference identifies $S$.\end{assumption}
+Then $B=\norm{A_S}_F^2$, $V_U=\norm{A_U}_F^2$, $V_E=\norm{A_E}_F^2$, $V=B+V_U+V_E$.
+
+\begin{proposition}[Flow of the penalty at a private vertex]\label{prop:flow}\emph{[Proved]} Under Assumption~\ref{ass:lin}, the gradient flow of $P=B/V$ satisfies: (i) every loading is only rescaled, $A_f(t)=a_f(t)A_f(0)$, so $\spn A_f$ and all overlaps are constant; (ii) $V$ is constant; (iii) $V_U/V_E$ is constant; (iv) the shape share $\beta=B/V$ follows
+\begin{equation}\label{eq:logistic}\dot\beta=-\frac4V\,\beta(1-\beta),\qquad \beta(t)=\frac{\beta_0e^{-4t/V}}{1-\beta_0+\beta_0e^{-4t/V}} .\end{equation}\end{proposition}
+\begin{proof}Since $\partial B/\partial A_S=\partial V/\partial A_S=2A_S$ and $\partial V/\partial A_f=2A_f$,
+\begin{equation}\dot A_S=-\frac{2(V-B)}{V^2}A_S,\qquad \dot A_f=+\frac{2B}{V^2}A_f\quad(f=U,E).\end{equation}
+Both are scalar multiples of the loading, which gives (i), and the scalar is the same for $U$ and $E$, which gives (iii). Next $\dot B=-4B(V-B)/V^2$ and $\dot V_U+\dot V_E=+4B(V-B)/V^2$, so $\dot V=0$. Dividing $\dot B$ by $V$ gives the logistic equation.\end{proof}
+\begin{remark}At R the penalty $W/V=1-\beta$ reverses every sign: shape grows, and target and residual shrink together. With codes of general covariance $\Sigma_f$ the update is $\dot A_f\propto A_f\Sigma_f$: the column space is still fixed (if $\Sigma_f$ is invertible), but not the weights inside it, and (iii) can fail.\end{remark}
+The flow, simulated from $\beta_0=0.585$, reaches $\beta=0.0202$ at the time where \eqref{eq:logistic} gives $0.0202$; $V$ changes by less than $0.02\,\%$ and the overlap not at all. The proposition has two consequences. The penalty \emph{alone} amplifies private factor and residual by the same factor: it is not selective. And specialisation does not require rotation.
+
+\begin{proposition}[Ceiling of pure suppression]\label{prop:ceiling}\emph{[Proved]} Under (iii), with $\kappa=V_U/V_E$ and shape share $\beta$,
+\begin{equation}\label{eq:ceiling}J_U(\beta)=\frac{(1-\beta)\,\kappa/(1+\kappa)}{1-(1-\beta)\,\kappa/(1+\kappa)}\ \le\ J_U(0)=\kappa .\end{equation}\end{proposition}
+\begin{proof}$V_U=(1-\beta)V\kappa/(1+\kappa)$ and $J_U=V_U/(V-V_U)$, decreasing in $\beta$; at $\beta=0$ the value is $\kappa$.\end{proof}
+Removing shape entirely cannot raise the ratio beyond target over residual. Beyond that, $\kappa$ itself must grow, and the penalty alone does not do it.
+
+\subsection{When suppression helps a classifier}
+Two classes with means $\mu_a,\mu_b$, $D=\mu_a-\mu_b$, common within-class covariance $N$ (competing factors and residual), and $m$ labels per class; an image goes to the nearest estimated mean.
+\begin{proposition}[Few-label signal-to-noise]\label{prop:few}\emph{[Proved for Gaussian classes; form known, \citealp{sorscher2022}]} For an image of class $a$ let $T=\norm{x-\hat\mu_b}^2-\norm{x-\hat\mu_a}^2$, correct when $T>0$. Then
+\begin{equation}\label{eq:snr}\SNR_m:=\frac{\E T}{\sqrt{\Var T}}=\frac{\norm D^2}{2\sqrt{\bigl(1+\tfrac1m\bigr)D^\top ND+\bigl(\tfrac2m+\tfrac1{m^2}\bigr)\tr N^2}} ,\end{equation}
+and the accuracy is approximately $\Phi(\SNR_m)$.\end{proposition}
+\begin{proof}Write $x=\mu_a+\xi$, $\hat\mu_a=\mu_a+\eta_a$, $\hat\mu_b=\mu_b+\eta_b$, independent, with covariances $N$, $N/m$, $N/m$. Then
+\begin{equation}T=\norm D^2+2D^\top\xi-2D^\top\eta_b-2\xi^\top\eta_b+2\xi^\top\eta_a+\norm{\eta_b}^2-\norm{\eta_a}^2 .\end{equation}
+The mean is $\norm D^2$, as the last two terms have equal means. Odd Gaussian moments vanish, so the terms are uncorrelated, with variances $4D^\top ND$, $\frac4mD^\top ND$, $\frac4m\tr N^2$, $\frac4m\tr N^2$ and $2\cdot\frac2{m^2}\tr N^2$. The sum is $4[(1+\frac1m)D^\top ND+(\frac2m+\frac1{m^2})\tr N^2]$. Only the last step, $\Phi$, is an approximation ($T$ is not Gaussian).\end{proof}
+The variance has two parts. $D^\top ND$ is noise \emph{along} the target and remains with any number of labels. $\tr N^2$ is noise in \emph{all} directions and disappears as $m$ grows. It is a sum of squared eigenvalues: a few strong directions, such as the 14 of shape, cost far more than the same variance spread out.
+
+\begin{corollary}[Suppression without overlap]\label{cor:orth}\emph{[Proved]} Let $N(t)=t^2N_S+N_R$ with $N_SD=0$ and $N_S,N_R$ commuting, $N_S\ne0$, $N_R\succ0$. Then $D^\top N(t)^{-1}D$ does not depend on $t$, while for every finite $m$, $\SNR_m$ strictly increases as $t$ falls.\end{corollary}
+\begin{proof}In a common eigenbasis, $D$ has no component where $N_S\ne0$, so $N(t)^{-1}D=N_R^{-1}D$ and $D^\top N(t)D=D^\top N_RD$. And $\tr N(t)^2=t^4\tr N_S^2+2t^2\tr N_SN_R+\tr N_R^2$ strictly increases with $t$.\end{proof}
+\begin{proposition}[Suppression with overlap]\label{prop:over}\emph{[Proved; standard]} For any $N_S\succeq0$, $N_R\succ0$, $D^\top N(t)^{-1}D$ does not increase with $t$; it strictly decreases if $N_SN_R^{-1}D\neq0$.\end{proposition}
+\begin{proof}$\frac{d}{d(t^2)}D^\top N^{-1}D=-D^\top N^{-1}N_SN^{-1}D\le0$, with equality at $t$ only if $N_SN(t)^{-1}D=0$; in that case $N_RN(t)^{-1}D=D-t^2N_SN(t)^{-1}D=D$, so $N(t)^{-1}D=N_R^{-1}D$ and $N_SN_R^{-1}D=0$.\end{proof}
+\begin{corollary}[Limit by the residual]\label{cor:limit}\emph{[Proved]} In Corollary~\ref{cor:orth}, the gain of complete suppression is
+\begin{equation}\frac{\SNR_m(0)}{\SNR_m(1)}=\sqrt{1+\frac{(\frac2m+\frac1{m^2})(\tr N_S^2+2\tr N_SN_R)}{(1+\frac1m)D^\top N_RD+(\frac2m+\frac1{m^2})\tr N_R^2}}\ ,\end{equation}
+which tends to 1 when $m\to\infty$, and when $N_R$ is multiplied by a growing factor.\end{corollary}
+Table~\ref{tab:sim} checks these statements by simulation.
+
+\begin{table}[tbp]\centering\caption{Simulation in 60 dimensions: accuracy of the nearest-mean rule (and $\Phi(\SNR_m)$) with the competing factor at full amplitude and removed; Fisher separation $\sqrt{D^\top N^{-1}D}$. Last line: $\SNR_8$ gain of complete suppression when $N_R$ is multiplied by 0.1, 1, 10, 100.}\label{tab:sim}\small
+\begin{tabular}{lrrrr}\toprule Case & $m=1$ & $m=8$ & $m=160$ & Fisher\\\midrule
+Orthogonal, full & .587 (.579) & .759 (.745) & .987 (.987) & 6.36\\ Orthogonal, removed & .758 (.755) & .971 (.971) & .999 (.999) & 6.36\\
+Overlapping, full & .579 (.577) & .713 (.710) & .833 (.833) & 4.59\\ Overlapping, removed & .755 (.755) & .972 (.971) & .999 (.999) & 6.36\\\midrule
+Gain, residual $\times$0.1 / 1 / 10 / 100 & \multicolumn{4}{r}{11.9 / 2.87 / 1.11 / 1.008}\\\bottomrule\end{tabular}\end{table}
+
+\subsection{When suppression does not help: counterexamples}\label{sec:counter}
+All are simulated ($n=200{,}000$).
+\begin{example}[Target readable only through shape]Let $z=(aS,\,SU)+$ noise with $S,U=\pm1$. $U$ is the product of the two coordinates. A reader with products has accuracy .999 at $a=1$, .843 at $a=0.3$ and .499 at $a=0$: removing the variance of shape destroys the target. In \eqref{eq:anova} this is the interaction term.\end{example}
+\begin{example}[Dependent factors]If $U$ agrees with $S$ in 90\,\% of cases, removing what the reference explains lowers the accuracy on $U$ from .984 to .690.\end{example}
+\begin{example}[The reader already removes shape]With four labels per class and shape in its own coordinate, lowering its amplitude from 1 to 0.3 raises the accuracy from .645 to .951 on raw coordinates, but only from .985 to .989 if each coordinate is standardised first. When shape is mixed over the coordinates, standardisation does not help (.645) and suppression does (.950). Our frozen probe standardises coordinates, so part of the theoretical gain may be absent in practice.\end{example}
+\begin{example}[Wrong reference]If a fraction $\delta$ of the reference weight falls on another shape (of $K$ equally likely), the estimated $B$ is attenuated (companion document): the penalty sees less shape than there is.\end{example}
+
+\section{Results}
+\subsection{The estimator used in training ranks outputs correctly \texorpdfstring{\textnormal{[Exploratory]}}{}}
+Over the 16 preferences, the training estimate $B/V$ and the true shape share \eqref{eq:anova} have a rank correlation of .99 to 1.00 for both encoders, in A1 and 54E. The level is too low: in encoder~1 of 54E, $B/V$ is .032, .971, .002 at $C$, R, U1 for true shares .112, .998, .021; in encoder~2, .090, .944, .002 at $C$, R, U2 for .221, 1.0, .004. The penalty therefore acted on the intended quantity, and the ground truth below is not circular.
+
+\subsection{Variance moves between factors \texorpdfstring{\textnormal{[Fixed]}}{}}
+\fig{exp89_fig1_variance_decomposition}{Ground-truth variance decomposition \eqref{eq:anova}, mean of three seeds. Left: absolute, in units of the unit-norm budget. Right: shares. Top: joint outputs. Bottom: single encoders. GMC and CoMM have little total variance because their outputs are concentrated around the mean.}{var}{.93}
+\tab{T1_variance_absolute}{Variance $\times100$ of the joint outputs (four heads for P, A1, 54E), mean $\pm$ standard deviation over seeds.}{var}
+\tab{T1b_variance_encoders_absolute}{Variance $\times100$ of each encoder.}{varenc}
+\textbf{Encoders} (Figure~\ref{fig:var}, Table~\ref{tab:varenc}). In 54E, encoder~1 goes from 9.4 (shape) and 20.6 (deformation) at the centroid to 1.9 and 23.0 at U1. Encoder~2 goes from 11.7 (shape) and 22.6 (texture) to 0.3 and 54.0 at U2. At R only shape remains, and the total falls to 7.6 and 1.2: the output is nearly constant apart from shape. In A1 the same moves are small. There is a cost: at the vertex of the \emph{other} private factor an encoder loses its own one. At U2 encoder~1 keeps 0.4 of deformation (total 15.3), and at U1 encoder~2 keeps 0.8 of texture (total 7.5). A wrong preference is therefore worse than none.
+
+\textbf{Residual.} At U1 the residual of encoder~1 grows from 49 to 63, more than deformation; at U2 that of encoder~2 from 18 to 30. This is what Proposition~\ref{prop:flow}(iii) predicts for the penalty alone. The ratio target/residual is a direct test of selectivity: it \emph{falls} for deformation in encoder~1 ($-.13^{\ast}$ in logarithm), and \emph{rises} for texture in encoder~2 ($+.36^{\ast\ast}$). Texture is selected beyond passive reallocation; deformation in the encoder is not.
+
+\textbf{Four heads.} Effects are weaker, because $r_1,r_2$ and the other unique head still carry shape: 34.0 at U1 and 27.5 at U2, for 45.4 at the centroid. Deformation goes from 5.6 to 6.7 and texture from 1.4 to 2.6 (Figure~\ref{fig:land}).
+\fig{exp89_fig2_variance_landscapes}{Variance $\times100$ of each factor in the four heads over the simplex, mean of three seeds. Same colour scale for A1 and 54E.}{land}{.9}
+
+\subsection{Shape is reduced, not removed}
+\begin{table}[tbp]\centering\caption{Shape accuracy read in each unique head, in \%: 3,000 held-out images [200 test images], mean of three seeds. Chance is 6.7.}\label{tab:shape}\small\input{tables/T9_shape_in_unique_heads}\end{table}
+Shape stays readable in both unique heads at their own vertices (Table~\ref{tab:shape}): 57\,\% (linear) and 67\,\% (MLP) in $u_1$ at U1, 46 and 48\,\% in $u_2$ at U2. Little variance is not little information. No removal and no disentanglement is claimed.
+
+\subsection{Classes become better separated, by different routes \texorpdfstring{\textnormal{[Fixed]}}{}}
+\fig{exp89_fig3_class_geometry}{Between- and within-class scatter of every method. Lines: constant ratio. Large markers: centroid (white edge) and own vertex of the factor (dark edge); small: the other preferences. A global shrinking moves a point along a line and changes no ratio.}{class}{.98}
+\tab{T2_classes}{Class geometry and accuracy, 3,000 held-out images. Scatter $\times100$. Ratio in subspace: $\Jsub$. Margin: $1000\,\times$ median distance to the closest wrong boundary of the frozen probe, in units of the root mean square radius. Accuracies in \%.}{class}
+\tab{T5_attribution}{Attribution \eqref{eq:attr} in natural logarithms. $C=A+\text{own capture}+B+D$.}{attr}
+For the four heads from centroid to vertex (Table~\ref{tab:attr}):
+\begin{itemize}[nosep]
+\item \textbf{deformation}: amplification $+.18^{\ast\ast}$, suppression $+.10^{\ast\ast}$, leakage $-.13^{\ast\ast}$, net $+.15^{\ast\ast}$;
+\item \textbf{texture}: amplification $+.62^{\ast\ast}$, suppression $+.10^{\ast\ast}$, leakage $-.13^{\ast}$, net $+.59^{\ast\ast}$;
+\item \textbf{shape} (at R): suppression $+1.64^{\ast\ast}$, amplification $+.46^{\ast\ast}$, leakage $-.72^{\ast\ast}$, net $+1.35^{\ast\ast}$.
+\end{itemize}
+Amplification is the largest term in all three seeds for the two private factors, suppression for shape. In the encoders, both are large for texture ($+.88^{\ast\ast}$ and $+.93^{\ast\ast}$); for deformation suppression is the largest ($+.39^{\ast\ast}$) but is cancelled by leakage ($-.50^{\ast\ast}$; net $.00$). In A1 every single term stays below .25, in both outputs. The comparison of 54E with A1 at the same vertex gives the same picture as the comparison of vertex with centroid. For the four heads the terms were recomputed after standardising the features and after centring and renormalising the rows: amplification of the private factors keeps its sign and significance.
+
+Amplification and suppression are two sides of one budget: by \eqref{eq:budget} a factor can only grow if something else shrinks. The attribution says which changed most in relative terms, not which caused the other.
+
+\subsection{The subspaces do not separate further \texorpdfstring{\textnormal{[Fixed]}}{}}
+\fig{exp89_fig4_subspace_overlap}{Overlap of the nine-dimensional subspaces of shape (S), deformation (D) and texture (T), four heads. Diagonal: same factor, two halves of the training images. Chance: permuted labels.}{over}{.98}
+The overlap between factors is .02 to .05 in P, in A1 and in 54E at the centroid, against .15 to .18 for permuted labels (Figure~\ref{fig:over}, Table~\ref{tab:over}). It does not fall at the vertices and rises at R, where the two private factors have almost no variance. Leakage \emph{increases} at the vertices (negative D). Reduced interference through direction is therefore not the mechanism. The diagonal is a warning: two halves of the training images agree only to .3--.7 for the private factors, so their subspaces are imprecise, and a fine rotation would not be detected.
+
+\subsection{Spectra and rank}
+\fig{exp89_fig7_spectra_and_formula}{Left, centre: eigenvalue spectra of the encoders (share of the total), with effective rank. Right: accuracy of the nearest-mean rule on real outputs against $\Phi(\SNR_m)$, averaged over pairs of classes.}{spec}{.98}
+At R the effective rank collapses to 4--5 in each encoder and to 82 in the four heads (248 at the centroid; Figure~\ref{fig:spec}). At U1 and U2 the four heads keep their rank (257, 278). Across preferences, rank is negatively associated with shape accuracy and positively with the two others (Table~\ref{tab:link}): it reflects which factor is present, and is not a quality score. Concentration was studied in Experiment~80, which found no magnitude shortcut. An output can be highly concentrated and still readable: CoMM has a mean cosine of .94 and GMC of 1.00 (Table~\ref{tab:share}), and CoMM still reads texture at 65\,\%.
+
+\subsection{Accuracy \texorpdfstring{\textnormal{(known before)}}{}}
+\tab{T4_against_others}{54E with the preference chosen by V1 consensus on the two \emph{other} seeds, against each method: differences in points, 3,000 held-out images, paired by seed.}{ext}
+\textbf{Against external methods} (Table~\ref{tab:ext}). 54E is above FactorCL, CoMM, GMC and the CLIP-style model on deformation at every label budget, by 26 to 50 points. On texture it is above GMC and the CLIP-style model everywhere; against FactorCL the advantage is 1.1 to 4.3 points and its interval always includes zero; against CoMM it is supported at 5 and 10\,\%, not at 100\,\%. SimCLR is numerically better on texture at 100\,\% (70.5 against 67.8; not supported). But P, which has no preference and no penalty, is already 24 points above FactorCL and CoMM on deformation: most of that advantage comes from the objectives and the heads, not from the preference.
+
+\textbf{Within STEER.} From centroid to vertex, 54E gains 3.3, 4.9 and 5.3 points on deformation and 10.0, 14.8 and 12.7 on texture at 100, 10 and 5\,\% of the labels. Table~\ref{tab:acc} has every seed, the regional consensus and the 200-image test set. That set gives the same order, with larger fluctuations: the deformation gain at 100\,\% is $+1.3$ there with one negative seed.
+
+\subsection{Which quantity follows accuracy? \texorpdfstring{\textnormal{[Fixed]}}{}}
+\fig{exp89_fig5_geometry_and_accuracy}{Geometry and accuracy at 5\,\% of the labels, four heads. Each point is one preference of one seed; orange: 54E (one shade per seed), blue: A1. The title gives the mean within-seed rank correlation for 54E. The 16 preferences are not independent, and the seeds, not the points, are the replicates.}{link}{.9}
+\tab{T6_link}{54E: rank correlation with accuracy over the 16 preferences, mean of the three within-seed values; in brackets, $R^2$ on a seed left out.}{link}
+In the four heads (Figure~\ref{fig:link}, Table~\ref{tab:link}), separation in the factor subspace has a rank correlation of .88--.97 with accuracy, the target variance $V_f$ .93--.96 for deformation but .68--.79 for texture, and the competing variance alone has the \emph{wrong} sign for the two private factors ($-.12$ to $-.45$). The discriminant ratio is the best (.85--.97) but is close to a classifier by construction. The same landscape is shared by all seeds, so these correlations partly express one common pattern; once the mean landscape over seeds is removed, $\Jsub$ keeps .84 (deformation) and .80 (texture) at 5\,\% of the labels in the four heads, and about .1 in the encoders. In the encoders, the seed-specific part is thus mostly unexplained. In A1 the range of every quantity is too small for prediction.
+
+\subsection{Where the few-label gain comes from}
+\textbf{The formula holds on real outputs.} For 3,465 combinations of output, factor and $m$, the accuracy of the nearest-mean rule differs from $\Phi(\SNR_m)$ by .021 on average (worst .13), with a correlation of .989. It overestimates at high accuracy (Figure~\ref{fig:spec}).
+
+\textbf{Split of the signal-to-noise \textnormal{[Exploratory]}.} At the number of labels per class of the 5\,\% budget, $\log\SNR$ of 54E rises by .25 for deformation (.18 signal, .08 noise) and .87 for texture (.62 and .26). Within the noise, $\tr N^2$ falls far more than the total $\tr N$: $-.24$ against $-.10$ for deformation, $-.55$ against $-.10$ for texture (logarithms). Total competing variance hardly changes, because the residual replaces shape; but the residual is spread over many directions, whereas shape was in few. This is the part of the benefit that Proposition~\ref{prop:few} attributes to concentrated variance.
+
+\textbf{Is deleting shape enough? \textnormal{[Exploratory]}}
+\fig{exp89_fig6_acquisition_and_suppression}{Left, centre: change of absolute variance from the centroid to the vertex in each encoder (dots: seeds). Right: gain in accuracy over the centroid, four heads, when the 14 shape directions are deleted after training, and at the trained vertex.}{acq}{.98}
+\tab{T7_removal}{Deleting the 14 directions of the shape class means (training labels) from every block at the centroid, then refitting the frozen probe. Control: the same number of directions from permuted labels. Accuracy in \%, 3,000 held-out images.}{rem}
+At the centroid of 54E we delete the 14 directions of the shape means, using all shape labels (Figure~\ref{fig:acq}, Table~\ref{tab:rem}). For texture at 5\,\% of the labels this gives $+10.0$ of the $+12.7$ points of the vertex; for deformation $+1.2$ of $+5.3$. At 100\,\% it gives $+1.4$ of $+10.0$ for texture and $-1.8$ against $+3.3$ for deformation. Deleting random directions of the same number does not reproduce the gains. So suppression of shape explains most of the few-label texture gain, as Corollary~\ref{cor:orth} says, and little of the rest. What remains is present only in the trained vertex: a stronger target in the encoder, acquired or preserved during training. In the encoders, deletion is numerically level with or above the vertex for deformation at 5\,\% (42.8 against 41.3).
+
+\section{Predictions fixed in advance}
+\begin{table}[h]\centering\caption{Predictions of the protocol.}\label{tab:pred}\small\begin{tabular}{p{.38\textwidth}p{.13\textwidth}p{.4\textwidth}}\toprule Prediction & Verdict & Evidence\\\midrule
+P1a. The penalty rescales without rotating: overlap changes little. & Confirmed & Overlap .02--.05 at $C$; no fall at any vertex. The subspaces are measured imprecisely.\\
+P1b. Hence suppression dominates. & Contradicted in the heads; partly true in the encoders & Amplification is the largest term for deformation and texture in the heads; suppression for shape and for deformation in encoders. The inference was wrong: with a fixed budget, suppression \emph{implies} amplification.\\
+P2. Gain larger at 5\,\% than at 100\,\% of the labels. & Confirmed for texture against A1; direction only otherwise & 54E$-$A1: $+8.3^{\ast\ast}$ (texture), $+2.5^{\ast}$ (deformation); vertex$-$centroid: $+2.7^{\ast}$, $+2.0^{\ast}$.\\
+P3. The residual is amplified too; no gain where it limits the target. & First part confirmed; second part not & Residual $+14$ in encoder~1, $+12$ in encoder~2. Deformation is limited by the residual and gains less, but it gains.\\
+P4. Few-label $\SNR$ explains few-label accuracy better than $V_f$ or $V_f/V$. & Undecided & Better for texture (.86 against .79 and .78), worse for deformation (.91 against .96 and .98).\\\bottomrule\end{tabular}\end{table}
+
+\section{Which mechanism?}
+\begin{table}[h]\centering\caption{Verdict per mechanism, four heads, 54E.}\label{tab:mech}\small\begin{tabular}{p{.36\textwidth}p{.15\textwidth}p{.15\textwidth}p{.15\textwidth}}\toprule & Shape & Deformation & Texture\\\midrule
+A. Absolute target variation & present & \textbf{largest} & \textbf{largest}\\ B. Suppression of competing variation & \textbf{largest} & present & present; sufficient for most of the few-label gain\\ C. Class separation & yes & yes, small & yes\\ D. Less interference by direction & no & no & no\\ \bottomrule\end{tabular}\end{table}
+The answer is \textbf{E, a combination} of A and B that increases C, without D. F (no geometric explanation) is rejected for the four heads, where a change of $\Jsub$ goes with a change of accuracy. For deformation in the encoders, $\Jsub$ does not change from centroid to vertex while accuracy at 100\,\% rises by about 2 points: there the protocol's measure does not explain the result.
+
+\section{Interpretation}
+\textbf{Reading the geometry of the other methods} (descriptive). The CLIP-style model spends 95\,\% of its variance on shape, and GMC 83\,\%: both align the modalities, and private factors are nearly absent. FactorCL and SimCLR keep texture (share 4.8 and 16.0\,\%) and little deformation (1.0 and 4.1\,\%). In P, 42\,\% of the variance is shape and 5.7\,\% deformation, the highest share of deformation outside the steered models. The preference moves 54E between these regimes: at R it resembles the CLIP-style model (88\,\% shape), at U2 it gives shape 31\,\% of the variance, as FactorCL does.
+
+\textbf{Why does A1 not move?} \textbf{[Hypothesis]} Its preference only weights contrastive losses, and each of them can be satisfied with shape variance present. The penalty is the only term that assigns a price to the variance of a factor. This agrees with the data but is not isolated here: 54E also trains under a different total objective.
+
+\textbf{Why is texture selected and deformation not?} \textbf{[Hypothesis]} In encoder~2 the target over residual ratio is already above one at the centroid (22.6/17.7), in encoder~1 it is far below (20.6/49.2), so equation~\eqref{eq:ceiling} leaves less room for deformation. Experiment~57 also found that rescaling explains deformation but not texture.
+
+\section{Limits}
+\begin{itemize}[nosep]
+\item One synthetic data set with independent factors, where a target exists for every preference. Nothing here shows that real tasks have this structure; MOSEI and UR-FUNNY gave no gain from preferences, and on AV-MNIST the penalty is harmful at some preferences.
+\item Three seeds; many comparisons without correction. Individual $^{\ast}$ marks should not be over-read.
+\item Propositions~\ref{prop:flow}--\ref{prop:ceiling} ignore the contrastive losses, the normalisation and non-linear encoders. They describe a tendency of the penalty.
+\item The attribution is an identity, the correlations are observational. Only the deletion test intervenes, and only after training.
+\item Interactions (3 to 7 units of variance in the four heads at $C$, U1 and U2) are not removed by the deletion, which acts on class means only.
+\item The vertex is the expected best preference, not always the best one: for texture at 5\,\%, a preference with a quarter of weight on R is 2.2 points better.
+\end{itemize}
+
+\section{What belongs in the paper}
+\textbf{Main paper.} Figure~\ref{fig:var} (variance decomposition), Figure~\ref{fig:acq} (acquisition, suppression and the deletion test), a reduced Table~\ref{tab:class} (deformation and texture), Table~\ref{tab:ext}, and Propositions~\ref{prop:flow} and~\ref{prop:few} with Corollary~\ref{cor:orth} in short form. Claim supported: \emph{the penalty lets the preference reallocate variance between known factors inside the encoders; this makes private factors easier to read, above all with few labels.}
+
+\textbf{Appendix.} Figures~\ref{fig:land}, \ref{fig:class}, \ref{fig:over}, \ref{fig:link} and~\ref{fig:spec}; Tables~\ref{tab:var}--\ref{tab:attr}, \ref{tab:link}--\ref{tab:rem}, \ref{tab:over}--\ref{tab:acc}; all proofs, the counterexamples, the check of the estimator, and Table~\ref{tab:pred} with its contradicted prediction.
+
+\textbf{Do not claim} disentanglement, removal of shape, orthogonalisation by the penalty, a link with mutual information, or that the gain over external methods on deformation is due to the preference.
+
+\bibliographystyle{plainnat}\bibliography{refs}
+\clearpage\appendix\section{Additional tables}
+\tab{T1_variance_share}{Shares of the variance (\%), participation ratio and mean cosine, joint outputs.}{share}
+\tab{T1b_variance_encoders_share}{Shares of the variance (\%), single encoders.}{shareenc}
+\tab{T8_overlap}{Overlap of subspaces. S-S, D-D, T-T: two halves of the training images.}{over}
+\begin{landscape}\begin{table}[p]\centering\caption{Accuracy of the frozen probe (\%), every method, budget and seed (42 / 43 / 44), and both test sets. Consensus: the preference used on a seed is chosen from the validation scores (cross-validation scores at 5 and 10\,\%) of the two other seeds.}\label{tab:acc}\resizebox{.82\linewidth}{!}{\input{tables/T3_accuracy_all}}\end{table}\end{landscape}
+\end{document}

@@ -44,3 +44,8 @@ Each prediction is reported as confirmed, contradicted or undecided.
 
 ## Uncertainty
 Mean and standard deviation over three seeds; differences paired by seed with 95 % t intervals. "Consistent" = same sign in three seeds; "supported" = interval excludes zero. Choice of the preference, where one is needed: validation consensus of the frozen protocol; vertices are fixed by design.
+
+## Added after the first look at the results (exploratory, 2027-01-01)
+1. Split of the change of the few-label signal-to-noise into signal and noise, with tr N^2 and tr N; absolute changes by component; ratio target / residual.
+2. **Post-hoc removal.** At the centroid, the 14 directions of the shape class means (training labels) are projected out of every block, which is then renormalised; the frozen probe is refitted. If this matches the vertex, removing shape is sufficient to explain the gain. It uses all shape labels: a diagnostic, not a competing method.
+3. Check of the training estimator against the true shape share (`estimator89.py`).
