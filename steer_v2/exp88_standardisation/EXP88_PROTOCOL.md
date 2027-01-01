@@ -41,6 +41,8 @@ Same equation, epsilon, batch statistics with gradient, 3,000 clean training sam
 5. **P-Std.** P has one preference, the centroid. The same batch statistics with gradient; one row at evaluation.
 6. TriFeature 54E continues from epoch 30 of an A1 run, as the original: here of an A1 run with the same standardisation. That run is not reported for FixedStd.
 
+**Numerical checks (synthetic inputs, real architectures, before training).** All 27 checks pass for the three datasets, PrefStd and FixedStd. In the first run, two kinds of check failed on AV-MNIST and one on TriFeature: outputs changed by up to 0.007 with the composition of the evaluation batch. The same checks in double precision give at most 7e-15, so this is rounding in single precision and not a dependence between rows; these two checks are now judged in double precision, and the single-precision value is printed.
+
 ## Design
 P, A1, 54E: original checkpoints and scores (15 preferences, seeds 42-44) of Exp67/69/72/75/78. New: P-Std, A1-PrefStd, 54E-FixedStd, 54E-PrefStd. 4 x 3 datasets x 3 seeds = 36 trainings. Everything else is unchanged (encoders, heads, adapters, losses, mined partners, kernel, penalty, routing, calibration rule, schedules, optimisers, augmentations, batches, splits, probes). gamma is recalibrated by the same rule; its values are reported.
 All seeds are reported. A run stops only for non-finite values. The Exp72 health rule is reported and gates nothing. Seeds 43 and 44 start after the smoke test and the numerical checks pass and seed 42 is numerically valid.

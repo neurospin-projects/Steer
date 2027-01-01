@@ -28,12 +28,17 @@ else:
     D = type("D", (), dict(dim={1: 3, 2: 5} if DS == "av" else {1: 768, 2: 768})); m = N.make(D, 42, dev, False); enc = lambda k, x, ls: P.encode_many(m, k, x, ls); raw = lambda k, x, ls: m[f"enc_m{k}"].std_raw(x, [(l_[0], l_[k]) for l_ in ls]); G = O.groups(m, True); x = sub(2 * B); save, load = (lambda p: N.save(m, p)), (lambda p: N.load(m, p))      # noqa: E731
 for n, p in [(n, p) for k in (1, 2) for n, p in m[f"enc_m{k}"].named_parameters()]:      # adapters are zero at the start: give them a size
     if any(f"A_{f}" in n for f in "ru"): torch.nn.init.normal_(p, std=.02)      # noqa: E701
+def dbl(f):
+    """f() with weights and inputs in double precision: rounding vanishes, a true dependence between rows or preferences stays"""
+    [v.double() for v in m.values()]; y = {k: x[k].double() for k in (1, 2)}; r = f(y); [v.float() for v in m.values()]; return r
+
+
 CL = sub(600); Z.DATA.update({k: (lambda k=k: iter(CL[k].split(200))) for k in (1, 2)}); Z.TRAIN = True; im = torch.arange(B, device=dev).repeat(2); [v.train(False) for v in m.values()]
 with torch.no_grad():
     for k in (1, 2):
         h, e = raw(k, x[k], LAMS), enc(k, x[k], LAMS); mu, var = Z.moments(h[0] if KIND == "fixed" else h); w = F.normalize((h - mu) / (var + 1e-3 * var.mean(-1, keepdim=True)).sqrt(), dim=-1); ck(f"equation of net87 M{k}", (w - e).abs().max() < 2e-4, float((w - e).abs().max()))
         z = Z.output(m[f"enc_m{k}"], x[k], [(l_[0], l_[k]) for l_ in LAMS]); q = slice(0, 1) if KIND == "fixed" else slice(None); ck(f"mean 0, variance var/(var+eps) M{k}", z[q].mean(1).abs().max() < 1e-3 and (z[q].var(1, unbiased=False) - (var / (var + 1e-3 * var.mean(-1, keepdim=True))).view(z[q].shape[0], -1)).abs().max() < 1e-3, (float(z[q].mean(1).abs().max()), float(z[q].var(1, unbiased=False).min())))
-        one = torch.cat([enc(k, x[k], [l_]) for l_ in LAMS]); ck(f"a preference alone = together with others M{k}", (one - e).abs().max() < 2e-4, float((one - e).abs().max()))
+        one = torch.cat([enc(k, x[k], [l_]) for l_ in LAMS]); q = dbl(lambda y: float((torch.cat([enc(k, y[k], [l_]) for l_ in LAMS]) - enc(k, y[k], LAMS)).abs().max())); ck(f"a preference alone = together with others M{k}", q < 1e-6, ("double", q, "single", float((one - e).abs().max()), "largest |mean|/sd", float((mu.abs() / (var + 1e-3 * var.mean(-1, keepdim=True)).sqrt()).max())))
         o = m[f"enc_m{k}"]; f = o.std_raw
         if DS != "tri": o.std_off = True; a = enc(k, x[k], LAMS); o.std_off = False; ck(f"switched off = original output M{k}", torch.equal(a, F.normalize(h, dim=-1)))      # noqa: E701,E702
         else: ck(f"raw output normalised = original output M{k}", torch.equal(type(o).head_mix_from_feat(o, x[k], .5, .25), F.normalize(f(x[k], [(.5, .25)])[0], dim=-1)))      # noqa: E701
@@ -56,7 +61,7 @@ else:
 t = tempfile.mkdtemp(); save(t); Z.TRAIN = False; [v.train(False) for v in m.values()]
 with torch.no_grad():
     for k in (1, 2):
-        L = [*GRID, C]; a = enc(k, x[k], L); ck(f"stored statistics: a row does not depend on its batch M{k}", (enc(k, x[k][:7], L) - a[:, :7]).abs().max() < 2e-4, float((enc(k, x[k][:7], L) - a[:, :7]).abs().max())); h = raw(k, CL[k], [C])[0].double(); ck(f"stored statistics = clean training samples M{k}", (m[f"enc_m{k}"].std_mean[15] - h.mean(0)).abs().max() < 1e-3 * h.std() + 1e-5); globals()[f"a{k}"] = a
+        L = [*GRID, C]; a = enc(k, x[k], L); q = dbl(lambda y: float((enc(k, y[k][:7], L) - enc(k, y[k], L)[:, :7]).abs().max())); ck(f"stored statistics: a row does not depend on its batch M{k}", q < 1e-6, ("double", q, "single", float((enc(k, x[k][:7], L) - a[:, :7]).abs().max()))); h = raw(k, CL[k], [C])[0].double(); ck(f"stored statistics = clean training samples M{k}", (m[f"enc_m{k}"].std_mean[15] - h.mean(0)).abs().max() < 1e-3 * h.std() + 1e-5); globals()[f"a{k}"] = a
     for v in m.values():
         for p in v.parameters(): p.add_(1.)      # noqa: E701
         if hasattr(v, "std_mean"): v.std_mean.zero_(); v.std_var.zero_(); v.std_ready.zero_()      # noqa: E701,E702
