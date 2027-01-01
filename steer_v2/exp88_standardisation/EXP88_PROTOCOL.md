@@ -72,3 +72,6 @@ Three seeds: a contrast is called consistent if the three seeds agree in sign, a
 | MM-IMDb | 1.3 h | 2.3 h | 2.8 h | 28 h |
 | TriFeature | 1.0 h | 1.0 h | 1.5 h | 15 h |
 About 63 GPU-hours with the evaluations, before the overhead of the standardisation. One H100 per run. Memory is measured in the smoke test. MOSEI is not launched.
+
+## Addition during the runs (2027-01-01, before any score was read)
+`eval50.py`, a secondary TriFeature evaluation inherited from the original runs, also reads three points halfway between the centroid and a vertex. They are outside the 16 points, so the PrefStd models have no statistics there and the step stopped with an error for the two PrefStd models of seed 42. Nothing else was affected: training, held-out losses, extraction at the 16 points and the Exp55, Exp69 and Exp75 evaluations had ended without error. PrefStd is now evaluated by `eval50.py` at the seven points of the grid (vertices, centroid, middles of the edges). Consequence: its "pooled" probe is fitted on 7 points instead of 10 and is not compared with the other models. `std88.py` is unchanged. Seeds 43 and 44 of these two variants were blocked by the error, had not started, and were resubmitted.

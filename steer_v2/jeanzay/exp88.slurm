@@ -27,6 +27,9 @@ if [ -n "$MECH" ]; then X="$I/exp88/mech/${f}_${v}_s$s.pkl"; G=; case $v in P|A1
   [ "$MECH" != fast ] || { X="$I/exp88_smoke_$MSMOKE/mech/${f}_${v}_s$s.pkl"; G=--fast; [ $STD = none ] || export STEER_V2_OUT="$I/exp88_smoke_$MSMOKE/${f}_$v"; }
   e_ exp88_standardisation mech88.py --source $f --model "$c@$s" --out "$X" $G; echo "FINISHED mech $f $v $s failures=$F $(date)"; exit $F; fi
 if [ -n "$CHECK" ]; then e_ exp88_standardisation check88.py; echo "FINISHED check $f $STD failures=$F"; exit $F; fi
+# eval50 also reads three points halfway between the centroid and a vertex, outside the 16 points. PrefStd has no statistics there (protocol: an error), so it is evaluated at the seven points of the grid. EV50=1: this step only
+PT=; [ $STD != pref ] || PT="--points R U1 U2 C R-U1 R-U2 U1-U2"
+if [ -n "$EV50" ]; then export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1; e_ steer_exp50 eval50.py --run "steer_exp50_${c}_s$s" --out "$O/steer_exp50/eval" --n-jobs 22 $PT; echo "FINISHED eval50 $f $v $s failures=$F $(date)"; exit $F; fi
 case $f in
 tri) cd "$STEER_V1_ROOT"; export OMP_NUM_THREADS=8; K="$O/checkpoints"; B="$K/steer_exp50_lr_${c}_s$s"; X=$c; [ $c != 54E ] || { X=A1; B="$K/steer_exp50_lr_A1_s$s"; }
   if [ -n "$TEST" ]; then r "$Z" train trifeature_$X --seed "$s" --until 2 --workers 20; if [ $c = 54E ]; then r "$Z" train trifeature_54E --seed "$s" --branch scratch --test-epochs 10 --workers 20; e_ exp74_heldout_losses loss74.py --source tri --models "54E@$s" --reps 1; fi; only; fi
@@ -36,7 +39,7 @@ tri) cd "$STEER_V1_ROOT"; export OMP_NUM_THREADS=8; K="$O/checkpoints"; B="$K/st
   export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1; n=${v}_s$s; q="$O/tri/$n"; mkdir -p "$q"; e_ exp74_heldout_losses loss74.py --source tri --models "$c@$s"; [ -f "$q/features/$n/audit.json" ] || e_ exp55_downstream extract55.py --name "$n" --ck "$N" --seed "$s" --out "$q" --workers 16
   for g in full cvlow cvrep labrep labels norm mlp cvrepmore; do r "$S/exp55_downstream/run55.py" --root "$q" --stage $g --models "$n" --n-jobs 24; done
   in_ exp69_unified_heads tri69.py --root "$q" --model "$n" --n-jobs 24; r "$S/exp75_matched_representation/tri75.py" --root "$q" --model "$n" --tag "$n" --n-jobs 23
-  [ $c = P ] || [ -f "$O/steer_exp50/eval/steer_exp50_${c}_s$s.json" ] || e_ steer_exp50 eval50.py --run "steer_exp50_${c}_s$s" --out "$O/steer_exp50/eval" --n-jobs 22;;
+  [ $c = P ] || [ -f "$O/steer_exp50/eval/steer_exp50_${c}_s$s.json" ] || e_ steer_exp50 eval50.py --run "steer_exp50_${c}_s$s" --out "$O/steer_exp50/eval" --n-jobs 22 $PT;;
 mm) cd "$S"; B="$O/exp67"; r "$Z" train exp67_mmimdb/train67.py --exp exp58 --config "$c" --seed "$s" $T; trained; e_ exp74_heldout_losses loss74.py --source mm --models "$m"; only
   export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1; e_ exp67_mmimdb eval67.py --model "$m" --root "$B"; e_ exp69_unified_heads eval69mm.py --model "$m" --root "$B" --out "$O/exp69/mm"; e_ exp69_unified_heads scores69mm.py --model "$m" --root "$B" --out "$O/exp69/mmscores"; e_ exp75_matched_representation mm75.py --model "$m" --root "$B" --out "$O/exp75/mm"
   for p in 0/3 1/3 2/3; do e_ exp68b_representations eval68b.py --model "$m" --part $p --root "$B" --out "$O/exp68b/eval"; done;;
