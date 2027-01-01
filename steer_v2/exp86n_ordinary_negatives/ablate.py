@@ -11,7 +11,7 @@ import sys
 import numpy as np
 import torch
 
-H = os.path.dirname(os.path.abspath(__file__)); ABL = os.environ.get("ABL", ""); sys.path[:0] = [os.path.join(H, "..", q) for q in ("steer_exp50", "steer_exp50_lr", "steer_exp54")]; C = (1 / 3,) * 3; NOW = dict(blind=False, step=None, first=None)
+H = os.path.dirname(os.path.abspath(__file__)); ABL = os.environ.get("ABL", ""); sys.path[:0] = [os.path.join(H, "..", q) for q in ("steer_exp50", "steer_exp50_lr", "steer_exp54", "exp48_conditional", "exp08_steer_preference", "exp07_final_benchmark")]; C = (1 / 3,) * 3; NOW = dict(blind=False, step=None, first=None)
 AD = ("A_r", "B_r", "A_u", "B_u"); is_ad = lambda n: any(s in n for s in AD)      # noqa: E731
 
 

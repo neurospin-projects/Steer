@@ -20,7 +20,7 @@ export STEER_V1_ROOT="$W/v1_snapshot" STEER_V2_OUT="$O" V1_CKPT_ROOT="$W/v1_ckpt
 export MB_DATA_CATALOG="$JOBSCRATCH/catalog.json"; D="$SCRATCH/data/multibench"; echo "{\"humor\":{\"path\":\"$D/humor/humor.pkl\"},\"mosi\":{\"path\":\"$D/mosi/mosi_data.pkl\"},\"sarcasm\":{\"path\":\"$D/sarcasm/sarcasm.pkl\"},\"mosei_multitask\":{\"path\":\"$D/mosei_multitask/mosei_multitask_data.pkl\"}}" > "$MB_DATA_CATALOG"
 S="$W/steer_v2"; m="$c@$s"; F=0; echo "run: $f $d $c seed $s -> $O"; r() { echo "+ $* $(date +%T)"; python "$@" || { F=$((F+1)); echo "FAILED: $*"; }; }; in_() { ( cd "$S/$1" && shift && echo "+ $* $(date +%T)" && python "$@" ) || { F=$((F+1)); echo "FAILED: $*"; }; }
 R85="$S/exp86n_ordinary_negatives/ablate.py"; p_() { [ $X = 86n ] || python "$R85" same "$@" || echo "COMPARISON WITH P NOT POSSIBLE"; }      # delayed runs: weights at the end of the blind phase against P
-; trained() { [ $F = 0 ] || { echo "FINISHED $f $d $c $s failures=$F (training) $(date)"; exit 1; }; echo "trained $(date)"; [ -z "$SKIP" ] || { echo "FINISHED $f $d $c $s failures=0 (training only)"; exit 0; }; }
+trained() { [ $F = 0 ] || { echo "FINISHED $f $d $c $s failures=$F (training) $(date)"; exit 1; }; echo "trained $(date)"; [ -z "$SKIP" ] || { echo "FINISHED $f $d $c $s failures=0 (training only)"; exit 0; }; }
 [ "$f" = tri ] || export PYTHONPATH="$W/exp62_libs"
 case $f in
 tri) cd "$STEER_V1_ROOT"; export OMP_NUM_THREADS=8; K="$O/checkpoints"; B="$K/steer_exp50_lr_A1_s$s"; r "$R85" check
