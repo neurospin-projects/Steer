@@ -16,5 +16,5 @@ cd "$W/steer_v2/exp87_neuro_54E"
 if [ -n "$VARS" ]; then                                             # Exp87b pilots, seed 41: VARS = name:arguments with + for spaces, comma-separated, one per array index
   IFS=, read -ra A <<< "$VARS"; IFS=: read -r n x <<< "${A[$s]}"; x="${x//+/ } --holdout 2000"; O="$W/icml_outputs/exp87/pilot/${n}_s41"; if [ -n "$TEST" ]; then O="$W/icml_outputs/exp87_smoke_$SLURM_ARRAY_JOB_ID/$n"; x="$x --epochs 10 --test-batches 12 --test-subjects 2000"; fi; echo "pilot $n: $x"; python train87.py --seed 41 --out "$O" $x
 elif [ -n "$TEST" ]; then O="$W/icml_outputs/exp87_smoke_$SLURM_ARRAY_JOB_ID/54E_m5_s$s"; python train87.py --seed "$s" --out "$O" --epochs 10 --test-batches 30 --test-subjects 2000 --stop-after 6 && python train87.py --seed "$s" --out "$O" --epochs 10 --test-batches 30 --test-subjects 2000
-else python train87.py --seed "$s" --out "$O"; fi
+else O="$W/icml_outputs/exp87/runs/${NAME:-54E}_m5_s$s"; python train87.py --seed "$s" --out "$O" ${EXTRA//+/ }; fi                       # Exp87b: NAME and EXTRA (arguments with + for spaces)
 echo "FINISHED seed $s exit $? $(date)"

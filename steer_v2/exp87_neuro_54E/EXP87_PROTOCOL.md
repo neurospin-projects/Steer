@@ -57,3 +57,21 @@ Pilots: seed 41 (not reported), 20 epochs, 2,000 UK Biobank subjects kept out fo
 Choice, on the held-out UK Biobank subjects only, at the last epoch: lowest mean of the six values loss / chance (L_R, L_U1, L_U2 with 128 subjects, each at the centroid and at its own vertex), among the variants whose L_U1 and L_U2 at the centroid do not rise by more than 0.02 from the epoch before the penalty starts; if none passes, the lowest mean, and this is said. No downstream score is computed for a pilot.
 Then: the chosen variant, seeds 42 to 46, same evaluation as above. The runs of the exact protocol are finished, evaluated and reported in any case.
 Limit: the chosen variant does not have the training protocol of V1. A difference with V1 or the baselines then mixes the protocol and the objective. Separating them needs a control without steering under the new protocol; to be decided with the user after the scores.
+
+# Addition 3 (2027-01-01): result of the pilots and final runs (before these runs)
+Seen at this point: the five pilots below and all downstream scores of 54E under the exact V1 protocol. No downstream score of a pilot.
+
+Held-out UK Biobank subjects (2,000), seed 41, last epoch. Losses with 128 subjects (chance 4.85 for L_R, 5.54 for L_U).
+| Pilot | Mean loss / chance | L_R centroid / R | L_U folding centroid / vertex | L_U tractography centroid / vertex | Variance at R, folding / tractography |
+|---|---|---|---|---|---|
+| exact | 0.556 | 4.73 / 4.61 | 0.56 / 0.62 | 3.53 / 3.13 | 0.000 / 0.000 |
+| fixed | 0.503 | 4.50 / 4.58 | 0.52 / 0.56 | 2.67 / 2.58 | 0.000 / 0.001 |
+| **pref** | **0.459** | 4.11 / 4.19 | 0.50 / 0.53 | 2.33 / 2.42 | 0.984 / 0.846 |
+| pref64 | 0.470 | 4.28 / 4.32 | 0.37 / 0.39 | 2.50 / 2.55 | 0.994 / 0.736 |
+| top64 | 0.652 | 4.77 / 4.83 | 0.58 / 0.53 | 4.85 / 4.75 | 0.997 / 0.875 |
+
+- All five pass the check on the unique losses. The rule selects `pref`: last-stage adapters, output standardised for each preference, batch 16. pref64 is close (0.470), one seed: the order of these two is not established.
+- Standardisation makes the variance at R high by construction. The evidence that information returns is the shared loss on held-out subjects, not this variance.
+- Adapters on top only do not learn shared or tractography information.
+
+Final runs: name 54Epref, seeds 42 to 46, all training subjects of V1 (nothing held out), otherwise the pilot. Same evaluation, same analysis; main comparison with V1 and with 54E under the exact protocol at each one's consensus preference, plus the mean over the 15 preferences (added after the exact-protocol results showed that the two can disagree). All seeds reported.
