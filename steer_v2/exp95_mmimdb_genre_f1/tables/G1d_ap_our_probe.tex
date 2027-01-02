@@ -1,0 +1,29 @@
+\begin{table}[t]\centering\caption{MM-IMDb, all 23 genres: average precision with our probe, 100\% of the labels, mean $\pm$ standard deviation of three seeds. STEER: four heads, preference chosen on validation films of the two other seeds. Bold: best; underlined: second.}\label{tab:G1d_ap_our_probe}
+\resizebox{\linewidth}{!}{\begin{tabular}{lccccccccccccc}\toprule
+Genre & Films & CLIP & GMC & Cross+Self & FactorCL & CoMM & SimCLR & DeCUR & FOCAL-noTemp & InfMasking & P & A1 & STEER V2 \\\midrule
+action & 1044 & \underline{68.9 $\pm$ 0.5} & 68.6 $\pm$ 0.5 & 68.7 $\pm$ 0.3 & \textbf{70.1 $\pm$ 0.3} & 68.4 $\pm$ 0.3 & 68.2 $\pm$ 0.9 & pending & 68.7 $\pm$ 0.6 & pending & 67.1 $\pm$ 0.4 & 68.1 $\pm$ 0.2 & 67.7 $\pm$ 0.6 \\
+adventure & 821 & 58.7 $\pm$ 1.3 & 58.0 $\pm$ 0.2 & \textbf{59.3 $\pm$ 0.3} & \underline{59.2 $\pm$ 0.4} & 58.4 $\pm$ 0.6 & 59.1 $\pm$ 0.4 & pending & 58.8 $\pm$ 0.4 & pending & 57.7 $\pm$ 0.2 & 57.3 $\pm$ 0.3 & 58.3 $\pm$ 0.7 \\
+animation & 306 & 81.7 $\pm$ 0.5 & 77.3 $\pm$ 1.2 & 81.0 $\pm$ 0.2 & \textbf{82.5 $\pm$ 0.4} & 79.1 $\pm$ 0.6 & \underline{82.1 $\pm$ 0.7} & pending & 81.4 $\pm$ 0.8 & pending & 79.2 $\pm$ 1.2 & 80.5 $\pm$ 0.9 & 79.8 $\pm$ 1.2 \\
+biography & 411 & 36.2 $\pm$ 1.7 & 34.8 $\pm$ 0.1 & 37.9 $\pm$ 1.5 & \underline{39.5 $\pm$ 1.5} & 35.7 $\pm$ 2.1 & \textbf{41.8 $\pm$ 0.6} & pending & 35.3 $\pm$ 0.5 & pending & 35.5 $\pm$ 1.5 & 37.2 $\pm$ 0.5 & 36.2 $\pm$ 3.2 \\
+comedy & 2611 & 80.0 $\pm$ 0.2 & 80.1 $\pm$ 0.3 & 80.0 $\pm$ 0.0 & \textbf{80.3 $\pm$ 0.2} & 79.3 $\pm$ 0.3 & \underline{80.1 $\pm$ 0.4} & pending & 80.0 $\pm$ 0.4 & pending & 79.3 $\pm$ 0.4 & 80.0 $\pm$ 0.3 & 79.5 $\pm$ 0.5 \\
+crime & 1163 & 62.6 $\pm$ 0.3 & 62.4 $\pm$ 0.4 & 64.3 $\pm$ 0.4 & \underline{64.6 $\pm$ 0.5} & 63.6 $\pm$ 0.4 & \textbf{65.2 $\pm$ 0.6} & pending & 63.8 $\pm$ 0.2 & pending & 62.4 $\pm$ 1.0 & 64.2 $\pm$ 0.7 & 63.6 $\pm$ 0.6 \\
+documentary & 629 & 78.4 $\pm$ 1.2 & 76.3 $\pm$ 0.6 & \underline{79.8 $\pm$ 0.6} & 78.6 $\pm$ 0.9 & 76.4 $\pm$ 0.5 & \textbf{81.0 $\pm$ 0.3} & pending & 78.3 $\pm$ 1.1 & pending & 76.0 $\pm$ 1.4 & 78.5 $\pm$ 0.3 & 78.5 $\pm$ 1.2 \\
+drama & 4142 & 83.3 $\pm$ 0.1 & 82.4 $\pm$ 0.2 & 82.8 $\pm$ 0.4 & \textbf{83.6 $\pm$ 0.2} & 82.8 $\pm$ 0.4 & \underline{83.6 $\pm$ 0.1} & pending & 83.1 $\pm$ 0.2 & pending & 82.4 $\pm$ 0.3 & 83.3 $\pm$ 0.1 & 83.0 $\pm$ 0.1 \\
+family & 518 & \underline{71.5 $\pm$ 1.0} & 70.8 $\pm$ 0.4 & 71.1 $\pm$ 0.1 & \textbf{71.9 $\pm$ 0.6} & 70.7 $\pm$ 0.3 & 69.3 $\pm$ 0.3 & pending & 71.1 $\pm$ 0.2 & pending & 69.1 $\pm$ 0.2 & 70.2 $\pm$ 0.2 & 69.7 $\pm$ 0.8 \\
+fantasy & 585 & 49.1 $\pm$ 1.5 & 47.1 $\pm$ 1.1 & \underline{49.3 $\pm$ 1.2} & 49.3 $\pm$ 1.7 & 48.3 $\pm$ 0.3 & 49.2 $\pm$ 0.9 & pending & \textbf{49.3 $\pm$ 0.5} & pending & 46.3 $\pm$ 0.4 & 47.7 $\pm$ 1.2 & 47.1 $\pm$ 1.5 \\
+film-noir* & 102 & \underline{37.2 $\pm$ 2.8} & 27.9 $\pm$ 2.0 & 32.0 $\pm$ 2.0 & \textbf{37.5 $\pm$ 2.0} & 32.1 $\pm$ 0.9 & 30.3 $\pm$ 1.0 & pending & 35.5 $\pm$ 0.9 & pending & 30.7 $\pm$ 3.8 & 31.5 $\pm$ 4.2 & 29.3 $\pm$ 2.9 \\
+history & 345 & 38.0 $\pm$ 1.2 & 37.6 $\pm$ 0.5 & \underline{40.7 $\pm$ 1.4} & 38.7 $\pm$ 0.9 & 40.6 $\pm$ 2.6 & \textbf{42.8 $\pm$ 0.9} & pending & 39.7 $\pm$ 0.3 & pending & 36.9 $\pm$ 1.5 & 37.1 $\pm$ 2.2 & 37.2 $\pm$ 1.2 \\
+horror & 825 & \underline{80.7 $\pm$ 0.1} & 80.3 $\pm$ 0.2 & 80.4 $\pm$ 0.6 & \textbf{81.0 $\pm$ 0.7} & 80.4 $\pm$ 0.3 & 80.3 $\pm$ 0.1 & pending & 80.4 $\pm$ 0.4 & pending & 80.1 $\pm$ 0.8 & 80.4 $\pm$ 0.4 & 80.6 $\pm$ 0.3 \\
+music & 311 & 53.0 $\pm$ 1.8 & 51.2 $\pm$ 1.9 & \textbf{54.6 $\pm$ 0.6} & 51.5 $\pm$ 2.0 & \underline{53.7 $\pm$ 1.1} & 53.0 $\pm$ 1.0 & pending & 53.0 $\pm$ 1.2 & pending & 50.4 $\pm$ 1.2 & 50.6 $\pm$ 1.5 & 51.3 $\pm$ 1.4 \\
+musical & 253 & \textbf{35.3 $\pm$ 1.7} & 31.9 $\pm$ 0.8 & 32.8 $\pm$ 1.3 & 34.2 $\pm$ 2.2 & 31.8 $\pm$ 1.3 & 32.4 $\pm$ 2.0 & pending & \underline{34.3 $\pm$ 0.9} & pending & 32.4 $\pm$ 0.6 & 31.5 $\pm$ 0.9 & 33.0 $\pm$ 0.8 \\
+mystery & 617 & 37.2 $\pm$ 0.2 & 34.7 $\pm$ 0.3 & 37.7 $\pm$ 0.2 & 35.7 $\pm$ 1.4 & \underline{38.2 $\pm$ 0.9} & \textbf{39.6 $\pm$ 0.5} & pending & 37.7 $\pm$ 1.1 & pending & 37.9 $\pm$ 0.1 & 37.8 $\pm$ 0.5 & 37.5 $\pm$ 0.6 \\
+romance & 1590 & 57.8 $\pm$ 0.2 & 57.8 $\pm$ 0.1 & 58.0 $\pm$ 0.3 & \underline{58.7 $\pm$ 0.2} & 58.4 $\pm$ 0.4 & \textbf{58.8 $\pm$ 0.3} & pending & 58.5 $\pm$ 0.8 & pending & 56.9 $\pm$ 0.1 & 58.2 $\pm$ 0.5 & 58.6 $\pm$ 0.8 \\
+sci-fi & 586 & \textbf{74.4 $\pm$ 0.9} & 72.0 $\pm$ 0.6 & 72.7 $\pm$ 0.3 & 73.6 $\pm$ 0.9 & 71.9 $\pm$ 0.8 & 73.6 $\pm$ 0.2 & pending & 73.4 $\pm$ 0.4 & pending & 72.2 $\pm$ 0.7 & \underline{73.9 $\pm$ 0.7} & 73.5 $\pm$ 0.8 \\
+short* & 142 & \underline{31.4 $\pm$ 2.8} & 25.1 $\pm$ 1.9 & 29.9 $\pm$ 1.5 & 30.0 $\pm$ 0.9 & 26.7 $\pm$ 3.0 & \textbf{32.1 $\pm$ 1.6} & pending & 28.0 $\pm$ 0.8 & pending & 25.9 $\pm$ 1.0 & 27.6 $\pm$ 3.3 & 25.4 $\pm$ 1.2 \\
+sport* & 191 & 69.9 $\pm$ 1.9 & 67.0 $\pm$ 0.6 & \textbf{70.5 $\pm$ 0.2} & 67.6 $\pm$ 0.6 & 68.9 $\pm$ 1.4 & \underline{70.5 $\pm$ 1.3} & pending & 69.8 $\pm$ 1.5 & pending & 67.2 $\pm$ 0.8 & 67.6 $\pm$ 0.7 & 69.1 $\pm$ 1.0 \\
+thriller & 1567 & 65.5 $\pm$ 0.2 & 65.3 $\pm$ 0.7 & 65.1 $\pm$ 0.3 & \underline{66.3 $\pm$ 0.3} & 66.0 $\pm$ 0.6 & \textbf{66.5 $\pm$ 0.1} & pending & 65.3 $\pm$ 0.4 & pending & 64.5 $\pm$ 0.2 & 65.9 $\pm$ 0.3 & 65.8 $\pm$ 0.2 \\
+war & 401 & \underline{68.6 $\pm$ 1.0} & 67.2 $\pm$ 0.9 & 68.3 $\pm$ 0.9 & 67.8 $\pm$ 1.4 & 67.9 $\pm$ 0.5 & \textbf{70.0 $\pm$ 0.0} & pending & 67.2 $\pm$ 0.8 & pending & 66.0 $\pm$ 1.3 & 67.1 $\pm$ 0.3 & 66.1 $\pm$ 2.6 \\
+western* & 210 & \textbf{83.6 $\pm$ 1.4} & 81.8 $\pm$ 1.4 & 81.8 $\pm$ 0.5 & 81.3 $\pm$ 1.9 & 83.3 $\pm$ 0.7 & 82.3 $\pm$ 0.7 & pending & \underline{83.4 $\pm$ 0.5} & pending & 81.5 $\pm$ 0.4 & 81.3 $\pm$ 0.9 & 81.0 $\pm$ 1.2 \\
+\bottomrule\end{tabular}}
+\\[2pt]{\footnotesize * fewer than 250 test films. Pending: training still running; the column fills by the same code.}
+\end{table}

@@ -1,0 +1,24 @@
+Genre,A steering,B preference,A and B,C against FactorCL and CoMM,C against every external,C against every external and SimCLR,Supported over,Significantly below
+action,no,no,no,no,no,no,none,none
+adventure,no,no,no,yes,no,no,none,none
+animation,no,yes,no,no,no,no,none,none
+biography,yes,yes,yes,no,no,no,none,SimCLR
+comedy,yes,yes,yes,no,no,no,none,none
+crime,yes,no,no,yes,yes,yes,none,none
+documentary,yes,yes,yes,yes,no,no,"CLIP, FOCAL-noTemp",none
+drama,yes,no,no,no,no,no,"CLIP, GMC, FOCAL-noTemp",none
+family,no,no,no,no,no,no,none,FactorCL
+fantasy,yes,no,no,no,no,no,none,none
+film-noir*,no,no,no,no,no,no,none,none
+history,no,no,no,yes,no,no,FactorCL,none
+horror,no,no,no,no,no,no,FOCAL-noTemp,none
+music,no,no,no,yes,no,no,none,none
+musical,no,no,no,yes,no,no,FactorCL,none
+mystery,yes,no,no,no,no,no,GMC,SimCLR
+romance,no,yes,no,no,no,no,CLIP,none
+sci-fi,no,no,no,yes,yes,yes,CoMM,none
+short*,yes,no,no,yes,no,no,Cross+Self,none
+sport*,no,no,no,yes,yes,no,CoMM,none
+thriller,yes,no,no,yes,yes,no,CLIP,none
+war,yes,no,no,yes,no,no,none,none
+western*,no,no,no,no,no,no,none,none

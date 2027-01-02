@@ -2,12 +2,12 @@
 \usepackage[a4paper,margin=2.1cm]{geometry}\usepackage{booktabs,graphicx,amsmath,hyperref,caption,placeins,textcomp}\usepackage[utf8]{inputenc}\captionsetup{font=small}\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
 \title{EXP95. MM-IMDb genre by genre: the F1 advantage of STEER depends on the released probe}\author{}\date{2 January 2027}
 \begin{document}\maketitle
-\textbf{Status.} Complementary analysis, motivated by a discrepancy already observed between F1 and AP. Protocol frozen before the new scores. No network was trained. Not complete yet: Cross+Self, DeCUR, InfMasking (training still running); their columns are added by the same code.
+\textbf{Status.} Complementary analysis, motivated by a discrepancy already observed between F1 and AP. Protocol frozen before the new scores. No network was trained. Not complete yet: DeCUR, InfMasking (training still running); their columns are added by the same code.
 
 \section*{Answers}
 \begin{enumerate}
 \item \textbf{Why better on F1 and worse on AP?} The two tables used two different classifiers. The F1 table came from the released CoMM probe, the AP table from ours. Against CoMM the measure hardly matters: with the released probe STEER is ahead on F1 (+0.9 [+0.3, +1.5]) and on AP (+1.1 [+0.6, +1.6]); with our probe the difference is +0.0 [-0.3, +0.2] on F1 and -0.5 [-0.9, -0.1] on AP. Against FactorCL the same released scores give +1.1 [+0.5, +1.7] on F1 at threshold 1/2 but -2.4 [-2.9, -1.9] on AP: FactorCL orders the films better, its decisions are more cautious (recall 44 against 47), and its advantage returns when the threshold is chosen on validation films (-2.2 [-2.7, -1.7]).
-\item \textbf{Genres where STEER has the higher F1} (released probe, higher / supported / supported in the other direction, of 23): CLIP-style 13/4/0, GMC 19/2/0, Cross+Self 16/3/0, FactorCL 14/2/1, CoMM 17/2/0, FOCAL-noTemp 16/3/0, SimCLR 4/0/2. Above every external method of the main table: 5 genres numerically (adventure, crime, sci-fi, sport, thriller), 0 supported.
+\item \textbf{Genres where STEER has the higher F1} (released probe, higher / supported / supported in the other direction, of 23): CLIP-style 13/4/0, GMC 19/2/0, Cross+Self 11/1/0, FactorCL 14/2/1, CoMM 17/2/0, FOCAL-noTemp 16/3/0, SimCLR 4/0/2. Above every external method of the main table: 4 genres numerically (crime, sci-fi, sport, thriller), 0 supported.
 \item \textbf{Does a preference per genre improve macro F1?} No. Against one common preference -0.16 [-0.51, +0.20], against the centroid +0.11 [-0.26, +0.48]. The common preference gains +0.27 [-0.14, +0.71] over the centroid.
 \item \textbf{More reproducible under F1?} No, less. Genres with reproducible steering and preference: 3 of 23 with F1, 8 with AP of the same probe, 15 with AP of our probe (the earlier result, found again). Mean rank correlation between seeds 0.22, 0.35 and 0.53.
 \item \textbf{Genres with the strongest evidence for steering:} biography, documentary. They pass with F1 and with AP of both probes. With F1 alone: biography, comedy, documentary. In none of them does STEER have the highest F1.
@@ -25,7 +25,7 @@ Neither uses test films for C, threshold, preference or epoch. The released CoMM
 \begin{center}\small\resizebox{\linewidth}{!}{\begin{tabular}{lccccc}\toprule STEER minus & Released, F1 & Released without final fit, F1, validation threshold & Released, AP & Our probe, F1 & Our probe, AP\\\midrule
 CLIP-style & +0.1 [-0.5, +0.7] & +2.1 [+1.7, +2.6] & +2.7 [+2.2, +3.2] & -3.0 [-3.3, -2.8] & -1.4 [-1.8, -1.0] \\
 GMC & +1.4 [+0.8, +2.0] & +0.1 [-0.5, +0.5] & +0.4 [-0.2, +0.9] & -0.6 [-0.9, -0.4] & +0.6 [+0.1, +1.1] \\
-Cross+Self & +1.5 [+0.7, +2.3] & -0.7 [-1.4, -0.1] & +0.1 [-0.5, +0.8] & -2.3 [-2.6, -1.9] & -1.3 [-1.8, -0.8] \\
+Cross+Self & +1.4 [+0.7, +2.0] & -0.7 [-1.2, -0.2] & +0.1 [-0.5, +0.6] & -2.1 [-2.4, -1.9] & -1.2 [-1.6, -0.7] \\
 FactorCL & +1.1 [+0.5, +1.7] & -2.2 [-2.7, -1.7] & -2.4 [-2.9, -1.9] & -2.4 [-2.7, -2.1] & -1.4 [-1.8, -0.9] \\
 CoMM & +0.9 [+0.3, +1.5] & +1.1 [+0.6, +1.6] & +1.1 [+0.6, +1.6] & +0.0 [-0.3, +0.2] & -0.5 [-0.9, -0.1] \\
 FOCAL-noTemp & +0.7 [+0.1, +1.3] & +2.7 [+2.2, +3.2] & +3.3 [+2.8, +3.8] & -3.0 [-3.3, -2.7] & -1.0 [-1.4, -0.6] \\
@@ -41,7 +41,7 @@ Mean of 23 genres, one preference per genre, 95~\% interval over films. At the c
 \begin{center}\small\begin{tabular}{lccccc}\toprule STEER against & Released F1, per genre & Released F1, common & Released AP & Our probe F1 & Our probe AP\\\midrule
 CLIP-style & 13 / 4 / 0 & 15 / 4 / 0 & 19 / 15 / 0 & 1 / 0 / 15 & 5 / 0 / 2 \\
 GMC & 19 / 2 / 0 & 20 / 2 / 0 & 14 / 4 / 0 & 11 / 0 / 1 & 16 / 0 / 0 \\
-Cross+Self (1 seed) & 16 / 3 / 0 & 15 / 1 / 0 & 9 / 0 / 1 & 3 / 0 / 10 & 5 / 0 / 2 \\
+Cross+Self & 11 / 1 / 0 & 17 / 1 / 0 & 8 / 1 / 0 & 5 / 0 / 8 & 6 / 0 / 0 \\
 FactorCL & 14 / 2 / 1 & 15 / 1 / 0 & 2 / 0 / 10 & 2 / 0 / 14 & 2 / 0 / 2 \\
 CoMM & 17 / 2 / 0 & 18 / 1 / 0 & 21 / 0 / 0 & 14 / 3 / 4 & 10 / 0 / 0 \\
 FOCAL-noTemp & 16 / 3 / 0 & 15 / 5 / 0 & 23 / 16 / 0 & 1 / 0 / 15 & 6 / 0 / 1 \\

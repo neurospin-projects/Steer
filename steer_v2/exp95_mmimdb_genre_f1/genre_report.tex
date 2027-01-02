@@ -1,0 +1,92 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=1.8cm]{geometry}\usepackage{booktabs,graphicx,amsmath,hyperref,caption,placeins,pdflscape}\usepackage[utf8]{inputenc}\captionsetup{font=small}\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
+\title{EXP95. MM-IMDb genre by genre: no supported win over every competitor}\author{}\date{\today}
+\begin{document}\maketitle
+\textbf{Status.} Analysis of stored scores; no network was trained. It follows results already seen, so it is descriptive. Selection rules, criteria and statistics are those frozen in Exp69 and Exp95. Pending: DeCUR, InfMasking (training); their columns fill by the same code.
+
+\section*{Answers}
+\begin{enumerate}
+\item \textbf{Which genres does STEER win against every competitor?} With statistical support: none. By mean F1 only: crime, sci-fi, sport, thriller (external methods); with SimCLR included: crime, sci-fi. With 7 methods of equal quality, each would be first on about 3.3 of 23 genres by chance.
+\item \textbf{Which genres meet the three objectives?} F1, released probe: none. AP, released probe: thriller (the margin is not supported). Our probe: none.
+\item \textbf{Do genres choose different regions?} With F1 and the released probe this is not shown: choices of two seeds for one genre are 0.45 apart, choices for two different genres 0.45 ($p=0.42$); among the genres with the highest mean 0.42 against 0.41 ($p=0.66$). With AP and our probe it is: 0.29 against 0.37 ($p=0.0004$). Most reproducible choices lie between R and U2 (plot).
+\item \textbf{Robust enough to highlight?} Steering and reproducible preference, yes, as properties of the representation: biography in the four protocols, crime, documentary, thriller in three. Superiority on single genres, no.
+\item \textbf{What can be claimed?} One pretrained STEER model has usable preference effects on many genres. With the released probe its mean F1 is above FactorCL and CoMM. It is below SimCLR, and the advantage disappears with our probe. A preference per genre does not improve on one global preference (macro F1 -0.16 [-0.51, +0.20]).
+\end{enumerate}
+
+\section*{Counts of Exp95, by name (F1, released probe)}
+\begin{center}\small\begin{tabular}{lp{7.6cm}p{3.6cm}p{3cm}}\toprule Against & STEER has the higher mean & supported & significantly below \\\midrule
+CLIP & 13: action, adventure, comedy, crime, documentary, drama, history, horror, romance, sci-fi, sport, thriller, war & documentary, drama, romance, thriller & none \\
+GMC & 19: adventure, animation, biography, comedy, crime, documentary, drama, fantasy, film-noir, history, horror, musical, mystery, romance, sci-fi, short, sport, thriller, war & drama, mystery & none \\
+Cross+Self & 11: animation, crime, drama, film-noir, horror, musical, mystery, sci-fi, short, sport, thriller & short & none \\
+FactorCL & 14: adventure, crime, documentary, fantasy, history, music, musical, mystery, romance, sci-fi, short, sport, thriller, war & history, musical & family \\
+CoMM & 17: adventure, animation, biography, comedy, crime, documentary, drama, film-noir, history, horror, music, musical, sci-fi, short, sport, thriller, war & sci-fi, sport & none \\
+FOCAL-noTemp & 16: action, adventure, animation, comedy, crime, documentary, drama, family, horror, music, romance, sci-fi, short, sport, thriller, war & documentary, drama, horror & none \\
+SimCLR & 4: crime, drama, romance, sci-fi & none & biography, mystery \\
+\bottomrule\end{tabular}\end{center}
+First version of Exp95, highest mean on five genres: adventure, crime, sci-fi, sport, thriller. Now: crime, sci-fi, sport, thriller. The change comes from seeds 43 and 44 of Cross+Self. Scores: Table~\ref{tab:G3_highest_mean}.
+
+\section*{Intersection of the objectives}
+A: steering. B: reproducible preference. Supported: Holm over 23 genres and three seeds of three. No minimum gain over the centroid is required.
+\begin{center}\small\begin{tabular}{p{3.9cm}p{3cm}p{3cm}p{3.3cm}p{3.3cm}}\toprule Set & F1, released & AP, released & F1, our probe & AP, our probe \\\midrule
+A and B & biography, comedy, documentary & biography, comedy, crime, documentary, drama, mystery, romance, thriller & biography, crime, music, sci-fi, sport, thriller, war & action, animation, biography, crime, documentary, drama, family, music, mystery, romance, sci-fi, sport, thriller, war, western \\[2pt]
+A, B, above FactorCL and CoMM & documentary & mystery, thriller & war & sport \\[2pt]
+A, B, above every external method & none & thriller & none & none \\[2pt]
+highest mean without statistical support & crime, sci-fi, sport, thriller & thriller & none & none \\[2pt]
+highest mean with SimCLR included & crime, sci-fi & thriller & none & none \\[2pt]
+highest mean, supported & none & none & none & none \\[2pt]
+significantly below a method (SimCLR included) & biography, family, mystery & action, adventure, animation, comedy, drama, family, film-noir, horror, musical, war & action, adventure, animation, biography, comedy, crime, documentary, drama, family, fantasy, film-noir, history, horror, music, musical, romance, sci-fi, short, sport, war, western & action, animation, biography, crime, documentary, fantasy, film-noir, history, short, war, western \\[2pt]
+significantly below an external method & family & action, adventure, animation, comedy, drama, family, film-noir, horror, musical, war & action, adventure, animation, biography, documentary, drama, family, fantasy, film-noir, history, horror, music, musical, sci-fi, short, sport, war, western & action, fantasy, film-noir, western \\[2pt]
+A, B (number of genres) & 10, 5 & 17, 9 & 16, 7 & 19, 15 \\
+\bottomrule\end{tabular}\end{center}
+
+\section*{Dependence on the evaluation}
+Macro difference, STEER minus the method, 95 \% interval over films:
+\begin{center}\small\begin{tabular}{lcccc}\toprule & F1, released & AP, released & F1, our probe & AP, our probe \\\midrule
+CLIP & +0.1 [-0.5, +0.7] & +2.7 [+2.2, +3.2] & -3.0 [-3.3, -2.8] & -1.4 [-1.8, -1.0] \\
+GMC & +1.4 [+0.8, +2.0] & +0.4 [-0.2, +0.9] & -0.6 [-0.9, -0.4] & +0.6 [+0.1, +1.1] \\
+Cross+Self & +1.4 [+0.7, +2.0] & +0.1 [-0.5, +0.6] & -2.1 [-2.4, -1.9] & -1.2 [-1.6, -0.7] \\
+FactorCL & +1.1 [+0.5, +1.7] & -2.4 [-2.9, -1.9] & -2.4 [-2.7, -2.1] & -1.4 [-1.8, -0.9] \\
+CoMM & +0.9 [+0.3, +1.5] & +1.1 [+0.6, +1.6] & +0.0 [-0.3, +0.2] & -0.5 [-0.9, -0.1] \\
+FOCAL-noTemp & +0.7 [+0.1, +1.3] & +3.3 [+2.8, +3.8] & -3.0 [-3.3, -2.7] & -1.0 [-1.4, -0.6] \\
+SimCLR & -1.4 [-1.9, -0.8] & +0.1 [-0.3, +0.6] & -1.8 [-2.1, -1.6] & -1.7 [-2.1, -1.3] \\
+\bottomrule\end{tabular}\end{center}
+\textbf{Stable across evaluations:} steering on many genres; no supported win over every method. \textbf{Dependent on the probe:} every statement of superiority, and the list of reproducible genres. Our probe uses balanced class weights, and F1 at threshold 1/2 penalises every method there; with a threshold chosen on validation films (Table~\ref{tab:G5_protocols}, column F1-T) the highest mean is on: musical.
+
+Distance between choices (0: same preference, 1: opposite vertices), with a permutation of genres inside each seed:
+\begin{center}\small\begin{tabular}{lccc}\toprule Evaluation & same genre, two seeds & two genres & $p$ \\\midrule
+F1, released probe & 0.45 & 0.45 & 0.4227 \\
+AP, released probe & 0.40 & 0.40 & 0.4441 \\
+F1, our probe & 0.42 & 0.44 & 0.2438 \\
+AP, our probe & 0.29 & 0.37 & 0.0004 \\
+F1, our probe, tuned threshold & 0.38 & 0.40 & 0.2000 \\
+\bottomrule\end{tabular}\end{center}
+
+\section*{Limits}
+\begin{itemize}
+\item The strongest competitor of each genre is found on test films. This works against STEER.
+\item Intervals resample films; they do not contain the variation between seeds (three seeds, printed in the tables).
+\item Criteria A and B are applied to 23 genres without correction; some genres may pass by chance.
+\item Starred genres have fewer than 250 test films.
+\end{itemize}
+
+\FloatBarrier\section*{Table for the main paper}
+Illustrative genres, \textbf{chosen after the results} with three rules that also bring in the unfavourable ones.
+\input{tables/G6_main_paper}
+\FloatBarrier\section*{Figures}
+\begin{figure}[h]\centering\includegraphics[width=.8\linewidth]{figures/fig7_difference_to_strongest_external}\caption{STEER minus the strongest external method for each genre. Filled: supported after Holm correction. Grey: the three seeds.}\end{figure}
+\begin{figure}[h]\centering\includegraphics[width=.95\linewidth]{figures/fig8_simplex_selected_genres}\caption{Test F1 at the 16 preferences, mean of three seeds (range under each triangle; colours are scaled per triangle). Choices were made on validation films. Genres chosen after the results.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[height=.9\textheight]{figures/fig9_simplex_each_seed}\caption{Validation landscape of each seed, and test landscape.}\end{figure}
+\clearpage\appendix\begin{landscape}\section*{Appendix: complete results}
+\input{tables/G1_f1_released}\clearpage
+\input{tables/G2_preferences}\clearpage
+\input{tables/G3_highest_mean}\clearpage
+\input{tables/G4_classification}\clearpage
+\input{tables/G5_protocols}\clearpage
+\input{tables/G1b_ap_released}\clearpage
+\input{tables/G1c_f1_our_probe}\clearpage
+\input{tables/G1e_f1_our_probe_tuned_threshold}\clearpage
+\input{tables/G1d_ap_our_probe}\clearpage
+\input{tables/G2b_preferences_ap_released}\clearpage
+\input{tables/G2c_preferences_f1_our_probe}\clearpage
+\input{tables/G2d_preferences_ap_our_probe}\clearpage
+\end{landscape}\end{document}
