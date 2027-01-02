@@ -1,5 +1,5 @@
 """Exp94, official recipe: the released InfMasking entry point main_multibench.py (commit 3e10249) with the arguments of run_scripts/multibench_run.sh, one GPU, 100 epochs. Same compatibility layer as run_comm.py (Exp62): empty modules for packages never used, math attention kernel, our data paths. MOSEI was not evaluated by the authors: configuration block of Exp62 and the values of MOSI, an EXTENSION.
-The released code keeps the epoch with the best probe accuracy on the TEST split (LinearProbingCallback logs the test score). Here the last epoch is the result, as for every other method; both are stored.
+The released code keeps the epoch with the best probe accuracy on the VALIDATION split (val_linear_probing). Here the last epoch is the result, as for every other method; both are stored.
     python3 run_inf.py --dataset mosi --seed 42 --official <copy of the repository> --data <pkl> --out <folder> --labels <dataset name in our loaders>"""
 import argparse, glob, json, os, re, runpy, shutil, sys, time, types      # noqa: E401
 
