@@ -3,7 +3,7 @@ encoders   pretrained 3D networks, every weight trained; R and U adapters in eve
 heads      Linear(d, d), ReLU, Linear(d, 128), norm 1: the head of the TriFeature and MM-IMDb runs.  h: encoder output divided by its norm.  z = [r1, u1, r2, u2], 512 values, at every preference
 P          the same starting tensors; adapters never used or trained; centroid weights; every objective trains all it reaches
 Batch normalisation: pretrained running statistics, fixed and common to all preferences; its weights are trained; dropout off (the TriFeature encoder has neither)
-Precision  full 32 bits everywhere (TF32 off). Tested and rejected (check93.py), relative gradient error on the shared tractography adapters: bfloat16 convolutions 45 %, TF32 10 %
+Precision  32 bits with the PyTorch default of the original TriFeature runs (TF32 in convolutions, full precision elsewhere). Rounding error of the gradient: at most 0.5 % of the variance between mini-batches (precision93.py). bfloat16 tested and rejected (check93.py)
 Memory     the preferences of an update are processed in groups of two and their gradients added with the right weights: the same gradient, no negative lost, because no loss compares two preferences"""
 import os
 import random
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import net87 as N                                                    # noqa: E402
 from pareto_ssl.networks import ProjectionHead                        # noqa: E402     (the original head)
 
-O, S, C = N.O, N.S, N.O.C; HEADS = ("r1", "u1", "r2", "u2"); AMP = dict(on=False); SCALE, PROJ = 2., 128; torch.backends.cudnn.benchmark = True; torch.backends.cudnn.allow_tf32 = torch.backends.cuda.matmul.allow_tf32 = False
+O, S, C = N.O, N.S, N.O.C; HEADS = ("r1", "u1", "r2", "u2"); AMP = dict(on=False); SCALE, PROJ = 2., 128; torch.backends.cudnn.benchmark = True; torch.backends.cudnn.allow_tf32, torch.backends.cuda.matmul.allow_tf32 = True, False
 fam = lambda n: "r" if ("A_r" in n or "B_r" in n) else "u" if ("A_u" in n or "B_u" in n) else "base"      # noqa: E731
 layers = lambda enc: [(n, c) for n, c in enc.convnet.encoder._modules.items() if isinstance(c, N.WRAP)]      # noqa: E731
 

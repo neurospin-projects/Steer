@@ -32,13 +32,13 @@ Type: **V1** = inherited from V1 without need, **mine** = my deviation in Exp92,
 | Output given to the heads | divided by its norm | raw (V1); standardised in 87b | divided by its norm | divided by its norm | = |
 | Heads | d - d - 128 | d - 128 - 64 (V1) | d - 128 - 64 (V1, missed) | d - d - 128 | = |
 | Augmentation | of each dataset | V1 | V1 | V1 | N |
-| Precision | 32 bits | 32 bits | bfloat16 (mine) | 32 bits | = |
+| Precision | 32 bits, TF32 in convolutions (TriFeature) | the same | bfloat16 (mine) | the same as the original | = |
 | Representation | [r1, u1, r2, u2] | 64 selected values, shared heads averaged (V1) | four heads | four heads, 512 values | = |
 | Choice of the preference | validation data | the reported scores (V1) | - | nested, never on the scored subjects | = |
 | CLUB | none | none | none | none | = |
 
 **Batch normalisation.** In training mode, one batch holds 2 to 5 preferences, and their statistics would be mixed: one preference would change the output of another, and evaluation would use averages belonging to none of them. With fixed statistics each layer is the same affine map for all preferences, in training and in evaluation. The pretrained statistics no longer describe the activations once the weights move; the trained scale and offset can compensate.
 
-**Precision.** The normalised tractography output varies between subjects by 0.018, against 0.87 for folding. Relative error of the gradient on the shared tractography adapters: bfloat16 convolutions 45 %, TF32 10 %, 32 bits in groups of preferences 0.1 %. The four Exp92 pilots used bfloat16 throughout, where rounding reaches 17 % of the differences between subjects: **their tractography results are not reliable**. They are kept as historical pilots.
+**Precision.** The normalised tractography output varies between subjects by 0.018, against 0.87 for folding, so rounding matters there. Relative error of the gradient on the shared tractography adapters against full 32 bits: bfloat16 convolutions 45 %: rejected. PyTorch default (TF32 in convolutions), used by the original TriFeature runs: 7.5 %, which is 0.5 % of the variance between mini-batches, and at most 0.04 % for every other group of weights: used. The four Exp92 pilots used bfloat16 throughout, where rounding reaches 17 % of the differences between subjects: **their tractography results are not reliable**. They are kept as historical pilots.
 
 Exp87, Exp87b and V1 are kept as historical controls under the name "hybrid".
