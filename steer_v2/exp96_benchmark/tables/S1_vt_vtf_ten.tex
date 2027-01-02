@@ -1,0 +1,21 @@
+\begin{table}[ht]\centering\small\caption{Vision \& Touch, image + force, 10 \% of the labels: 9 trajectories, 5 draws. Contact: balanced accuracy; others: $100\,R^2$.}\label{tab:S1_vt_vtf_ten}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccccc}\toprule
+Method & Contact, next step & Contact, +10 & Next position & Displacement, +10 & Force, +10 & Optical flow, +10 \\\midrule
+CLIP & \textbf{92.9}{\scriptsize$\pm$0.0} & 73.5{\scriptsize$\pm$0.6} & 87.2{\scriptsize$\pm$0.5} & 10.5{\scriptsize$\pm$0.1} & 41.7{\scriptsize$\pm$0.3} & 32.5{\scriptsize$\pm$0.4} \\
+Cross+Self & \underline{92.8}{\scriptsize$\pm$0.1} & 72.2{\scriptsize$\pm$0.1} & \underline{90.4}{\scriptsize$\pm$0.6} & \underline{11.8}{\scriptsize$\pm$0.1} & 41.5{\scriptsize$\pm$0.1} & 31.6{\scriptsize$\pm$0.5} \\
+GMC & 91.7{\scriptsize$\pm$0.3} & 69.8{\scriptsize$\pm$0.7} & 52.3{\scriptsize$\pm$5.5} & 7.0{\scriptsize$\pm$1.0} & 37.9{\scriptsize$\pm$0.2} & 26.2{\scriptsize$\pm$1.5} \\
+FactorCL & 92.6{\scriptsize$\pm$0.1} & \textbf{73.9}{\scriptsize$\pm$0.7} & 90.1{\scriptsize$\pm$2.0} & \textbf{12.5}{\scriptsize$\pm$0.7} & 42.0{\scriptsize$\pm$0.1} & \textbf{33.1}{\scriptsize$\pm$0.8} \\
+CoMM & 92.7{\scriptsize$\pm$0.1} & \underline{73.6}{\scriptsize$\pm$0.4} & 81.4{\scriptsize$\pm$10.0} & 11.5{\scriptsize$\pm$1.0} & \textbf{42.6}{\scriptsize$\pm$0.0} & 31.8{\scriptsize$\pm$0.3} \\
+DeCUR & 92.7{\scriptsize$\pm$0.1} & 71.9{\scriptsize$\pm$0.4} & 85.9{\scriptsize$\pm$6.4} & 10.5{\scriptsize$\pm$1.3} & 39.2{\scriptsize$\pm$0.3} & 27.4{\scriptsize$\pm$1.6} \\
+FOCAL-noTemp & \underline{92.8}{\scriptsize$\pm$0.1} & 73.5{\scriptsize$\pm$0.1} & 84.5{\scriptsize$\pm$2.1} & 11.7{\scriptsize$\pm$0.3} & \underline{42.1}{\scriptsize$\pm$0.1} & 31.4{\scriptsize$\pm$0.6} \\
+InfMasking & 79.7{\scriptsize$\pm$0.3} & 73.1{\scriptsize$\pm$0.2} & \textbf{95.5}{\scriptsize$\pm$0.5} & 9.4{\scriptsize$\pm$0.1} & 40.8{\scriptsize$\pm$0.3} & \underline{32.7}{\scriptsize$\pm$0.9} \\
+STEER V2 & \textbf{92.9}{\scriptsize$\pm$0.1} & 73.2{\scriptsize$\pm$0.5} & 62.1{\scriptsize$\pm$3.9} & 10.1{\scriptsize$\pm$0.2} & 41.9{\scriptsize$\pm$0.3} & 32.5{\scriptsize$\pm$0.6} \\
+\midrule STEER V2, centroid & 92.8{\scriptsize$\pm$0.1} & 72.5{\scriptsize$\pm$0.6} & 55.8{\scriptsize$\pm$1.0} & 9.7{\scriptsize$\pm$0.1} & 41.7{\scriptsize$\pm$0.1} & 31.7{\scriptsize$\pm$0.5} \\
+SimCLR & 92.8{\scriptsize$\pm$0.1} & 72.7{\scriptsize$\pm$0.0} & 79.2{\scriptsize$\pm$4.4} & 10.8{\scriptsize$\pm$0.2} & 41.5{\scriptsize$\pm$0.2} & 28.0{\scriptsize$\pm$0.4} \\
+P (plain, no steering) & 92.8{\scriptsize$\pm$0.1} & 71.7{\scriptsize$\pm$0.5} & 55.5{\scriptsize$\pm$0.8} & 9.8{\scriptsize$\pm$0.3} & 41.6{\scriptsize$\pm$0.4} & 31.4{\scriptsize$\pm$0.8} \\
+A1 (no penalty) & 92.8{\scriptsize$\pm$0.0} & 72.3{\scriptsize$\pm$0.6} & 54.8{\scriptsize$\pm$0.6} & 9.9{\scriptsize$\pm$0.1} & 41.6{\scriptsize$\pm$0.4} & 31.5{\scriptsize$\pm$0.3} \\
+Untrained network & 92.2{\scriptsize$\pm$0.5} & 72.8{\scriptsize$\pm$0.3} & 84.2{\scriptsize$\pm$1.6} & 11.3{\scriptsize$\pm$0.5} & 40.6{\scriptsize$\pm$0.3} & 30.7{\scriptsize$\pm$1.3} \\
+Input features & 85.3 & 71.4 & 94.4 & 9.2 & 39.2 & 31.3 \\
+\bottomrule\end{tabular}\end{adjustbox}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize InfMasking, next-step contact: its joint output carries no more than its image output (83.1); its force output alone gives 93.0.\end{minipage}
+\end{table}

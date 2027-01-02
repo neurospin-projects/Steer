@@ -1,0 +1,26 @@
+\begin{table}[ht]\centering\small\caption{Task-dependent steering of STEER V2. Preference $R/U_1/U_2$ in \%.}\label{tab:T4_steering}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccccc}\toprule
+Dataset & Task & Selected preference & Performance & Seed agreement & Reproducible span & Best external method \\\midrule
+TriFeature & Shape & 25/50/25 & 100.0 & 0.99 & 5.3 [4.8, 6.0] & FOCAL-noTemp 100.0 \\
+TriFeature & Deformation & 25/75/0 & 79.1 & 0.91 & 41.9 [40.5, 43.3] & InfMasking 55.4 \\
+TriFeature & Texture & 25/0/75 & 67.8 & 0.95 & 39.0 [37.5, 40.5] & InfMasking 68.9 \\
+MM-IMDb & Weighted F1 & 50/0/50 & 61.4 & 0.92 & 2.6 [2.3, 2.9] & InfMasking 62.8 \\
+MM-IMDb & Macro F1 & 25/0/75 & 54.3 & 0.85 & 2.9 [2.3, 3.4] & InfMasking 56.1 \\
+V\&T, proprioception & Contact, next step & 0/25/75 & 82.5 & 0.83 & 6.0 [4.6, 7.4] & Cross+Self 87.0 \\
+V\&T, proprioception & Contact, +10 & 25/0/75 & 77.8 & 0.72 & 3.9 [2.5, 5.6] & Cross+Self 79.3 \\
+V\&T, proprioception & Next position (an input; not counted) & 50/25/25 & 99.4 & 0.53 & 7.4 [6.7, 8.4] & Cross+Self 100.0 \\
+V\&T, proprioception & Displacement, +10 & 25/0/75 & 61.4 & 0.79 & 7.9 [7.3, 8.7] & FactorCL 63.2 \\
+V\&T, proprioception & Force, +10 & 0/50/50 & 46.6 & 0.86 & 4.9 [3.5, 6.4] & CoMM 49.1 \\
+V\&T, proprioception & Optical flow, +10 & 0/50/50 & 41.9 & 0.95 & 6.2 [4.5, 8.3] & FOCAL-noTemp 43.7 \\
+V\&T, force & Contact, next step & 25/75/0 & 92.9 & 0.26 & -0.1 [-0.4, 0.2] & CLIP 93.1 \\
+V\&T, force & Contact, +10 & 50/0/50 & 75.4 & 0.51 & -0.3 [-0.9, 0.3] & CoMM 76.9 \\
+V\&T, force & Next position & 100/0/0 & 77.1 & 0.88 & 11.9 [10.3, 13.7] & InfMasking 97.4 \\
+V\&T, force & Displacement, +10 & 75/0/25 & 14.9 & 0.92 & 0.7 [0.3, 1.1] & FactorCL 20.1 \\
+V\&T, force & Force, +10 & 75/25/0 & 44.9 & 0.50 & 0.2 [-0.1, 0.6] & FactorCL 46.0 \\
+V\&T, force & Optical flow, +10 & 50/50/0 & 38.0 & 0.69 & 0.9 [0.3, 1.5] & InfMasking 40.8 \\
+MOSI & Sentiment & 50/25/25 & 57.2 & 0.30 & 1.5 [-0.8, 4.1] & InfMasking 66.1 \\
+UR-FUNNY & Humor & 0/50/50 & 62.8 & 0.38 & 2.2 [0.1, 4.3] & CoMM 63.6 \\
+MUsTARD & Sarcasm & 75/0/25 & 58.4 & -0.16 & 4.0 [-0.8, 8.6] & CoMM 66.0 \\
+\bottomrule\end{tabular}\end{adjustbox}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Selected preference: V1 consensus of three seeds. Performance: preference chosen on the other two seeds. Seed agreement: mean rank correlation of the validation landscapes. Span: best minus worst preference, both chosen on the other seeds, 95~\% interval. A large span with the same preference for every task is steering, but not task specialization: that is the case of V\&T with proprioception.\end{minipage}
+\end{table}

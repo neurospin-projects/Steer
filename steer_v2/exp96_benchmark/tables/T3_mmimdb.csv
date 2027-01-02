@@ -1,0 +1,15 @@
+Method,Weighted F1,Macro F1
+CLIP,60.3 ± 0.2,54.0 ± 0.4
+Cross+Self,60.9 ± 0.1,52.8 ± 0.1
+GMC,60.2 ± 0.2,52.8 ± 0.2
+FactorCL,61.0 ± 0.2,53.1 ± 0.1
+CoMM,60.8 ± 0.1,53.3 ± 0.4
+DeCUR,,
+FOCAL-noTemp,60.3 ± 0.1,53.5 ± 0.3
+InfMasking,62.8 ± 0.2,56.1 ± 0.3
+STEER V2,61.4 ± 0.1,54.3 ± 0.1
+"STEER V2, centroid",61.2 ± 0.1,54.1 ± 0.1
+SimCLR,61.9 ± 0.1,55.5 ± 0.2
+"P (plain, no steering)",60.4 ± 0.2,53.4 ± 0.2
+A1 (no penalty),61.2 ± 0.1,54.0 ± 0.3
+Input features,60.8,54.0

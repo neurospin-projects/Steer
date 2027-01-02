@@ -1,0 +1,20 @@
+\begin{table}[ht]\centering\small\caption{MM-IMDb, same frozen backbones and released probe for every method, last epoch, 3 seeds.}\label{tab:T3_mmimdb}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}\toprule
+Method & Weighted F1 & Macro F1 \\\midrule
+CLIP & 60.3{\scriptsize$\pm$0.2} & 54.0{\scriptsize$\pm$0.4} \\
+Cross+Self & 60.9{\scriptsize$\pm$0.1} & 52.8{\scriptsize$\pm$0.1} \\
+GMC & 60.2{\scriptsize$\pm$0.2} & 52.8{\scriptsize$\pm$0.2} \\
+FactorCL & 61.0{\scriptsize$\pm$0.2} & 53.1{\scriptsize$\pm$0.1} \\
+CoMM & 60.8{\scriptsize$\pm$0.1} & 53.3{\scriptsize$\pm$0.4} \\
+DeCUR & -- & -- \\
+FOCAL-noTemp & 60.3{\scriptsize$\pm$0.1} & 53.5{\scriptsize$\pm$0.3} \\
+InfMasking & \textbf{62.8}{\scriptsize$\pm$0.2} & \textbf{56.1}{\scriptsize$\pm$0.3} \\
+STEER V2 & \underline{61.4}{\scriptsize$\pm$0.1} & \underline{54.3}{\scriptsize$\pm$0.1} \\
+\midrule STEER V2, centroid & 61.2{\scriptsize$\pm$0.1} & 54.1{\scriptsize$\pm$0.1} \\
+SimCLR & 61.9{\scriptsize$\pm$0.1} & 55.5{\scriptsize$\pm$0.2} \\
+P (plain, no steering) & 60.4{\scriptsize$\pm$0.2} & 53.4{\scriptsize$\pm$0.2} \\
+A1 (no penalty) & 61.2{\scriptsize$\pm$0.1} & 54.0{\scriptsize$\pm$0.3} \\
+Input features & 60.8 & 54.0 \\
+\bottomrule\end{tabular}\end{adjustbox}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Runs not finished: DeCUR. The order changes with the probe: with our probe and average precision STEER no longer leads CoMM, FactorCL, CLIP, FOCAL-noTemp and Cross+Self (Exp95, Table~\ref{tab:S4_mmimdb_ap}).\end{minipage}
+\end{table}

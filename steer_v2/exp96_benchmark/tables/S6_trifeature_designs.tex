@@ -1,0 +1,11 @@
+\begin{table}[ht]\centering\small\caption{The two TriFeature designs are different experiments.}\label{tab:S6_trifeature_designs}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}\toprule
+ & Released by CoMM and InfMasking & Ours \\\midrule
+Shared factor & shape, 10 classes & shape, 15 classes \\
+Unique factors & texture of each image (same factor in both) & deformation in image 1, texture in image 2 \\
+Synergy & texture--colour rule, separate biased set & not defined, cannot be evaluated \\
+Training pairs & 10,000 pairs of the same shape & 9,600 pairs, partners for the unique losses found without labels \\
+Validation & the test set & separate \\
+Question answered & is information of each type kept? & is it in the right head, and can a preference select it? \\
+\bottomrule\end{tabular}\end{adjustbox}
+\end{table}

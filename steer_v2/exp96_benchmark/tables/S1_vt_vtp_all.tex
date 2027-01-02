@@ -1,0 +1,21 @@
+\begin{table}[ht]\centering\small\caption{Vision \& Touch, image + proprioception, all 90 training trajectories. Contact: balanced accuracy; others: $100\,R^2$.}\label{tab:S1_vt_vtp_all}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcccccc}\toprule
+Method & Contact, next step & Contact, +10 & Next position* & Displacement, +10 & Force, +10 & Optical flow, +10 \\\midrule
+CLIP & 85.6{\scriptsize$\pm$0.7} & \underline{78.9}{\scriptsize$\pm$0.2} & 99.8{\scriptsize$\pm$0.0} & 62.4{\scriptsize$\pm$0.2} & \underline{48.9}{\scriptsize$\pm$0.5} & 43.1{\scriptsize$\pm$0.2} \\
+Cross+Self & \textbf{87.0}{\scriptsize$\pm$0.2} & \textbf{79.3}{\scriptsize$\pm$0.2} & \textbf{100.0}{\scriptsize$\pm$0.0} & 62.4{\scriptsize$\pm$0.2} & 47.3{\scriptsize$\pm$0.3} & 41.9{\scriptsize$\pm$0.3} \\
+GMC & 79.8{\scriptsize$\pm$0.3} & 75.0{\scriptsize$\pm$0.5} & 67.5{\scriptsize$\pm$49.8} & 53.1{\scriptsize$\pm$1.6} & 44.5{\scriptsize$\pm$0.4} & 40.2{\scriptsize$\pm$0.2} \\
+FactorCL & \underline{86.1}{\scriptsize$\pm$0.7} & \underline{78.9}{\scriptsize$\pm$0.4} & \underline{99.9}{\scriptsize$\pm$0.0} & \textbf{63.2}{\scriptsize$\pm$0.3} & 46.2{\scriptsize$\pm$1.1} & 42.0{\scriptsize$\pm$0.3} \\
+CoMM & 85.8{\scriptsize$\pm$0.6} & 78.8{\scriptsize$\pm$0.2} & 99.8{\scriptsize$\pm$0.0} & \underline{62.9}{\scriptsize$\pm$0.2} & \textbf{49.1}{\scriptsize$\pm$0.5} & \underline{43.4}{\scriptsize$\pm$0.2} \\
+DeCUR & 82.8{\scriptsize$\pm$0.7} & 78.7{\scriptsize$\pm$0.3} & \underline{99.9}{\scriptsize$\pm$0.0} & 61.6{\scriptsize$\pm$0.1} & 44.0{\scriptsize$\pm$0.6} & 38.1{\scriptsize$\pm$2.0} \\
+FOCAL-noTemp & 85.5{\scriptsize$\pm$0.1} & 78.5{\scriptsize$\pm$0.9} & 99.8{\scriptsize$\pm$0.0} & 62.3{\scriptsize$\pm$1.0} & 48.0{\scriptsize$\pm$1.1} & \textbf{43.7}{\scriptsize$\pm$0.5} \\
+InfMasking & 84.9{\scriptsize$\pm$0.4} & 78.1{\scriptsize$\pm$0.1} & 99.5{\scriptsize$\pm$0.0} & 59.4{\scriptsize$\pm$0.7} & 47.7{\scriptsize$\pm$0.7} & 43.0{\scriptsize$\pm$0.4} \\
+STEER V2 & 82.5{\scriptsize$\pm$0.8} & 77.8{\scriptsize$\pm$0.6} & 99.4{\scriptsize$\pm$0.1} & 61.4{\scriptsize$\pm$0.5} & 46.6{\scriptsize$\pm$0.3} & 41.9{\scriptsize$\pm$0.7} \\
+\midrule STEER V2, centroid & 81.2{\scriptsize$\pm$1.0} & 77.1{\scriptsize$\pm$0.2} & 99.3{\scriptsize$\pm$0.3} & 61.2{\scriptsize$\pm$0.3} & 43.6{\scriptsize$\pm$0.1} & 39.6{\scriptsize$\pm$0.5} \\
+SimCLR & 84.5{\scriptsize$\pm$0.1} & 79.0{\scriptsize$\pm$0.2} & 99.7{\scriptsize$\pm$0.0} & 62.5{\scriptsize$\pm$0.0} & 48.3{\scriptsize$\pm$0.3} & 43.4{\scriptsize$\pm$0.2} \\
+P (plain, no steering) & 82.5{\scriptsize$\pm$0.1} & 76.8{\scriptsize$\pm$0.4} & 98.1{\scriptsize$\pm$0.2} & 58.5{\scriptsize$\pm$0.2} & 47.2{\scriptsize$\pm$0.1} & 42.0{\scriptsize$\pm$0.3} \\
+A1 (no penalty) & 82.1{\scriptsize$\pm$0.2} & 77.1{\scriptsize$\pm$0.3} & 98.1{\scriptsize$\pm$0.1} & 58.4{\scriptsize$\pm$0.5} & 46.8{\scriptsize$\pm$0.3} & 42.5{\scriptsize$\pm$0.3} \\
+Untrained network & 82.8{\scriptsize$\pm$0.4} & 77.9{\scriptsize$\pm$0.5} & 99.9{\scriptsize$\pm$0.0} & 61.5{\scriptsize$\pm$0.3} & 44.9{\scriptsize$\pm$0.4} & 40.8{\scriptsize$\pm$0.3} \\
+Input features & 86.2 & 78.2 & 100.0 & 61.5 & 45.6 & 40.3 \\
+\bottomrule\end{tabular}\end{adjustbox}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize * the present position is an input: a read-out of the input, excluded from every count.\end{minipage}
+\end{table}

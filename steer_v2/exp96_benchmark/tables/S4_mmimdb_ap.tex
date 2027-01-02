@@ -1,0 +1,15 @@
+\begin{table}[ht]\centering\small\caption{MM-IMDb with our probe: mean average precision of 23 genres.}\label{tab:S4_mmimdb_ap}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{lcc}\toprule
+Method & Mean AP & STEER minus it \\\midrule
+CLIP & 61.0 & -1.0 [-1.6, -0.5] \\
+Cross+Self & 60.8 & -0.8 [-1.3, -0.4] \\
+GMC & 59.0 & +0.9 [+0.5, +1.5] \\
+FactorCL & 61.0 & -1.0 [-1.7, -0.4] \\
+CoMM & 60.1 & -0.1 [-0.6, +0.3] \\
+FOCAL-noTemp & 60.7 & -0.7 [-1.2, -0.4] \\
+InfMasking & 62.0 & -2.0 [-2.9, -1.1] \\
+SimCLR & 61.4 & -1.4 [-2.2, -0.7] \\
+\midrule STEER V2 & 60.0 & -- \\
+\bottomrule\end{tabular}\end{adjustbox}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Runs not finished: DeCUR.\end{minipage}
+\end{table}

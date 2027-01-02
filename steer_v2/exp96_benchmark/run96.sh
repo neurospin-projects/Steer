@@ -1,0 +1,4 @@
+#!/bin/bash
+# Exp96: rebuild tables, figures and report from the stored scores. Methods finished since the last run enter by themselves (MM-IMDb after pull94.sh and cons94.py mm mm:general)
+cd "$(dirname "$0")" || exit 1; R=jeanzay:/lustre/fsn1/projects/rech/miu/ulq59dy/icml_v2
+python3 tab96.py && python3 fig96.py > /dev/null && python3 rep96.py > /dev/null && rsync -a report96.tex tables figures $R/tmp_tex96/ && ssh -o BatchMode=yes jeanzay 'bash -l -c "cd \$SCRATCH/icml_v2/tmp_tex96; module load texlive/20240312 2>/dev/null; for i in 1 2; do pdflatex -interaction=nonstopmode report96.tex > l.txt; done; grep -E \"^!|undefined|Output written|Overfull .hbox .[0-9]{3}\" l.txt | head -12"' && rsync -a $R/tmp_tex96/report96.pdf EXP96_report_steering_on_Vision_and_Touch_is_reproducible_but_not_task_specific.pdf

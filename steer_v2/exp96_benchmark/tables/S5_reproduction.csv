@@ -1,0 +1,8 @@
+Task,CoMM published,CoMM ours,InfMasking published,InfMasking ours
+"V\&T next position, MSE $\times10^{-4}$ (lower is better)",7.96 (own paper 4.55),9.12 $\pm$ 3.88,4.23,5.53 $\pm$ 0.24
+V\&T contact,87.0 (own paper 88.1),86.6 $\pm$ 1.1,88.5,87.7 $\pm$ 0.6
+MOSI,63.7 (own paper 67.5),65.7 $\pm$ 2.4,69.0,65.6 $\pm$ 3.5
+UR-FUNNY,63.3,63.6 $\pm$ 1.0,64.3,64.2 $\pm$ 0.8
+MUsTARD,64.4,66.0 $\pm$ 3.9,66.8,64.3 $\pm$ 1.6
+MM-IMDb weighted F1,61.29,60.83 $\pm$ 0.11,62.60,62.75 $\pm$ 0.18
+MM-IMDb macro F1,53.79,53.26 $\pm$ 0.37,55.93,56.12 $\pm$ 0.33
