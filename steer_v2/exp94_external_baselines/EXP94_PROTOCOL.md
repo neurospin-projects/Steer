@@ -113,7 +113,7 @@ Differences between the paper and the released code, kept as in the code: the ne
 
 | Pipeline | Kind | Settings | Deviations |
 |---|---|---|---|
-| CI: MOSI, UR-FUNNY, MUsTARD | **official recipe**, authors' entry point and script | theirs, per dataset | last epoch instead of the epoch with the best validation probe (also stored and reported apart) |
+| CI: MOSI, UR-FUNNY, MUsTARD | **official recipe**, authors' entry point and script | theirs, per dataset | last epoch. The released code keeps the epoch with the best probe score **on the test split** (correction, see below); that epoch is stored, never used for a comparison |
 | CI: MOSEI | extension with the authors' code | those of MOSI | not evaluated by the authors; configuration block of Exp62 |
 | mmI: MM-IMDb | **official recipe**, 70 epochs | theirs | last epoch, as above; our storage of the same images and plots |
 | tri `InfMaskingO` | official recipe on our data | batch 64, 100 passes over the pairs, constant rate 3e-4, K 6, ratio 0.7 | our TriFeature images; no early stopping on labels. 15,000 updates against 3,600 for the other methods: outside the matched comparison |
@@ -148,3 +148,5 @@ Their scores are never placed beside ours. Our data set has no synergistic label
 
 ### 8.6 Geometry
 Exp89's measures (`geom89.py`, unchanged) on the joint output of CrossSelf, InfMasking, InfMaskingO, DeCUR (encoders) and FOCAL-noTemp (encoders), three seeds, no new training. Main paper column for InfMasking: official recipe where it exists on the same data (MM-IMDb, MOSI, UR-FUNNY and MUsTARD in CoMM's pipeline), controlled run elsewhere.
+
+**Correction (2027-01-02, before any InfMasking score was read).** An earlier version of this section said that the released code keeps the epoch with the best *validation* probe. That is wrong. In the released CoMM and InfMasking code the callback `LinearProbingCallback` logs the score of the **test** split after each epoch, and `ModelCheckpoint` keeps the epoch with the highest one (validation films only choose the constant of the probe). Our last-epoch rule does not use it. Published numbers obtained with the released scripts may therefore contain this selection; it is one more reason not to place them beside ours.

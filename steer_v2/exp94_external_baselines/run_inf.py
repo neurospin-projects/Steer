@@ -1,7 +1,7 @@
 """Exp94, official recipe: the released InfMasking entry point main_multibench.py (commit 3e10249) with the arguments of run_scripts/multibench_run.sh, one GPU, 100 epochs. Same compatibility layer as run_comm.py (Exp62): empty modules for packages never used, math attention kernel, our data paths. MOSEI was not evaluated by the authors: configuration block of Exp62 and the values of MOSI, an EXTENSION.
-The released code keeps the epoch with the best probe accuracy on validation. Here the last epoch is the result, as for every other method; both are stored.
+The released code keeps the epoch with the best probe accuracy on the TEST split (LinearProbingCallback logs the test score). Here the last epoch is the result, as for every other method; both are stored.
     python3 run_inf.py --dataset mosi --seed 42 --official <copy of the repository> --data <pkl> --out <folder> --labels <dataset name in our loaders>"""
-import argparse, glob, json, os, re, runpy, sys, time, types      # noqa: E401
+import argparse, glob, json, os, re, runpy, shutil, sys, time, types      # noqa: E401
 
 H = os.path.dirname(os.path.abspath(__file__)); ap = argparse.ArgumentParser(); ap.add_argument("--dataset", choices=("mosi", "mosei", "humor", "sarcasm"), required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--official", required=True); ap.add_argument("--data", required=True); ap.add_argument("--out", required=True); ap.add_argument("--epochs", type=int, default=100, help="other values: TEST ONLY"); ap.add_argument("--workers", type=int, default=14); a = ap.parse_args(); out = os.path.join(os.path.abspath(a.out), a.dataset, f"infmasking_s{a.seed}"); os.makedirs(out, exist_ok=True)
 if os.path.exists(os.path.join(out, "DONE")): print("already finished", out); sys.exit()      # noqa: E701,E702
@@ -15,7 +15,15 @@ import torch                                                         # noqa: E40
 import dataset.multibench as MB                                      # noqa: E402
 import pytorch_lightning.callbacks as K                              # noqa: E402
 
-_load = json.load; MB.json = types.SimpleNamespace(load=lambda f: {**_load(f), a.dataset: {"path": data}}); _ck = K.ModelCheckpoint; K.ModelCheckpoint = lambda **k: _ck(**k, save_last=True)
+_load = json.load; MB.json = types.SimpleNamespace(load=lambda f: {**_load(f), a.dataset: {"path": data}}); _ck = K.ModelCheckpoint; shutil.rmtree(os.path.join(out, "InfMasking"), ignore_errors=True)
+
+
+class Keep(_ck):
+    """the released choice of the epoch, and the weights after the last epoch (Lightning's save_last only copies the chosen epoch)"""
+    def on_train_end(s, t, m): super().on_train_end(t, m); torch.save(dict(state_dict=m.state_dict(), epoch=t.fit_loop.epoch_progress.current.completed - 1, global_step=t.global_step), os.path.join(out, "last.ckpt"))      # noqa: E702,E704
+
+
+K.ModelCheckpoint = Keep
 if a.dataset == "mosei":
     f = os.path.join(C, "configs", "train_multibench.yaml"); s = open(f).read()
     if "\nmosei:" not in s: p = open(os.path.join(H, "..", "exp62_official_reproduction", "patches", "comm_mosei_extension.patch")).read(); open(f, "a").write("\n\n" + "\n".join(x[1:] for x in p.splitlines() if x[:1] == "+" and x[:3] != "+++") + "\n")      # noqa: E701,E702      this run works in its own copy
@@ -31,7 +39,7 @@ class Tee:
 
 log = os.path.join(out, "stdout.txt"); sys.stdout = Tee(log); t0 = time.time()
 sys.argv = ["main_multibench.py", f"data.data_module.dataset={a.dataset}", f"data.data_module.num_workers={a.workers}", "model=infmasking", "optim.lr=1e-3", f"model.model.loss_kwargs.temperature={t}", f"model.model.loss_kwargs.mask_lambda={lam}", f"+model.model.encoder.mask_ratio={ratio}", f"+model.model.encoder.num_mask={k}", *(["+model.model.loss_kwargs.weights=[1,1,1,1,5]"] if a.dataset == "humor" else ["optim.weight_decay=5e-2"] if a.dataset == "sarcasm" else []), f"trainer.max_epochs={a.epochs}", f"seed={a.seed}", f"trainer.default_root_dir={out}", "trainer.devices=1", "+trainer.enable_progress_bar=false", "trainer.strategy=auto", f"hydra.run.dir={out}/hydra"]
-runpy.run_path("main_multibench.py", run_name="__main__"); sys.stdout.flush(); G = sorted(glob.glob(f"{out}/**/*.ckpt", recursive=True)); last, best = [[f for f in G if ("last" in os.path.basename(f)) == w][0] for w in (True, False)]; sd = {n: torch.load(f, map_location="cpu", weights_only=False) for n, f in (("net", last), ("best", best))}
+runpy.run_path("main_multibench.py", run_name="__main__"); sys.stdout.flush(); G = sorted(glob.glob(f"{out}/**/*.ckpt", recursive=True)); last, best = [[f for f in G if (os.path.basename(f) == "last.ckpt") == w] for w in (True, False)]; assert len(last) == len(best) == 1, G; last, best = last[0], best[0]; sd = {n: torch.load(f, map_location="cpu", weights_only=False) for n, f in (("net", last), ("best", best))}
 for n, v in sd.items(): assert all(bool(torch.isfinite(q).all()) for q in v["state_dict"].values()); torch.save(v["state_dict"], os.path.join(out, n + ".pth"))      # noqa: E701,E702
 v = [float(x) for x in re.findall(r"Linear probe \([^)]*\): .*?acc1=([\d.]+)", open(log).read())]; res = dict(dataset=a.dataset, method="infmasking", seed=a.seed, epochs=sd["net"]["epoch"] + 1, best_epoch=sd["best"]["epoch"] + 1, updates=sd["net"]["global_step"], parameters=sum(q.numel() for q in sd["net"]["state_dict"].values()), minutes=(time.time() - t0) / 60, peak_gb=torch.cuda.max_memory_allocated() / 2 ** 30, probes=v, torch=torch.__version__); assert res["epochs"] == a.epochs
 # frozen features, as features62.py
