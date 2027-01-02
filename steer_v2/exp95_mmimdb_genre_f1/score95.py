@@ -21,7 +21,7 @@ def _fit(q):
     import warnings
     A, y, ev = E.FIT[q[0]]
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore"); m = LogisticRegression(C=q[2], max_iter=100).fit(A, y[:, q[1]]); return [m.decision_function(x) for x in ev]
+        warnings.simplefilter("ignore"); m = LogisticRegression(C=q[2], max_iter=100).fit(A, y[:, q[1]]); o = [m.decision_function(x) for x in ev]; del m; import gc; gc.collect(); return o      # without this each fit leaves two copies of the data in memory
 
 
 def pool(tasks):
