@@ -9,7 +9,7 @@ import sys
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(H, "..", "exp78_consolidation"), os.path.join(H, "..", "exp69_unified_heads")]; arg = sys.argv[1:]; sys.argv = ["x", "none"]; import cons78 as Z      # noqa: E402,E702
 import numpy as np                                                   # noqa: E402
 
-C, K = Z.C, Z.K; NEW = ("DeCUR", "FOCAL", "FOCALnoTemp", "CrossSelf"); Z.OD = os.path.join(H, "tables", "json"); Z.MODELS = ("A1", "54E"); X94 = os.path.join(K.X, "exp94", "tri"); _tri, _ext = K._tri, Z.extend
+C, K = Z.C, Z.K; NEW = ("DeCUR", "FOCAL", "FOCALnoTemp", "CrossSelf", "InfMasking"); Z.OD = os.path.join(H, "tables", "json"); Z.MODELS = ("A1", "54E"); X94 = os.path.join(K.X, "exp94", "tri"); _tri, _ext = K._tri, Z.extend
 
 
 def tri(model, seed):

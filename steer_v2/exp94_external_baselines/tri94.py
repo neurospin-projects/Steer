@@ -26,6 +26,7 @@ def build():
     from pareto_ssl.networks import AlexNetEncoder, ProjectionHead
     import loss94 as L
     torch.manual_seed(a.seed); np.random.seed(a.seed); torch.cuda.manual_seed_all(a.seed); e = [AlexNetEncoder(512) for _ in range(2)]; raw = lambda q, x, k: q.classifier(torch.flatten(q.avgpool(q.features(x)), 1))      # noqa: E731
+    if a.method in ("InfMasking", "InfMaskingO"): import inf94 as I; return I.trifeature().to(dev)      # noqa: E701,E702
     return (torch.nn.ModuleDict(dict(e=torch.nn.ModuleList(e), p=torch.nn.ModuleList([ProjectionHead(512, 256) for _ in range(2)]))) if sup else L.Net(a.method, e, 512, raw)).to(dev)
 
 
@@ -34,15 +35,16 @@ def train():
     import train_v1_method as T
     if os.path.exists(os.path.join(ck, "DONE")): return      # noqa: E701
     d = T.ExpandedTrain(T.C.DATA, T.XD); net = build(); y = None if sup is None else torch.as_tensor(np.unique([r[sup] for r in d.records], return_inverse=True)[1], device=dev); K = {None: (0, 1), "R": (0, 1), "U1": (0,), "U2": (1,)}[sup]; P = [p for p in net.parameters()] if sup is None else [p for k in K for q in ("e", "p") for p in net[q][k].parameters()]; print(name, "trained parameters", sum(p.numel() for p in P), "pairs", len(d), flush=True)
-    opt = torch.optim.AdamW(P, lr=3e-4, weight_decay=1e-4); sch = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs); dl = DataLoader(Indexed(d), batch_size=128, sampler=RandomSampler(d, replacement=False, num_samples=2400), num_workers=a.workers, pin_memory=True, drop_last=True, persistent_workers=True); net.train(); log, t0 = [], time.time()
+    off = a.method == "InfMaskingO"; a.epochs = 100 if off and a.epochs == 200 else a.epochs; bs, ns = (64, len(d)) if off else (128, 2400)      # O: batch, number of passes and constant learning rate of the released script
+    opt = torch.optim.AdamW(P, lr=3e-4, weight_decay=1e-4); sch = torch.optim.lr_scheduler.LambdaLR(opt, lambda e: 1.) if off else torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=a.epochs); dl = DataLoader(Indexed(d), batch_size=bs, sampler=RandomSampler(d, replacement=False, num_samples=ns), num_workers=a.workers, pin_memory=True, drop_last=True, persistent_workers=True); net.train(); log, t0 = [], time.time()
     for ep in range(a.epochs):
         o = []
         for it, (v, i) in enumerate(dl):
             if a.test_batches and it == a.test_batches: break      # noqa: E701
-            x = [torch.cat([v[k][0], v[k][1]]).to(dev, non_blocking=True) for k in (0, 1)]; l_ = net.loss(x) if sup is None else sum(L.supcon(net["p"][k](net["e"][k](x[k])), y[i.to(dev)].repeat(2)) for k in K) / len(K); opt.zero_grad(); l_.backward(); opt.step(); o.append(float(l_.detach()))
+            x = [torch.cat([v[k][0], v[k][1]]).to(dev, non_blocking=True) for k in (0, 1)]; l_ = net.loss([v[k][0].to(dev, non_blocking=True) for k in (0, 1)], [v[k][1].to(dev, non_blocking=True) for k in (0, 1)], ep, a.epochs) if a.method[:3] == "Inf" else net.loss(x) if sup is None else sum(L.supcon(net["p"][k](net["e"][k](x[k])), y[i.to(dev)].repeat(2)) for k in K) / len(K); opt.zero_grad(); l_.backward(); opt.step(); o.append(float(l_.detach()))
         sch.step(); log.append(float(np.mean(o))); assert np.isfinite(log[-1])
         if (ep + 1) % 20 == 0 or ep == 0: print(f"epoch {ep + 1}/{a.epochs} loss {log[-1]:.3f} {(time.time() - t0) / 60:.1f} min", flush=True)      # noqa: E701
-    torch.save(net.state_dict(), os.path.join(ck, "net.pth")); json.dump(dict(method=a.method, seed=a.seed, epochs=a.epochs, updates=a.epochs * len(dl), batch=128, lr=3e-4, pairs=len(d), labels_used=0 if sup is None else len(d), minutes=(time.time() - t0) / 60, trained=sum(p.numel() for p in P), memory_gb=torch.cuda.max_memory_allocated() / 1e9, loss=log), open(os.path.join(ck, "manifest.json"), "w")); open(os.path.join(ck, "DONE"), "w").close()
+    torch.save(net.state_dict(), os.path.join(ck, "net.pth")); json.dump(dict(method=a.method, seed=a.seed, epochs=a.epochs, updates=a.epochs * len(dl), batch=bs, lr=3e-4, pairs=len(d), labels_used=0 if sup is None else len(d), minutes=(time.time() - t0) / 60, trained=sum(p.numel() for p in P), memory_gb=torch.cuda.max_memory_allocated() / 1e9, loss=log), open(os.path.join(ck, "manifest.json"), "w")); open(os.path.join(ck, "DONE"), "w").close()
 
 
 def features():
@@ -61,7 +63,7 @@ def features():
     print(name, "features", {k: v.shape for k, v in R.items()}, flush=True)
 
 
-PARTS = dict(EH=("h1", "h2", "cat"), common=("c1", "c2"), unique=("x1", "x2"), c1=("c1",), c2=("c2",), x1=("x1",), x2=("x2",))
+PARTS = dict(EH=("h1", "h2", "cat"), common=("c1", "c2"), unique=("x1", "x2"), c1=("c1",), c2=("c2",), x1=("x1",), x2=("x2",), p=("p",), alone=("m1", "m2"))
 
 
 def one(j):
@@ -74,7 +76,7 @@ def probes():
     import core55 as K
     from joblib import Parallel, delayed
     K.REPS.update(PARTS); B = set(json.load(open(os.path.join(root, "features", name, "audit.json")))["blocks"]); T = list(json.load(open(os.path.join(root, "tasks.json")))); have = [r for r, b in K.REPS.items() if set(b) <= B]; od = os.path.join(root, "cells"); os.makedirs(od, exist_ok=True)
-    for g, J in (("full", [dict(pref="C", rep=r, task=t) for r in have for t in T]), ("cvlow", [dict(pref="C", rep=r, task=t, frac=f, sub=s, cv=True) for f in (.25, .1, .05) for s in range(5) for r in have if r in ("enc", "cat", "EH") or sup and r in ("h1", "h2") for t in T])):
+    for g, J in (("full", [dict(pref="C", rep=r, task=t) for r in have for t in T]), ("cvlow", [dict(pref="C", rep=r, task=t, frac=f, sub=s, cv=True) for f in (.25, .1, .05) for s in range(5) for r in have if r in ("enc", "cat", "EH", "p", "alone") or sup and r in ("h1", "h2") for t in T])):
         fp = os.path.join(od, f"{g}_{name}.npz"); t0 = time.time()
         if os.path.exists(fp): continue      # noqa: E701
         R = [r for q in Parallel(a.n_jobs)(delayed(one)(j) for j in J) for r in q]; np.savez_compressed(fp + ".tmp.npz", rows=json.dumps([r[0] for r in R]), pred=np.stack([r[1] for r in R])); os.replace(fp + ".tmp.npz", fp); print(name, g, len(J), f"{time.time() - t0:.0f} s", flush=True)

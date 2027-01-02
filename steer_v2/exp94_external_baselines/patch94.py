@@ -4,7 +4,7 @@ import os
 import sys
 
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, "..", "exp79_clip_gmc")]; a_ = sys.argv[:]; import patch79 as Q      # noqa: E402,E702
-NEW = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp", "CrossSelf")
+NEW = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp", "CrossSelf", "CrossSelf2h")
 SEQ = '''def sequences(data):
     """runs of 4 consecutive segments of one video, in time order, as the sequences of FOCAL. The identifiers of MOSEI hold video, start, end; same rule of kept samples as the loaders"""
     import pickle
@@ -37,5 +37,27 @@ E = Q.PATCH["eval67"]; E[0] = (E[0][0], E[0][1].replace('if name == "GMC":', f'i
 E[1] = (E[1][0], "".join(f'"{n}": dict(enc=("h1", "h2"), h1=("h1",), h2=("h2",), cat=("cat",)), ' for n in NEW) + E[1][1]); E[2] = (E[2][0], E[2][1].replace('name == "GMC"', f'name in {("GMC",) + NEW!r}'))
 add = lambda key, i, old, f: Q.PATCH[key].__setitem__(i, (Q.PATCH[key][i][0], Q.PATCH[key][i][1].replace(old, "".join(f(n) for n in NEW) + old)))      # noqa: E731
 add("mm75", 0, '"GMC": ((', lambda n: f'"{n}": (("h1", "h2"), ("cat",)), '); add("scores69mm", 0, 'GMC=("enc"', lambda n: f'{n}=("enc", "cat"), '); add("av75", 0, '"GMC": (', lambda n: f'"{n}": ("h1", "h2", "cat"), '); Q.PATCH["rep75"] = [(a, b.replace('("FactorCL", "GMC")', repr(("FactorCL", "GMC") + NEW))) for a, b in Q.PATCH["rep75"]]
+# InfMasking: the path of CoMM everywhere (same blocks: each modality alone, joint output; same optimiser of the released configuration)
+I = '("CoMM", "InfMasking")'
+Q.PATCH["base58"] += [
+    (f'METHODS = ("CoMM", "FactorCL", "SimCLR", "GMC") + {NEW!r}; import loss94 as L94', f'METHODS = ("CoMM", "FactorCL", "SimCLR", "GMC", "InfMasking") + {NEW!r}; import loss94 as L94; import inf94 as I94'),
+    ('    if method == "CoMM":\n        return CoMMNet', '    if method == "InfMasking":\n        return I94.build(encs, N.D, "avmnist" if "avmnist" in D.TASKS else data.ds, getattr(sys.modules.get("pipe72"), "norm", None)).to(dev)\n    if method == "CoMM":\n        return CoMMNet'),
+    ('        if method == "CoMM":\n            q = ', f'        if method in {I}:\n            q = '),
+    ('(1e-3, 1e-2) if a.method == "CoMM" else', f'(1e-3, 1e-2) if a.method in {I} else'),
+    ('            elif a.method == "FactorCL":\n                x4 = ', '            elif a.method == "InfMasking":\n                l_ = net.loss(*v, ep, EP)\n            elif a.method == "FactorCL":\n                x4 = ')]
+Q.PATCH["train72"] = [(a, b.replace('"GMC", ', '"GMC", "InfMasking", ', 1)) for a, b in Q.PATCH["train72"]]
+Q.PATCH["rep75"] += [('if a.family != "own" and m in ("CoMM", "FactorCL"):', 'if a.family != "own" and m in ("CoMM", "FactorCL", "InfMasking"):'), ("""f"{'comm' if m == 'CoMM' else 'factorcl_ssl'}_s{sd}\")""", """f"{dict(CoMM='comm', InfMasking='infmasking').get(m, 'factorcl_ssl')}_s{sd}\")"""), ('    if m == "CoMM":\n        w = ', f'    if m in {I}:\n        w = '), ('f"CoMM_s{sd}"', 'f"{m}_s{sd}"')]
+Q.PATCH["eval69nn"] = [('OFF = {"F": ("FactorCL", "factorcl_ssl"), "C": ("CoMM", "comm")}.get(a.family)', 'OFF = {"F": ("FactorCL", "factorcl_ssl"), "C": ("InfMasking", "infmasking") if any(m[:3] == "Inf" for m in a.models or ()) else ("CoMM", "comm")}.get(a.family)')]
+Q.PATCH["official_cells"] = [('"CoMM"; o = ', '"InfMasking"; o = '), ("""'comm'}_s{seed}""", """'infmasking'}_s{seed}"""), ('f"official__{name}@{seed}.npz"', 'f"exp58__{name}@{seed}.npz"'), ("for seed in (42, 43, 44):", 'for seed in (int(os.environ["SEED"]),):')]
+# MM-IMDb: the released InfMasking entry point in the place of CoMM's (OFFICIAL_CODE holds its copy), command of run_scripts/MM_IMDb_run.sh
+Q.PATCH["comm67"] = [('"+model=comm"', '"+model=infmasking", "optim.lr=1e-3", "model.model.loss_kwargs.temperature=0.2", "model.model.loss_kwargs.mask_lambda=0.5", "+model.model.encoder.mask_ratio=0.8", "+model.model.encoder.num_mask=4", "+model.model.loss_kwargs.weights=[1,1,1,1,5]"'), ('"comm", f"comm_s{a.seed}"', '"infmasking", f"infmasking_s{a.seed}"')]
+Q.PATCH["eval67"] += [('os.path.join(a.root, "comm", f"comm_s{seed}", f"fusion_ep{epoch:03d}.pth"), map_location=dev, weights_only=True))', 'os.path.join(a.root, name.lower(), f"{name.lower()}_s{seed}", f"fusion_ep{epoch:03d}.pth"), map_location=dev, weights_only=True), strict=name == "comm") if name == "comm" else g.load_state_dict({k: v for k, v in torch.load(os.path.join(a.root, "infmasking", f"infmasking_s{seed}", f"fusion_ep{epoch:03d}.pth"), map_location=dev, weights_only=True).items() if k != "mask_tokens"})'),
+    ('    if name == "comm":\n        yield 0, comm(max(int(f[9:12]) for f in os.listdir(os.path.join(a.root, "comm", f"comm_s{seed}"))', '    if name in ("comm", "InfMasking"):\n        yield 0, comm(max(int(f[9:12]) for f in os.listdir(os.path.join(a.root, name.lower(), f"{name.lower()}_s{seed}"))'),
+    ('"comm": dict(fused=("fused",), h1=', '"InfMasking": dict(cat=("fused",), h1=("h1",), h2=("h2",), all=("fused", "h1", "h2")), "comm": dict(fused=("fused",), h1='),
+    ('    if name == "comm":\n        last = ', '    if name == "InfMasking":      # the last epoch is the result; the others only show the choice of the released code (best validation macro-F1)\n        E_ = sorted(int(f[9:12]) for f in os.listdir(os.path.join(a.root, "infmasking", f"infmasking_s{seed}")) if f.startswith("fusion_ep"))\n        for e in [e for e in E_ if e == E_[-1] or e % 5 == 0 and not a.quick]:\n            put(f"{\'cat\' if e == E_[-1] else \'curve\'}|{e}", T(comm(e), ("fused",), True))\n    elif name == "comm":\n        last = '),
+    ('main = "fused" if name == "comm" else', 'main = "fused" if name == "comm" else "cat" if name == "InfMasking" else')]
+add1 = lambda key, i, old, new: Q.PATCH[key].__setitem__(i, (Q.PATCH[key][i][0], Q.PATCH[key][i][1].replace(old, new + old, 1)))      # noqa: E731
+add1("mm75", 0, '"GMC": ((', '"InfMasking": (("fused",), ("p",)), '); add1("scores69mm", 0, 'GMC=("enc"', 'InfMasking=("cat",), ')
+Q.PATCH["mm75"] += [('    if n == "comm":', '    if n in ("comm", "InfMasking"):'), ('os.path.join(a.root, "comm", f"comm_s{sd}", "head.pth")', 'os.path.join(a.root, n.lower(), f"{n.lower()}_s{sd}", "head.pth")')]
 if __name__ == "__main__":
     f = os.path.abspath(a_[1]); sys.meta_path.insert(0, Q.Finder); sys.argv = [f] + a_[2:]; sys.path.insert(0, os.path.dirname(f)); g = globals(); code = compile(Q.source(os.path.basename(f)[:-3], f), f, "exec"); g.update(__file__=f); exec(code, g)

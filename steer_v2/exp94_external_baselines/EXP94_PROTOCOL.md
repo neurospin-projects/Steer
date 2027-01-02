@@ -16,7 +16,7 @@ A: trained and scored with the common evaluation. B: trained, evaluation missing
 | DeCUR | D | D | D | D | D | D | D | adapted, loss equal to the released code |
 | FOCAL, complete | E | E | D | E | E | E | E | adapted, loss equal to the released code |
 | FOCAL-noTemp | D | D | D | D | D | D | D | variant of the paper, adapted |
-| SupCon (supervised) | D | - | - | - | - | - | - | ours, loss checked against the definition |
+| SupCon (supervised): archived, not in the paper (section 8) | D | - | - | - | - | - | - | ours, loss checked against the definition |
 | Input features / frozen encoders | none: images from scratch | A | A | A | A | B, evaluation ready | A | - |
 | P, A1, 54E | A | A | A | A | A | running (Exp93) | A | ours |
 
@@ -64,3 +64,87 @@ Runs: 13 dataset-pipelines x 3 seeds and neuroimaging x 5 seeds = 44, about 25 G
 
 ## 7. Incidents
 DeCUR, MOSEI, seed 42: training complete, scoring out of memory with 16,384 columns. All three seeds are scored with the fixed orthogonal map of section 3; the partial seed 42 scores on the full projection are kept aside and not used. Runs of other methods cancelled by the scheduler because of this failure were resubmitted unchanged.
+
+## 8. Extension of 2027-01-02: InfMasking; SupCon leaves the paper (requested by the user; written before any InfMasking score)
+**SupCon.** The nine runs were already complete. They stay in the archive with their scores; they appear in no paper table and no further run is made.
+
+### 8.1 Is Cross+Self the same as our P? No
+| Property | Cross+Self (released CoMM code) | P (Exp58, 67, 72; TriFeature: Exp48/55) |
+|---|---|---|
+| Cross-modal term | NT-Xent, 2(N-1) negatives: both modalities | InfoNCE in the two directions, N-1 negatives of the other modality only |
+| Within-modality terms | NT-Xent between the two views | the same form |
+| Weights cross : self 1 : self 2 | 1 : 1/2 : 1/2 | 1/3 : 1/3 : 1/3 |
+| Negatives of the within-modality terms | all equal | weighted by a kernel on the other modality after 15 % of the epochs (conditional negatives) |
+| Additional positives | none | TriFeature: mined partners for modality 1 |
+| Heads | one per modality, used by both terms: d-1024-1024-256 with batch normalisation | four: shared and unique for each modality, d-d-128, unit norm |
+| Temperature | 0.1 | 0.1 |
+| Gradient routing | none | none in P (no adapters) |
+| Encoder, views, batch, updates | those of the pipeline | the same |
+| Read downstream | both encoders; projections also scored | four heads [r1,u1,r2,u2]; encoders also scored |
+
+The losses have different values and gradients, so no P checkpoint can be reused. A1-standard (Exp86-N) has ordinary negatives but has adapters and preferences. The Cross+Self runs of the first version of STEER belong to other data loaders and optimiser settings. Cross+Self is therefore trained separately (section 6) and has no conditional negative, preference, adapter, penalty, mined positive, standardisation or routing.
+**Text against code.** The appendix of the CoMM paper describes another model: the linear projectors and CLIP loss of `Cross`, plus separate heads for the within-modality terms. The released class uses one head and NT-Xent for all three terms. We follow the code; the variant of the text (`CrossSelf2h`) is a sensitivity run, seed 42, TriFeature and MM-IMDb, never used to choose.
+
+### 8.2 Origin of the published Cross+Self numbers
+| Table | Cross+Self number | Source |
+|---|---|---|
+| CoMM, MultiBench (V&T regression, MIMIC, MOSI, UR-FUNNY, MUsTARD) | inherited | FactorCL paper (Liang et al. 2023), marked by the authors |
+| CoMM, bimodal TriFeature; V&T contact | run by the CoMM authors | training class and configuration released |
+| InfMasking, TriFeature, MultiBench, UR-FUNNY | inherited | from CoMM and FactorCL, marked by the authors |
+| InfMasking, V&T contact | not marked as inherited | presumably run by the authors |
+| InfMasking, CoMM rows | run again by the InfMasking authors | stated in the text |
+
+The FactorCL repository used here holds no Cross+Self training code: those numbers cannot be traced to a released script. No published number enters our tables.
+
+### 8.3 InfMasking (Wen et al., NeurIPS 2025; repository commit 3e10249)
+Tokens of each modality -> one fusion transformer (1 layer, 8 heads, class token) -> 3-layer head. Loss = mean of five terms: L_mask(view a), L_mask(view b), and CoMM's three NT-Xent terms (modality 1, modality 2, joint output of one view against the joint output of the other). L_mask = NT-Xent between the joint output z and K fusions of randomly masked tokens, all modalities masked independently; with the masked outputs taken as Gaussian N(mu, S), the average over infinitely many masks has the bound  -z'mu/t + log[exp(z'mu/t + lambda_e z'Sz/(2 t^2)) + sum over negatives exp(z'z_neg/t)], where mu and S come from the K draws and lambda_e = mask_lambda (e+1)/E grows with the epoch. Downstream: joint output.
+
+| Method | Mathematical difference from InfMasking |
+|---|---|
+| CoMM | InfMasking without the two L_mask terms; same fusion, head and remaining terms |
+| Cross+Self | no fusion: modality 1 against modality 2, and each modality against itself; nothing is asked from the joint output |
+| FactorCL | separate projections for shared and unique terms, InfoNCE lower bounds and CLUB upper bounds with trained critics; no fusion, no masking |
+| DeCUR | cross-correlation matrix instead of contrast between samples; a fixed split of the dimensions in common and unique; no fusion |
+| STEER V2 | no fusion; separate shared and unique heads; a preference vector changes the encoders through adapters, and a variance penalty depends on it. One network gives a family of representations; InfMasking gives one |
+
+Differences between the paper and the released code, kept as in the code: the negatives of L_mask are the other samples in all K draws plus the other joint outputs of the same view; the padding of sequences is ignored during training; the covariance weight grows with the epoch; the five terms have weights (1,1,1,1,5) on some datasets.
+
+**Verification.** `checkinf94.py`: our use of the released modules against the complete released model, same weights, tokens and random masks, five settings: loss and gradient differences exactly 0.
+
+| Pipeline | Kind | Settings | Deviations |
+|---|---|---|---|
+| CI: MOSI, UR-FUNNY, MUsTARD | **official recipe**, authors' entry point and script | theirs, per dataset | last epoch instead of the epoch with the best validation probe (also stored and reported apart) |
+| CI: MOSEI | extension with the authors' code | those of MOSI | not evaluated by the authors; configuration block of Exp62 |
+| mmI: MM-IMDb | **official recipe**, 70 epochs | theirs | last epoch, as above; our storage of the same images and plots |
+| tri `InfMaskingO` | official recipe on our data | batch 64, 100 passes over the pairs, constant rate 3e-4, K 6, ratio 0.7 | our TriFeature images; no early stopping on labels. 15,000 updates against 3,600 for the other methods: outside the matched comparison |
+| tri `InfMasking` | controlled | same, with the common batch 128, 3,600 updates and cosine rate | budget of all methods |
+| own: MOSEI, UR-FUNNY | controlled | theirs (MOSEI: MOSI's) | our encoders, loader and padding mask; optimiser of the released configuration, as our CoMM |
+| av: AV-MNIST | controlled | defaults of the code | not in the paper. The encoder ends in a 1 x 1 map: a single token cannot be masked, so the tokens are the 3 x 3 positions before the last pooling |
+| neuroimaging, seeds 42-46 | controlled | defaults of the code | not in the paper. Tokens: last convolution maps of the two pretrained encoders, 175 + 175; the flattening and last linear layer are not used |
+| F (FactorCL's pipeline) | not run | | as CoMM, which was never run there either |
+
+None of these settings was tuned here. The authors tuned K, ratio, lambda, temperature and weights for each dataset; STEER has one setting everywhere. This favours InfMasking and is stated in the paper.
+No unlabelled data beyond the training split is used by the InfMasking runs (the mark for additional unlabelled data in their MM-IMDb table concerns the SimCLR, SLIP and CLIP rows).
+
+### 8.4 TriFeature is not the authors' TriFeature
+| | CoMM, InfMasking | Ours |
+|---|---|---|
+| Shared / unique | shape, 10 classes / texture of each image, 10 | shape, 15 / deformation (image 1), 10; texture (image 2), 10 |
+| Chance | 10 / 10 % | 6.7 / 10 / 10 % |
+| Synergy | texture-colour rule, separate biased training set, chance 50 % | **none** |
+| Training pairs | up to 10,000 | 9,600 |
+| Views | crop 0.08-1, colour jitter, grey, blur, flip | the same family |
+
+Their scores are never placed beside ours. Our data set has no synergistic label: the interaction components of Exp89 describe variance, not a task that needs both images. InfMasking's claimed advantage, synergy, cannot be evaluated here; the comparison says only how well it keeps the shared and the unique factors.
+
+### 8.5 Runs
+| | Runs | GPU hours (estimate) |
+|---|---|---|
+| Official recipe: CI 4 datasets, mmI, tri `InfMaskingO`, 3 seeds | 18 | 14 |
+| Controlled: own 2, tri, av, 3 seeds | 12 | 8 |
+| Neuroimaging, 5 seeds | 5 | 15 |
+| Cross+Self as in the text, seed 42 | 2 | 2 |
+| Total | 37 | about 39 |
+
+### 8.6 Geometry
+Exp89's measures (`geom89.py`, unchanged) on the joint output of CrossSelf, InfMasking, InfMaskingO, DeCUR (encoders) and FOCAL-noTemp (encoders), three seeds, no new training. Main paper column for InfMasking: official recipe where it exists on the same data (MM-IMDb, MOSI, UR-FUNNY and MUsTARD in CoMM's pipeline), controlled run elsewhere.

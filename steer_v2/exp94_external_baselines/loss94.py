@@ -43,6 +43,11 @@ def crossself(a1, b1, a2, b2, t=.1, scale=1.):
     n = lambda a, b: ntx(a[:, None], b[:, None], t); return n(a1, a2) + scale * .5 * (n(a1, b1) + n(a2, b2))      # noqa: E731
 
 
+def clip(a, b, s):
+    """the CLIP loss with its trained scale, as released with CoMM"""
+    k = s.exp().clamp(max=100) * F.normalize(a, dim=-1) @ F.normalize(b, dim=-1).T; y = torch.arange(len(a), device=a.device); return (F.cross_entropy(k, y) + F.cross_entropy(k.T, y)) / 2
+
+
 def supcon(z, y, t=.1):
     """z (2 n, d) norm 1, y (2 n): L_out of the paper"""
     n = len(z); me = torch.eye(n, dtype=torch.bool, device=z.device); s = (z @ z.T / t).masked_fill(me, float("-inf")); lp = (s - s.logsumexp(1, keepdim=True)).masked_fill(me, 0.); p = (y[:, None] == y[None]) & ~me; return -((lp * p).sum(1) / p.sum(1)).mean()
@@ -55,7 +60,7 @@ def small(q, k=1024):
     return torch.cat([F.normalize(v, dim=1) @ small.Q.to(v) for v in z], 1)
 
 
-NAMES = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp", "CrossSelf")
+NAMES = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp", "CrossSelf", "CrossSelf2h")
 
 
 def mlp(q, h=1024, o=256): return nn.Sequential(nn.Linear(q, h), nn.BatchNorm1d(h), nn.ReLU(inplace=True), nn.Linear(h, h), nn.BatchNorm1d(h), nn.ReLU(inplace=True), nn.Linear(h, o))
@@ -67,6 +72,7 @@ class Net(nn.Module):
         super().__init__(); s.e, s.method, s._raw = nn.ModuleList(encs), method, raw; d = (d, d) if isinstance(d, int) else tuple(d); s.dec = method.startswith("DeCUR")
         if s.dec:
             K = 8192; s.common = round(K * int(re.sub(r"\D", "", method) or 80) / 100); mk = lambda q: nn.Sequential(nn.Linear(q, K, bias=False), nn.BatchNorm1d(K), nn.ReLU(), nn.Linear(K, K, bias=False), nn.BatchNorm1d(K), nn.ReLU(), nn.Linear(K, K, bias=False)); one = mk(d[0]); s.p = nn.ModuleList([one, mk(d[1]) if "sep" in method or d[0] != d[1] else one])      # noqa: E731
+        elif method == "CrossSelf2h": s.p = nn.ModuleList([mlp(q) for q in d]); s.c = nn.ModuleList([nn.Linear(q, 512, bias=False) for q in d]); s.t = nn.Parameter(torch.tensor(1 / .07).log())      # noqa: E701,E702      variant described in the text of the CoMM paper: the CLIP projectors and loss of `Cross`, and separate heads for the two within-modality terms
         elif method == "CrossSelf": s.p = nn.ModuleList([mlp(q) for q in d])      # noqa: E701
         else: s.common = 128; s.p = nn.ModuleList([nn.Sequential(nn.Linear(q, 256), nn.ReLU(), nn.Linear(256, 256)) for q in d])      # noqa: E701
 
@@ -76,9 +82,10 @@ class Net(nn.Module):
         """x: one tensor per modality, view a then view b"""
         h = [s._raw(e, v, k) for k, (e, v) in enumerate(zip(s.e, x))]; n = len(h[0]) // 2; z = [[p(v[:n]), p(v[n:])] for p, v in zip(s.p, h)]      # each view passes the batch norm of the projector alone, as released
         if s.method == "CrossSelf": return crossself(*z[0], *z[1])      # noqa: E701
+        if s.method == "CrossSelf2h": one = lambda q: ntx(q[0][:, None], q[1][:, None], .1); return clip(s.c[0](h[0][:n]), s.c[1](h[1][:n]), s.t) + .5 * (one(z[0]) + one(z[1]))      # noqa: E701,E702,E731
         return decur(*z[0], *z[1], s.common) if s.dec else focal(*z[0], *z[1], SEQ if s.method == "FOCAL" else 1, s.method == "FOCAL")
 
     def represent(s, x):
         h, z = s.heads(x); o = dict(h1=F.normalize(h[0], dim=-1), h2=F.normalize(h[1], dim=-1), cat=torch.cat(z, 1))
-        if s.method == "CrossSelf": return o      # noqa: E701      one head, no common or unique part
+        if s.method[:9] == "CrossSelf": return o      # noqa: E701      one head, no common or unique part
         c = s.common; return dict(**o, c1=z[0][:, :c], x1=z[0][:, c:], c2=z[1][:, :c], x2=z[1][:, c:])      # c: common or shared part, x: unique or private part
