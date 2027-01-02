@@ -83,7 +83,7 @@ class Patch3(nn.Module):
 
 def neuro(encs, many, d=512):
     """tokens: last convolution maps of the two pretrained encoders (5 x 5 x 7 x 128; 10 x 9 x 13 x 64 in patches of 2), all convolutions trained. The flattening and the last linear layer are not used, as the last pooling of the CNN in the released code"""
-    ns = types.SimpleNamespace; cut = lambda e: ns(convnet=ns(encoder=ns(_modules={n: c for n, c in e.convnet.encoder._modules.items() if n not in ("Flatten", "Linear")}))); one = lambda x: torch.ones(1, device=x.device); shape = ((128, 5, 5, 7), (64, 10, 9, 13))      # noqa: E731
+    ns = types.SimpleNamespace; cut = lambda e: ns(convnet=ns(encoder=ns(_modules={n: c for n, c in e.convnet.encoder._modules.items() if n != "Linear"}))); one = lambda x: torch.ones(1, device=x.device); shape = ((128, 5, 5, 7), (64, 10, 9, 13))      # noqa: E731
 
-    def tok(net, k, x): x = x.to(next(net.head.parameters()).dtype); return net.a[k](many(cut(net.e[k]), x, one(x), one(x), True).view(len(x), *shape[k])), None      # noqa: E702,E704
+    def tok(net, k, x): q = next(net.head.parameters()); x = x.to(q.device, non_blocking=True).to(q.dtype); return net.a[k](many(cut(net.e[k]), x, one(x), one(x), True).reshape(len(x), *shape[k])), None      # noqa: E702,E704
     return InfNet(encs, d, HP["neuro"], tok, [Patch3(128, d, (5, 5, 7)), Patch3(64, d, (5, 5, 7), 2)])

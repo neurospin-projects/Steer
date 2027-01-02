@@ -45,7 +45,7 @@ Q.PATCH["base58"] += [
     ('        if method == "CoMM":\n            q = ', f'        if method in {I}:\n            q = '),
     ('(1e-3, 1e-2) if a.method == "CoMM" else', f'(1e-3, 1e-2) if a.method in {I} else'),
     ('            elif a.method == "FactorCL":\n                x4 = ', '            elif a.method == "InfMasking":\n                l_ = net.loss(*v, ep, EP)\n            elif a.method == "FactorCL":\n                x4 = ')]
-Q.PATCH["train72"] = [(a, b.replace('"GMC", ', '"GMC", "InfMasking", ', 1)) for a, b in Q.PATCH["train72"]]
+Q.PATCH["train72"] = [(a, b.replace('"GMC")', '"GMC", "InfMasking")', 1)) for a, b in Q.PATCH["train72"]]
 Q.PATCH["rep75"] += [('if a.family != "own" and m in ("CoMM", "FactorCL"):', 'if a.family != "own" and m in ("CoMM", "FactorCL", "InfMasking"):'), ("""f"{'comm' if m == 'CoMM' else 'factorcl_ssl'}_s{sd}\")""", """f"{dict(CoMM='comm', InfMasking='infmasking').get(m, 'factorcl_ssl')}_s{sd}\")"""), ('    if m == "CoMM":\n        w = ', f'    if m in {I}:\n        w = '), ('f"CoMM_s{sd}"', 'f"{m}_s{sd}"')]
 Q.PATCH["eval69nn"] = [('OFF = {"F": ("FactorCL", "factorcl_ssl"), "C": ("CoMM", "comm")}.get(a.family)', 'OFF = {"F": ("FactorCL", "factorcl_ssl"), "C": ("InfMasking", "infmasking") if any(m[:3] == "Inf" for m in a.models or ()) else ("CoMM", "comm")}.get(a.family)')]
 Q.PATCH["official_cells"] = [('"CoMM"; o = ', '"InfMasking"; o = '), ("""'comm'}_s{seed}""", """'infmasking'}_s{seed}"""), ('f"official__{name}@{seed}.npz"', 'f"exp58__{name}@{seed}.npz"'), ("for seed in (42, 43, 44):", 'for seed in (int(os.environ["SEED"]),):')]
