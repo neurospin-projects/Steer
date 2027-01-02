@@ -1,0 +1,31 @@
+\begin{table}[t]\centering\caption{MM-IMDb, F1 of each genre with the released CoMM probe, all labels, mean of three seeds. Complementary analysis.}\label{tab:T1_genre_f1}
+\resizebox{\linewidth}{!}{\begin{tabular}{lcccccccc}\toprule
+Genre & Test films & CLIP-style & GMC & Cross+Self (1 seed) & FactorCL & CoMM & FOCAL-noTemp & STEER V2 \\\midrule
+action & 1044 & 59.7 & \textbf{61.6} & 60.8 & 61.2 & 60.9 & 59.0 & 60.3 \\
+adventure & 821 & 49.3 & 50.2 & 49.9 & 50.6 & 50.4 & 49.9 & \textbf{50.7} \\
+animation & 306 & 74.9 & 72.6 & 69.3+ & \textbf{75.8} & 72.3 & 74.6 & 74.8 \\
+biography & 411 & 32.9 & 29.1 & \textbf{35.3} & 32.1 & 31.1 & 34.1 & 31.7 \\
+comedy & 2611 & 69.7 & 70.3 & \textbf{71.3} & 71.3 & 70.6 & 69.7 & 70.8 \\
+crime & 1163 & 54.0 & 54.3 & 55.7 & 55.3 & 55.3 & 53.8 & \textbf{55.8} \\
+documentary & 629 & 68.5+ & 69.6 & \textbf{72.3} & 70.1 & 69.6 & 68.1+ & 71.8 \\
+drama & 4142 & 75.3+ & 75.1+ & 76.0 & \textbf{76.9} & 75.9 & 75.4+ & 76.3 \\
+family & 518 & 63.0 & 64.9 & 62.6 & \textbf{66.0-} & 63.9 & 61.2 & 62.9 \\
+fantasy & 585 & 42.5 & 38.8 & \textbf{44.9} & 39.1 & 42.9 & 41.3 & 40.8 \\
+film-noir* & 102 & \textbf{33.2} & 28.7 & 17.5 & 32.7 & 28.9 & 30.7 & 29.0 \\
+history & 345 & 31.5 & 31.4 & 33.0 & 28.0+ & 31.4 & \textbf{35.3} & 33.2 \\
+horror & 825 & 69.6 & 70.4 & 70.4 & \textbf{71.8} & 70.4 & 68.2+ & 70.8 \\
+music & 311 & 51.5 & \textbf{52.0} & 52.0 & 48.5 & 49.3 & 50.2 & 51.0 \\
+musical & 253 & \textbf{34.4} & 24.6 & 24.4 & 21.7+ & 27.3 & 30.3 & 29.7 \\
+mystery & 617 & \textbf{31.5} & 22.4+ & 27.2 & 25.8 & 29.6 & 30.4 & 28.6 \\
+romance & 1590 & 47.3+ & 49.1 & 49.3 & 49.4 & \textbf{50.4} & 49.2 & 49.5 \\
+sci-fi & 586 & 63.5 & 64.5 & 65.7 & 65.0 & 63.1+ & 63.8 & \textbf{66.3} \\
+short* & 142 & \textbf{36.2} & 29.9 & 21.7+ & 28.9 & 31.4 & 33.1 & 35.3 \\
+sport* & 191 & 64.4 & 62.0 & 63.6 & 60.8 & 59.1+ & 60.6 & \textbf{64.7} \\
+thriller & 1567 & 55.1+ & 55.8 & 54.1+ & 56.9 & 56.5 & 55.9 & \textbf{57.3} \\
+war & 401 & 57.3 & 60.2 & \textbf{62.9} & 59.8 & 60.6 & 60.1 & 61.2 \\
+western* & 210 & \textbf{76.9} & 76.4 & 71.9 & 73.7 & 74.2 & 74.8 & 73.5 \\
+macro F1 &  & 54.0 & 52.8 & 52.7 & 53.1 & 53.3 & 53.5 & \textbf{54.3} \\
+weighted F1 &  & 60.3 & 60.2 & 60.8 & 61.0 & 60.8 & 60.3 & \textbf{61.4} \\
+\bottomrule\end{tabular}}
+\\[2pt]{\footnotesize + STEER better, - STEER worse: Holm-corrected $p<0.05$ over the 23 genres and the same sign on each seed. * fewer than 250 positive test films. Bold: highest mean. STEER: preference of each genre chosen on two seeds, scored on the third; last two rows: one global preference.}
+\end{table}

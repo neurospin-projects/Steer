@@ -1,0 +1,70 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}\usepackage{booktabs,graphicx,amsmath,hyperref,caption,placeins,textcomp}\usepackage[utf8]{inputenc}\captionsetup{font=small}\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
+\title{EXP95. MM-IMDb genre by genre: the F1 advantage of STEER depends on the released probe}\author{}\date{2 January 2027}
+\begin{document}\maketitle
+\textbf{Status.} Complementary analysis, motivated by a discrepancy already observed between F1 and AP. Protocol frozen before the new scores. No network was trained. Not complete yet: Cross+Self, DeCUR, InfMasking (training still running); their columns are added by the same code.
+
+\section*{Answers}
+\begin{enumerate}
+\item \textbf{Why better on F1 and worse on AP?} The two tables used two different classifiers. The F1 table came from the released CoMM probe, the AP table from ours. Against CoMM the measure hardly matters: with the released probe STEER is ahead on F1 (+0.9 [+0.3, +1.5]) and on AP (+1.1 [+0.6, +1.6]); with our probe the difference is +0.0 [-0.3, +0.2] on F1 and -0.5 [-0.9, -0.1] on AP. Against FactorCL the same released scores give +1.1 [+0.5, +1.7] on F1 at threshold 1/2 but -2.4 [-2.9, -1.9] on AP: FactorCL orders the films better, its decisions are more cautious (recall 44 against 47), and its advantage returns when the threshold is chosen on validation films (-2.2 [-2.7, -1.7]).
+\item \textbf{Genres where STEER has the higher F1} (released probe, higher / supported / supported in the other direction, of 23): CLIP-style 13/4/0, GMC 19/2/0, Cross+Self 16/3/0, FactorCL 14/2/1, CoMM 17/2/0, FOCAL-noTemp 16/3/0, SimCLR 4/0/2. Above every external method of the main table: 5 genres numerically (adventure, crime, sci-fi, sport, thriller), 0 supported.
+\item \textbf{Does a preference per genre improve macro F1?} No. Against one common preference -0.16 [-0.51, +0.20], against the centroid +0.11 [-0.26, +0.48]. The common preference gains +0.27 [-0.14, +0.71] over the centroid.
+\item \textbf{More reproducible under F1?} No, less. Genres with reproducible steering and preference: 3 of 23 with F1, 8 with AP of the same probe, 15 with AP of our probe (the earlier result, found again). Mean rank correlation between seeds 0.22, 0.35 and 0.53.
+\item \textbf{Genres with the strongest evidence for steering:} biography, documentary. They pass with F1 and with AP of both probes. With F1 alone: biography, comedy, documentary. In none of them does STEER have the highest F1.
+\item \textbf{Does the preference follow the useful modality?} Not shown. Chosen preference against the advantage of the plot over the poster: +0.15 ($p=0.50$). The slope of the landscape gives +0.39 ($p=0.06$) with F1 and +0.51 ($p=0.01$) with AP, but +0.20 ($p=0.36$) with AP of our probe. These secondary tests are not corrected for their number.
+\item \textbf{What can be claimed.} With CoMM's released protocol and one common preference, STEER has a higher weighted F1 than the multimodal methods compared; its macro F1 is also the highest, but the difference to CLIP-style is +0.3 [-0.3, +0.9]. SimCLR is above STEER on both. The condition must be written with the claim: with our probe STEER is level with or below every method on F1, and above GMC only on AP. MM-IMDb supports ``the preference changes what the representation contains, reproducibly for many genres under AP''. It does not support better representations than the competitors, a gain from choosing a preference per genre, or a semantic reading of the preference.
+\item \textbf{Main paper:} aggregate table with both probes side by side (Table~\ref{tab:T5_aggregate}), Figure~6, and the number of genres with reproducible steering for both measures. \textbf{Appendix:} Tables~\ref{tab:T1_genre_f1}--\ref{tab:T4_metric_sensitivity}, \ref{tab:T6_decomposition} and the remaining figures.
+\end{enumerate}
+
+\section*{What differs between the two evaluations}
+\begin{center}\small\begin{tabular}{lll}\toprule & Released CoMM probe & Our probe\\\midrule
+Inputs & unit norm blocks & the same, then standardised\\ Class weights & equal & balanced\\ C & one for all genres, best validation macro F1 & one per genre, best validation AP\\ Final fit & training and validation films & training films\\ Decision & probability 1/2 & none for AP\\ Preference & one for all genres & one per genre\\\bottomrule\end{tabular}\end{center}
+Neither uses test films for C, threshold, preference or epoch. The released CoMM script keeps the training epoch with the best \emph{test} F1; our runs use the last epoch. Every stored genre F1 and AP came out again with difference 0.0000. Macro F1 is the mean of the 23 genre F1 (largest error 0e+00) and weighted F1 their mean weighted by test films; both equal the values of Exp78.
+
+\section*{Where the difference arises}
+\begin{center}\small\resizebox{\linewidth}{!}{\begin{tabular}{lccccc}\toprule STEER minus & Released, F1 & Released without final fit, F1, validation threshold & Released, AP & Our probe, F1 & Our probe, AP\\\midrule
+CLIP-style & +0.1 [-0.5, +0.7] & +2.1 [+1.7, +2.6] & +2.7 [+2.2, +3.2] & -3.0 [-3.3, -2.8] & -1.4 [-1.8, -1.0] \\
+GMC & +1.4 [+0.8, +2.0] & +0.1 [-0.5, +0.5] & +0.4 [-0.2, +0.9] & -0.6 [-0.9, -0.4] & +0.6 [+0.1, +1.1] \\
+Cross+Self & +1.5 [+0.7, +2.3] & -0.7 [-1.4, -0.1] & +0.1 [-0.5, +0.8] & -2.3 [-2.6, -1.9] & -1.3 [-1.8, -0.8] \\
+FactorCL & +1.1 [+0.5, +1.7] & -2.2 [-2.7, -1.7] & -2.4 [-2.9, -1.9] & -2.4 [-2.7, -2.1] & -1.4 [-1.8, -0.9] \\
+CoMM & +0.9 [+0.3, +1.5] & +1.1 [+0.6, +1.6] & +1.1 [+0.6, +1.6] & +0.0 [-0.3, +0.2] & -0.5 [-0.9, -0.1] \\
+FOCAL-noTemp & +0.7 [+0.1, +1.3] & +2.7 [+2.2, +3.2] & +3.3 [+2.8, +3.8] & -3.0 [-3.3, -2.7] & -1.0 [-1.4, -0.6] \\
+SimCLR & -1.4 [-1.9, -0.8] & -0.5 [-1.0, -0.0] & +0.1 [-0.3, +0.6] & -1.8 [-2.1, -1.6] & -1.7 [-2.1, -1.3] \\
+\bottomrule\end{tabular}}\end{center}
+Mean of 23 genres, one preference per genre, 95~\% interval over films. At the centroid, without any selection, the pattern is the same (Table~\ref{tab:T6_decomposition}), so the choice of the preference is not the cause.
+
+\textbf{The step that matters is C.} Macro F1 at threshold 1/2 rewards weak regularisation, because rare genres are then predicted more often. The released rule picks C between 100 and 1,000,000 for the methods with unit-norm inputs (CoMM and FactorCL, read without normalisation as released: 0.01 to 1). AP then falls: CLIP-style 56.2 against 62.3 with C per genre, FOCAL-noTemp 55.7 against 62.1, STEER at the centroid 58.8 against 60.9.
+
+\textbf{Observation made afterwards, not in the protocol.} The loss is larger for wide inputs (encoders, 1,536 columns) than for narrow ones (our four heads, 512). One network shows it alone: for P, the heads have the higher AP with the released probe (58.8 against 57.1 for its encoders) and the lower one with C per genre (60.3 against 62.5). Part of STEER's advantage with the released probe is thus the smaller width of its heads.
+
+\section*{Numbers of genres}
+\begin{center}\small\begin{tabular}{lccccc}\toprule STEER against & Released F1, per genre & Released F1, common & Released AP & Our probe F1 & Our probe AP\\\midrule
+CLIP-style & 13 / 4 / 0 & 15 / 4 / 0 & 19 / 15 / 0 & 1 / 0 / 15 & 5 / 0 / 2 \\
+GMC & 19 / 2 / 0 & 20 / 2 / 0 & 14 / 4 / 0 & 11 / 0 / 1 & 16 / 0 / 0 \\
+Cross+Self (1 seed) & 16 / 3 / 0 & 15 / 1 / 0 & 9 / 0 / 1 & 3 / 0 / 10 & 5 / 0 / 2 \\
+FactorCL & 14 / 2 / 1 & 15 / 1 / 0 & 2 / 0 / 10 & 2 / 0 / 14 & 2 / 0 / 2 \\
+CoMM & 17 / 2 / 0 & 18 / 1 / 0 & 21 / 0 / 0 & 14 / 3 / 4 & 10 / 0 / 0 \\
+FOCAL-noTemp & 16 / 3 / 0 & 15 / 5 / 0 & 23 / 16 / 0 & 1 / 0 / 15 & 6 / 0 / 1 \\
+SimCLR & 4 / 0 / 2 & 6 / 0 / 1 & 15 / 0 / 0 & 3 / 1 / 15 & 3 / 0 / 7 \\
+\bottomrule\end{tabular}\end{center}
+Higher mean / supported for STEER / supported for the other method (Holm over 23 genres, $p<0.05$, same sign for all seeds; a method with one seed is compared with its single value). Genres with reproducible steering, reproducible preference and an F1 above every external method: none.
+
+\section*{Agreement between measures}
+V1 consensus with F1 and AP of the same probe: identical in 4 genres of 23 and within one grid step in 12 (expected by chance 1.4 and 7.4); mean rank correlation of the 16 preferences 0.65. F1 and AUROC: 6, 11, 0.49. The measures agree on the shape of the landscape more than on its highest point. The two consensus rules lie within one step in 16 of the 18 genres where the regional rule declares a consensus.
+
+\section*{Limits}
+Intervals resample films, not training seeds; three seeds. Genres with few films have noisy validation F1, which lowers reproducibility. The best baseline of Table~\ref{tab:T3_selection_effect} is chosen on test scores, against STEER. A probe was not chosen here as the right one: both are reported.
+\FloatBarrier\clearpage
+\input{tables/T1_genre_f1}
+\input{tables/T2_preferences}
+\input{tables/T3_selection_effect}
+\input{tables/T4_metric_sensitivity}
+\input{tables/T5_aggregate}
+\input{tables/T6_decomposition}\clearpage\begin{figure}[p]\centering\includegraphics[width=1\linewidth]{figures/fig1_genre_differences.pdf}\caption{STEER minus each method, F1 of each genre.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.95\linewidth]{figures/fig2_simplex_f1.pdf}\caption{Validation F1 over the simplex for the 23 genres, choice of each seed and V1 consensus.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.9\linewidth]{figures/fig3_f1_against_ap.pdf}\caption{Agreement of the landscapes of F1 and AP.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.9\linewidth]{figures/fig4_modality_strength.pdf}\caption{Strength of each modality alone and selected preference.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.65\linewidth]{figures/fig5_performance_reproducibility.pdf}\caption{Performance and reproducibility of the preference.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=1\linewidth]{figures/fig6_probe_steps.pdf}\caption{Mean difference along the steps from the released probe to ours.}\end{figure}
+\clearpage\input{tables/S1_genre_f1_all_methods}\input{tables/S4_absolute_by_probe}
+\end{document}

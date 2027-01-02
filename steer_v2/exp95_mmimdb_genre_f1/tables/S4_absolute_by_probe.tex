@@ -1,0 +1,65 @@
+\begin{table}[t]\centering\caption{Mean over genres for each probe.}\label{tab:S4_absolute_by_probe}
+\resizebox{\linewidth}{!}{\begin{tabular}{lcccccc}\toprule
+Method & Measure & released & no final fit on validation & C per genre, by AP & standardised, our C grid & balanced weights: our probe \\\midrule
+CLIP-style & f1 & 54.0 & 53.4 & 49.7 & 47.8 & 52.2 \\
+CLIP-style & f1c & 55.3 & 54.7 & 59.2 & 59.2 & 58.7 \\
+CLIP-style & ap & 57.3 & 56.2 & 62.3 & 62.3 & 61.0 \\
+CLIP-style & auc & 89.2 & 88.7 & 91.3 & 91.4 & 91.3 \\
+CLIP-style & prec & 62.0 & 61.0 & 75.4 & 76.6 & 41.0 \\
+CLIP-style & rec & 48.4 & 48.0 & 39.9 & 37.9 & 78.5 \\
+GMC & f1 & 52.8 & 52.5 & 48.1 & 49.6 & 49.8 \\
+GMC & f1c & 57.6 & 56.8 & 57.7 & 57.9 & 57.2 \\
+GMC & ap & 59.6 & 58.6 & 59.9 & 60.3 & 59.0 \\
+GMC & auc & 90.3 & 90.2 & 90.7 & 90.9 & 90.9 \\
+GMC & prec & 67.3 & 66.7 & 68.0 & 72.3 & 38.5 \\
+GMC & rec & 45.0 & 45.1 & 39.7 & 41.3 & 80.1 \\
+Cross+Self (1 seed) & f1 & 52.7 & 52.7 & 53.0 & 48.0 & 51.5 \\
+Cross+Self (1 seed) & f1c & 57.3 & 57.6 & 57.6 & 59.4 & 58.6 \\
+Cross+Self (1 seed) & ap & 59.9 & 59.9 & 59.9 & 62.1 & 61.0 \\
+Cross+Self (1 seed) & auc & 90.5 & 90.4 & 90.4 & 91.5 & 91.4 \\
+Cross+Self (1 seed) & prec & 67.7 & 67.5 & 70.8 & 74.1 & 39.8 \\
+Cross+Self (1 seed) & rec & 44.8 & 44.5 & 45.2 & 38.7 & 80.2 \\
+FactorCL & f1 & 53.1 & 52.4 & 52.4 & 50.6 & 51.6 \\
+FactorCL & f1c & 59.5 & 59.0 & 59.0 & 58.9 & 58.5 \\
+FactorCL & ap & 62.4 & 61.9 & 61.9 & 62.0 & 61.0 \\
+FactorCL & auc & 91.4 & 91.2 & 91.2 & 91.4 & 91.4 \\
+FactorCL & prec & 72.4 & 72.8 & 72.8 & 74.4 & 40.2 \\
+FactorCL & rec & 43.9 & 43.0 & 43.0 & 41.0 & 78.9 \\
+CoMM & f1 & 53.3 & 52.7 & 52.3 & 50.9 & 49.2 \\
+CoMM & f1c & 56.6 & 55.8 & 58.8 & 58.7 & 57.8 \\
+CoMM & ap & 58.9 & 58.1 & 61.8 & 61.6 & 60.1 \\
+CoMM & auc & 90.5 & 90.2 & 91.4 & 91.4 & 91.3 \\
+CoMM & prec & 64.7 & 63.7 & 70.5 & 71.1 & 37.2 \\
+CoMM & rec & 46.7 & 46.4 & 43.7 & 42.1 & 81.9 \\
+FOCAL-noTemp & f1 & 53.5 & 52.4 & 48.0 & 48.2 & 52.2 \\
+FOCAL-noTemp & f1c & 54.7 & 54.1 & 59.1 & 59.1 & 58.4 \\
+FOCAL-noTemp & ap & 56.7 & 55.7 & 62.1 & 62.0 & 60.7 \\
+FOCAL-noTemp & auc & 89.5 & 89.2 & 91.2 & 91.3 & 91.2 \\
+FOCAL-noTemp & prec & 66.8 & 65.7 & 75.7 & 76.0 & 40.9 \\
+FOCAL-noTemp & rec & 47.5 & 46.7 & 38.3 & 38.2 & 78.9 \\
+SimCLR & f1 & 55.5 & 55.1 & 51.6 & 52.6 & 51.0 \\
+SimCLR & f1c & 57.8 & 57.3 & 59.5 & 59.7 & 59.0 \\
+SimCLR & ap & 59.9 & 59.4 & 62.5 & 62.7 & 61.4 \\
+SimCLR & auc & 90.6 & 90.4 & 91.6 & 91.6 & 91.6 \\
+SimCLR & prec & 66.1 & 65.3 & 72.9 & 72.3 & 39.3 \\
+SimCLR & rec & 49.4 & 49.4 & 42.8 & 43.6 & 81.2 \\
+frozen inputs & f1 & 54.0 & 53.4 & 47.7 & 49.6 & 51.7 \\
+frozen inputs & f1c & 55.2 & 54.4 & 57.4 & 59.0 & 58.2 \\
+frozen inputs & ap & 57.8 & 56.7 & 60.0 & 61.2 & 59.9 \\
+frozen inputs & auc & 89.5 & 89.1 & 90.7 & 91.0 & 90.9 \\
+frozen inputs & prec & 63.2 & 62.0 & 71.9 & 73.9 & 40.5 \\
+frozen inputs & rec & 47.9 & 47.6 & 37.2 & 39.9 & 79.2 \\
+P & f1 & 53.4 & 52.6 & 47.2 & 46.3 & 49.3 \\
+P & f1c & 56.5 & 55.5 & 58.0 & 58.0 & 57.3 \\
+P & ap & 58.8 & 57.5 & 60.3 & 60.5 & 59.0 \\
+P & auc & 90.1 & 89.6 & 90.6 & 90.7 & 90.7 \\
+P & prec & 66.2 & 64.6 & 70.6 & 74.9 & 37.8 \\
+P & rec & 45.8 & 45.6 & 38.4 & 36.5 & 79.5 \\
+STEER centroid & f1 & 54.1 & 53.5 & 48.4 & 48.3 & 49.2 \\
+STEER centroid & f1c & 57.2 & 56.6 & 58.5 & 58.3 & 57.0 \\
+STEER centroid & ap & 59.6 & 58.8 & 60.9 & 61.1 & 59.6 \\
+STEER centroid & auc & 90.4 & 90.1 & 90.9 & 91.0 & 90.9 \\
+STEER centroid & prec & 66.8 & 65.5 & 69.3 & 75.5 & 37.6 \\
+STEER centroid & rec & 46.6 & 46.3 & 39.6 & 38.5 & 80.3 \\
+\bottomrule\end{tabular}}
+\end{table}
