@@ -37,7 +37,7 @@ On our own MOSEI pipeline the other methods use batches of equal length, which r
 
 ## 3. Evaluation
 Unchanged functions of Exp55, 58, 63, 64, 67, 69, 72, 75, 78 and eval93. Blocks scored for each method: encoders, trained projections, both joined. Official representation: encoders for DeCUR and FOCAL. Labels: 100 % (main), 25, 10, 5 %. A method may choose its representation by its selection score, never on test data. STEER is fixed to [r1, u1, r2, u2]. TriFeature: 3,000 held-out images and the 200-image test set; common and unique parts of DeCUR and FOCAL scored separately for the three factors.
-**Version of STEER in the main tables:** 5 preferences per update (Exp85), the default since 2026-12-26 and the setting of neuroimaging. The runs with 15 are in the supplement. Fixed here, before any comparison with the new methods.
+**Version of STEER in the main tables:** the existing 54E runs with 15 preferences per update on the general datasets (the main paper results since Exp69, unchanged), and 5 preferences on neuroimaging, as requested for that dataset. The Exp85 runs with 5 preferences on the general datasets are in the supplement. Fixed here, before any score of the new methods.
 
 ## 4. Statistics
 Exp69/Exp78: paired bootstrap over images, films (genres for the mean), videos, clips, recordings or subjects; better / worse only if the 95 % interval excludes 0 and all seeds agree. New: Holm correction over all comparisons of STEER with an external method at 100 % of the labels. The strongest baseline is recomputed with the new methods included, whatever the outcome.
