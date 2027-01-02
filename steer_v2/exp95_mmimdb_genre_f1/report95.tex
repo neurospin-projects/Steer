@@ -2,17 +2,17 @@
 \usepackage[a4paper,margin=2.1cm]{geometry}\usepackage{booktabs,graphicx,amsmath,hyperref,caption,placeins,textcomp}\usepackage[utf8]{inputenc}\captionsetup{font=small}\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
 \title{EXP95. MM-IMDb genre by genre: the F1 advantage of STEER depends on the released probe}\author{}\date{2 January 2027}
 \begin{document}\maketitle
-\textbf{Status.} Complementary analysis, motivated by a discrepancy already observed between F1 and AP. Protocol frozen before the new scores. No network was trained. Not complete yet: DeCUR, InfMasking (training still running); their columns are added by the same code.
+\textbf{Status.} Complementary analysis, motivated by a discrepancy already observed between F1 and AP. Protocol frozen before the new scores. No network was trained. All methods have three seeds.
 
 \section*{Answers}
 \begin{enumerate}
 \item \textbf{Why better on F1 and worse on AP?} The two tables used two different classifiers. The F1 table came from the released CoMM probe, the AP table from ours. Against CoMM the measure hardly matters: with the released probe STEER is ahead on F1 (+0.9 [+0.3, +1.5]) and on AP (+1.1 [+0.6, +1.6]); with our probe the difference is +0.0 [-0.3, +0.2] on F1 and -0.5 [-0.9, -0.1] on AP. Against FactorCL the same released scores give +1.1 [+0.5, +1.7] on F1 at threshold 1/2 but -2.4 [-2.9, -1.9] on AP: FactorCL orders the films better, its decisions are more cautious (recall 44 against 47), and its advantage returns when the threshold is chosen on validation films (-2.2 [-2.7, -1.7]).
-\item \textbf{Genres where STEER has the higher F1} (released probe, higher / supported / supported in the other direction, of 23): CLIP-style 13/4/0, GMC 19/2/0, Cross+Self 11/1/0, FactorCL 14/2/1, CoMM 17/2/0, FOCAL-noTemp 16/3/0, SimCLR 4/0/2. Above every external method of the main table: 4 genres numerically (crime, sci-fi, sport, thriller), 0 supported.
+\item \textbf{Genres where STEER has the higher F1} (released probe, higher / supported / supported in the other direction, of 23): CLIP-style 13/4/0, GMC 19/2/0, Cross+Self 11/1/0, FactorCL 14/2/1, CoMM 17/2/0, DeCUR 3/0/1, FOCAL-noTemp 16/3/0, InfMasking 3/0/4, SimCLR 4/0/2. Above every external method of the main table: 0 genres numerically, 0 supported.
 \item \textbf{Does a preference per genre improve macro F1?} No. Against one common preference -0.16 [-0.51, +0.20], against the centroid +0.11 [-0.26, +0.48]. The common preference gains +0.27 [-0.14, +0.71] over the centroid.
 \item \textbf{More reproducible under F1?} No, less. Genres with reproducible steering and preference: 3 of 23 with F1, 8 with AP of the same probe, 15 with AP of our probe (the earlier result, found again). Mean rank correlation between seeds 0.22, 0.35 and 0.53.
 \item \textbf{Genres with the strongest evidence for steering:} biography, documentary. They pass with F1 and with AP of both probes. With F1 alone: biography, comedy, documentary. In none of them does STEER have the highest F1.
 \item \textbf{Does the preference follow the useful modality?} Not shown. Chosen preference against the advantage of the plot over the poster: +0.15 ($p=0.50$). The slope of the landscape gives +0.39 ($p=0.06$) with F1 and +0.51 ($p=0.01$) with AP, but +0.20 ($p=0.36$) with AP of our probe. These secondary tests are not corrected for their number.
-\item \textbf{What can be claimed.} With CoMM's released protocol and one common preference, STEER has a higher weighted F1 than the multimodal methods compared; its macro F1 is also the highest, but the difference to CLIP-style is +0.3 [-0.3, +0.9]. SimCLR is above STEER on both. The condition must be written with the claim: with our probe STEER is level with or below every method on F1, and above GMC only on AP. MM-IMDb supports ``the preference changes what the representation contains, reproducibly for many genres under AP''. It does not support better representations than the competitors, a gain from choosing a preference per genre, or a semantic reading of the preference.
+\item \textbf{What can be claimed.} With CoMM's released protocol and one common preference, STEER on weighted F1 is above CLIP-style, GMC, Cross+Self, FactorCL, CoMM, FOCAL-noTemp; below DeCUR, InfMasking, SimCLR, and on macro F1 is above GMC, Cross+Self, FactorCL, CoMM, FOCAL-noTemp; level with CLIP-style; below DeCUR, InfMasking, SimCLR. The condition must be written with the claim: with our probe STEER is level with or below every method on F1, and above GMC only on AP. MM-IMDb supports ``the preference changes what the representation contains, reproducibly for many genres under AP''. It does not support better representations than the competitors, a gain from choosing a preference per genre, or a semantic reading of the preference.
 \item \textbf{Main paper:} aggregate table with both probes side by side (Table~\ref{tab:T5_aggregate}), Figure~6, and the number of genres with reproducible steering for both measures. \textbf{Appendix:} Tables~\ref{tab:T1_genre_f1}--\ref{tab:T4_metric_sensitivity}, \ref{tab:T6_decomposition} and the remaining figures.
 \end{enumerate}
 
@@ -28,7 +28,9 @@ GMC & +1.4 [+0.8, +2.0] & +0.1 [-0.5, +0.5] & +0.4 [-0.2, +0.9] & -0.6 [-0.9, -0
 Cross+Self & +1.4 [+0.7, +2.0] & -0.7 [-1.2, -0.2] & +0.1 [-0.5, +0.6] & -2.1 [-2.4, -1.9] & -1.2 [-1.6, -0.7] \\
 FactorCL & +1.1 [+0.5, +1.7] & -2.2 [-2.7, -1.7] & -2.4 [-2.9, -1.9] & -2.4 [-2.7, -2.1] & -1.4 [-1.8, -0.9] \\
 CoMM & +0.9 [+0.3, +1.5] & +1.1 [+0.6, +1.6] & +1.1 [+0.6, +1.6] & +0.0 [-0.3, +0.2] & -0.5 [-0.9, -0.1] \\
+DeCUR & -1.5 [-2.0, -0.9] & -0.3 [-0.7, +0.2] & -0.5 [-0.9, +0.0] & -3.1 [-3.5, -2.8] & -2.0 [-2.3, -1.6] \\
 FOCAL-noTemp & +0.7 [+0.1, +1.3] & +2.7 [+2.2, +3.2] & +3.3 [+2.8, +3.8] & -3.0 [-3.3, -2.7] & -1.0 [-1.4, -0.6] \\
+InfMasking & -2.0 [-2.6, -1.3] & -2.2 [-2.7, -1.7] & -2.3 [-2.9, -1.8] & -1.2 [-1.4, -0.9] & -2.4 [-2.8, -1.8] \\
 SimCLR & -1.4 [-1.9, -0.8] & -0.5 [-1.0, -0.0] & +0.1 [-0.3, +0.6] & -1.8 [-2.1, -1.6] & -1.7 [-2.1, -1.3] \\
 \bottomrule\end{tabular}}\end{center}
 Mean of 23 genres, one preference per genre, 95~\% interval over films. At the centroid, without any selection, the pattern is the same (Table~\ref{tab:T6_decomposition}), so the choice of the preference is not the cause.
@@ -44,7 +46,9 @@ GMC & 19 / 2 / 0 & 20 / 2 / 0 & 14 / 4 / 0 & 11 / 0 / 1 & 16 / 0 / 0 \\
 Cross+Self & 11 / 1 / 0 & 17 / 1 / 0 & 8 / 1 / 0 & 5 / 0 / 8 & 6 / 0 / 0 \\
 FactorCL & 14 / 2 / 1 & 15 / 1 / 0 & 2 / 0 / 10 & 2 / 0 / 14 & 2 / 0 / 2 \\
 CoMM & 17 / 2 / 0 & 18 / 1 / 0 & 21 / 0 / 0 & 14 / 3 / 4 & 10 / 0 / 0 \\
+DeCUR & 3 / 0 / 1 & 7 / 0 / 1 & 10 / 2 / 3 & 4 / 0 / 12 & 3 / 0 / 9 \\
 FOCAL-noTemp & 16 / 3 / 0 & 15 / 5 / 0 & 23 / 16 / 0 & 1 / 0 / 15 & 6 / 0 / 1 \\
+InfMasking & 3 / 0 / 4 & 4 / 0 / 2 & 1 / 0 / 8 & 4 / 1 / 8 & 3 / 0 / 12 \\
 SimCLR & 4 / 0 / 2 & 6 / 0 / 1 & 15 / 0 / 0 & 3 / 1 / 15 & 3 / 0 / 7 \\
 \bottomrule\end{tabular}\end{center}
 Higher mean / supported for STEER / supported for the other method (Holm over 23 genres, $p<0.05$, same sign for all seeds; a method with one seed is compared with its single value). Genres with reproducible steering, reproducible preference and an F1 above every external method: none.

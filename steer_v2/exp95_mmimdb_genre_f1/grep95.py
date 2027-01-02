@@ -17,14 +17,14 @@ t = r"""\documentclass[10pt]{article}
 \item \textbf{Which genres meet the three objectives?} F1, released probe: """ + L(X[F]["A, B, above every external method"]) + r""". AP, released probe: """ + L(X[FA]["A, B, above every external method"]) + r""" (the margin is not supported). Our probe: """ + L(X[O1]["A, B, above every external method"] + X[O2]["A, B, above every external method"]) + r""".
 \item \textbf{Do genres choose different regions?} With F1 and the released probe this is not shown: choices of two seeds for one genre are """ + f"{df[F]['all']['within']:.2f} apart, choices for two different genres {df[F]['all']['between']:.2f} ($p={df[F]['all']['p']:.2f}$)" + (f"; among the genres with the highest mean {hw['within']:.2f} against {hw['between']:.2f} ($p={hw['p']:.2f}$)" if hw else "") + r""". With AP and our probe it is: """ + f"{df[O2]['all']['within']:.2f} against {df[O2]['all']['between']:.2f} ($p={df[O2]['all']['p']:.4f}$)" + r""". Most reproducible choices lie between R and U2 (plot).
 \item \textbf{Robust enough to highlight?} Steering and reproducible preference, yes, as properties of the representation: """ + L(D["AB_all_four"]) + r""" in the four protocols, """ + L(D["AB_three"]) + r""" in three. Superiority on single genres, no.
-\item \textbf{What can be claimed?} One pretrained STEER model has usable preference effects on many genres. With the released probe its mean F1 is above FactorCL and CoMM. It is below SimCLR, and the advantage disappears with our probe. A preference per genre does not improve on one global preference (macro F1 """ + g3("R0|f1") + r""").
+\item \textbf{What can be claimed?} One pretrained STEER model has usable preference effects on many genres. With the released probe its mean F1 is above FactorCL and CoMM. It is below InfMasking, DeCUR and SimCLR, and the advantage over FactorCL and CoMM disappears with our probe. A preference per genre does not improve on one global preference (macro F1 """ + g3("R0|f1") + r""").
 \end{enumerate}
 
 \section*{Counts of Exp95, by name (F1, released probe)}
 \begin{center}\small\begin{tabular}{lp{7.6cm}p{3.6cm}p{3cm}}\toprule Against & STEER has the higher mean & supported & significantly below \\\midrule
 """ + "\n".join(f"{N[m]} & {len(W[N[m]]['above'])}: {L(W[N[m]]['above'])} & {L(W[N[m]]['supported'])} & {L(W[N[m]]['below'])} \\\\" for m in C) + r"""
 \bottomrule\end{tabular}\end{center}
-First version of Exp95, highest mean on five genres: """ + L(D["old_first"]) + r""". Now: """ + L([v["genre"] for v in S[F] if v["ALL"]]) + r""". The change comes from seeds 43 and 44 of Cross+Self. Scores: Table~\ref{tab:G3_highest_mean}.
+First version of Exp95, highest mean on five genres: """ + L(D["old_first"]) + r""". Now: """ + L([v["genre"] for v in S[F] if v["ALL"]]) + r""". Adventure was lost with seeds 43 and 44 of Cross+Self, the other four when DeCUR and InfMasking were added. Scores: Table~\ref{tab:G3_highest_mean}.
 
 \section*{Intersection of the objectives}
 A: steering. B: reproducible preference. Supported: Holm over 23 genres and three seeds of three. No minimum gain over the centroid is required.

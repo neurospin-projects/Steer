@@ -1,10 +1,10 @@
 Genre,Criterion,FactorCL,CoMM,SimCLR,STEER V2,Strongest external,Difference [95 %],Preference R/U1/U2,Steering,Reproducible
-biography,"ii, iii",32.1 ± 1.8,31.1 ± 1.1,38.7 ± 2.0,31.7 ± 0.8,FOCAL-noTemp (34.1),"-2.5 [-5.3, +0.4]",25/25/50,yes,yes
+action,iii,61.2 ± 0.7,60.9 ± 1.5,61.5 ± 0.4,60.3 ± 1.7,InfMasking (63.5),"-3.1 [-4.6, -1.7]",25/0/75,no,no
+biography,"ii, iii",32.1 ± 1.8,31.1 ± 1.1,38.7 ± 2.0,31.7 ± 0.8,DeCUR (36.7),"-5.0 [-8.1, -1.8]",25/25/50,yes,yes
 comedy,ii,71.3 ± 0.5,70.6 ± 0.5,70.9 ± 0.7,70.8 ± 0.9,FactorCL (71.3),"-0.5 [-1.2, +0.2]",75/0/25,yes,yes
-crime,i,55.3 ± 0.9,55.3 ± 1.3,55.7 ± 1.0,55.8 ± 0.8,FactorCL (55.3),"+0.5 [-1.0, +1.9]",75/0/25,yes,no
-documentary,ii,70.1 ± 0.6,69.6 ± 0.2,73.4 ± 0.7,71.8 ± 1.6,Cross+Self (73.7),"-1.9 [-3.5, -0.0]",50/0/50,yes,yes
+crime,iii,55.3 ± 0.9,55.3 ± 1.3,55.7 ± 1.0,55.8 ± 0.8,InfMasking (58.7),"-2.8 [-4.4, -1.4]",75/0/25,yes,no
+documentary,ii,70.1 ± 0.6,69.6 ± 0.2,73.4 ± 0.7,71.8 ± 1.6,InfMasking (74.3),"-2.5 [-4.4, -0.7]",50/0/50,yes,yes
+drama,iii,76.9 ± 0.1,75.9 ± 0.5,75.8 ± 0.1,76.3 ± 0.1,InfMasking (77.3),"-1.0 [-1.6, -0.5]",50/0/50,yes,inconclusive
 family,iii,66.0 ± 1.2,63.9 ± 1.1,64.0 ± 1.0,62.9 ± 1.0,FactorCL (66.0),"-3.1 [-4.9, -1.5]",U2,inconclusive,no
-mystery,iii,25.8 ± 0.9,29.6 ± 1.6,32.9 ± 0.9,28.6 ± 2.1,CLIP (31.5),"-2.9 [-5.3, -0.1]",50/0/50,yes,inconclusive
-sci-fi,i,65.0 ± 1.2,63.1 ± 1.6,66.2 ± 0.3,66.3 ± 1.1,Cross+Self (65.4),"+0.9 [-0.9, +2.7]",75/0/25,inconclusive,no
-sport*,i,60.8 ± 1.7,59.1 ± 0.8,65.3 ± 1.4,64.7 ± 2.6,CLIP (64.4),"+0.3 [-2.7, +3.3]",25/0/75,inconclusive,inconclusive
-thriller,i,56.9 ± 1.1,56.5 ± 1.1,58.1 ± 0.6,57.3 ± 1.4,FactorCL (56.9),"+0.4 [-0.8, +1.6]",75/0/25,yes,no
+mystery,iii,25.8 ± 0.9,29.6 ± 1.6,32.9 ± 0.9,28.6 ± 2.1,InfMasking (32.3),"-3.7 [-6.4, -1.0]",50/0/50,yes,inconclusive
+western*,iii,73.7 ± 2.4,74.2 ± 3.1,75.2 ± 0.8,73.5 ± 1.1,InfMasking (78.1),"-4.6 [-7.5, -1.7]",25/0/75,inconclusive,no

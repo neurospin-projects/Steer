@@ -489,10 +489,20 @@
     2,
     0
    ],
+   "DeCUR": [
+    3,
+    0,
+    1
+   ],
    "FOCAL-noTemp": [
     16,
     3,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    4
    ],
    "SimCLR": [
     4,
@@ -526,10 +536,20 @@
     3,
     4
    ],
+   "DeCUR": [
+    4,
+    0,
+    12
+   ],
    "FOCAL-noTemp": [
     1,
     0,
     15
+   ],
+   "InfMasking": [
+    4,
+    1,
+    8
    ],
    "SimCLR": [
     3,
@@ -563,10 +583,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    8,
+    0,
+    0
+   ],
    "FOCAL-noTemp": [
     23,
     8,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    8
    ],
    "SimCLR": [
     9,
@@ -600,10 +630,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    3,
+    0,
+    7
+   ],
    "FOCAL-noTemp": [
     5,
     0,
     1
+   ],
+   "InfMasking": [
+    4,
+    0,
+    6
    ],
    "SimCLR": [
     2,
@@ -637,10 +677,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    10,
+    2,
+    3
+   ],
    "FOCAL-noTemp": [
     23,
     16,
     0
+   ],
+   "InfMasking": [
+    1,
+    0,
+    8
    ],
    "SimCLR": [
     15,
@@ -674,10 +724,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    3,
+    0,
+    9
+   ],
    "FOCAL-noTemp": [
     6,
     0,
     1
+   ],
+   "InfMasking": [
+    3,
+    0,
+    12
    ],
    "SimCLR": [
     3,
@@ -711,10 +771,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    15,
+    4,
+    0
+   ],
    "FOCAL-noTemp": [
     23,
     14,
     0
+   ],
+   "InfMasking": [
+    2,
+    0,
+    12
    ],
    "SimCLR": [
     16,
@@ -748,10 +818,20 @@
     0,
     2
    ],
+   "DeCUR": [
+    0,
+    0,
+    7
+   ],
    "FOCAL-noTemp": [
     7,
     0,
     1
+   ],
+   "InfMasking": [
+    1,
+    0,
+    10
    ],
    "SimCLR": [
     2,
@@ -785,10 +865,20 @@
     1,
     0
    ],
+   "DeCUR": [
+    7,
+    0,
+    1
+   ],
    "FOCAL-noTemp": [
     15,
     5,
     0
+   ],
+   "InfMasking": [
+    4,
+    0,
+    2
    ],
    "SimCLR": [
     6,
@@ -822,10 +912,20 @@
     2,
     1
    ],
+   "DeCUR": [
+    3,
+    0,
+    14
+   ],
    "FOCAL-noTemp": [
     0,
     0,
     16
+   ],
+   "InfMasking": [
+    5,
+    0,
+    7
    ],
    "SimCLR": [
     3,
@@ -859,10 +959,20 @@
     1,
     0
    ],
+   "DeCUR": [
+    15,
+    2,
+    0
+   ],
    "FOCAL-noTemp": [
     22,
     12,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    3
    ],
    "SimCLR": [
     13,
@@ -896,10 +1006,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    3,
+    0,
+    6
+   ],
    "FOCAL-noTemp": [
     7,
     0,
     0
+   ],
+   "InfMasking": [
+    4,
+    0,
+    6
    ],
    "SimCLR": [
     1,
@@ -933,10 +1053,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    13,
+    2,
+    1
+   ],
    "FOCAL-noTemp": [
     23,
     19,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    8
    ],
    "SimCLR": [
     18,
@@ -970,10 +1100,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    3,
+    0,
+    10
+   ],
    "FOCAL-noTemp": [
     5,
     0,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    13
    ],
    "SimCLR": [
     4,
@@ -1007,10 +1147,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    16,
+    4,
+    0
+   ],
    "FOCAL-noTemp": [
     23,
     17,
     0
+   ],
+   "InfMasking": [
+    4,
+    0,
+    10
    ],
    "SimCLR": [
     18,
@@ -1044,10 +1194,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    0,
+    0,
+    7
+   ],
    "FOCAL-noTemp": [
     5,
     0,
     0
+   ],
+   "InfMasking": [
+    1,
+    0,
+    11
    ],
    "SimCLR": [
     1,
@@ -1081,10 +1241,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    5,
+    0,
+    2
+   ],
    "FOCAL-noTemp": [
     17,
     1,
     0
+   ],
+   "InfMasking": [
+    1,
+    0,
+    6
    ],
    "SimCLR": [
     5,
@@ -1118,10 +1288,20 @@
     3,
     4
    ],
+   "DeCUR": [
+    4,
+    0,
+    14
+   ],
    "FOCAL-noTemp": [
     1,
     0,
     13
+   ],
+   "InfMasking": [
+    5,
+    1,
+    8
    ],
    "SimCLR": [
     3,
@@ -1155,10 +1335,20 @@
     1,
     0
    ],
+   "DeCUR": [
+    8,
+    0,
+    1
+   ],
    "FOCAL-noTemp": [
     22,
     7,
     0
+   ],
+   "InfMasking": [
+    1,
+    0,
+    10
    ],
    "SimCLR": [
     9,
@@ -1192,10 +1382,20 @@
     0,
     2
    ],
+   "DeCUR": [
+    3,
+    0,
+    7
+   ],
    "FOCAL-noTemp": [
     4,
     0,
     0
+   ],
+   "InfMasking": [
+    3,
+    0,
+    8
    ],
    "SimCLR": [
     0,
@@ -1229,10 +1429,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    9,
+    1,
+    4
+   ],
    "FOCAL-noTemp": [
     23,
     11,
     0
+   ],
+   "InfMasking": [
+    0,
+    0,
+    13
    ],
    "SimCLR": [
     11,
@@ -1266,10 +1476,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    1,
+    0,
+    10
+   ],
    "FOCAL-noTemp": [
     2,
     0,
     2
+   ],
+   "InfMasking": [
+    3,
+    0,
+    11
    ],
    "SimCLR": [
     3,
@@ -1303,10 +1523,20 @@
     0,
     0
    ],
+   "DeCUR": [
+    11,
+    1,
+    2
+   ],
    "FOCAL-noTemp": [
     22,
     10,
     0
+   ],
+   "InfMasking": [
+    2,
+    0,
+    13
    ],
    "SimCLR": [
     7,
@@ -1340,10 +1570,20 @@
     0,
     2
    ],
+   "DeCUR": [
+    0,
+    0,
+    8
+   ],
    "FOCAL-noTemp": [
     4,
     0,
     2
+   ],
+   "InfMasking": [
+    1,
+    0,
+    13
    ],
    "SimCLR": [
     0,
@@ -1353,17 +1593,9 @@
   }
  },
  "beats all": {
-  "numerically": [
-   "crime",
-   "sci-fi",
-   "sport",
-   "thriller"
-  ],
+  "numerically": [],
   "supported": [],
-  "with_simclr": [
-   "crime",
-   "sci-fi"
-  ],
+  "with_simclr": [],
   "steering_and_numerical": [],
   "steering_and_supported_any": {
    "CLIP-style": [
@@ -1373,9 +1605,11 @@
    "Cross+Self": [],
    "FactorCL": [],
    "CoMM": [],
+   "DeCUR": [],
    "FOCAL-noTemp": [
     "documentary"
    ],
+   "InfMasking": [],
    "SimCLR": []
   }
  },
@@ -1418,6 +1652,12 @@
    ],
    "worse": []
   },
+  "DeCUR": {
+   "better": [],
+   "worse": [
+    "biography"
+   ]
+  },
   "FOCAL-noTemp": {
    "better": [
     "documentary",
@@ -1425,6 +1665,15 @@
     "horror"
    ],
    "worse": []
+  },
+  "InfMasking": {
+   "better": [],
+   "worse": [
+    "action",
+    "crime",
+    "drama",
+    "western"
+   ]
   },
   "SimCLR": {
    "better": [],

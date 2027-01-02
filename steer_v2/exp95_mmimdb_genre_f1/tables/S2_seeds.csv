@@ -4,7 +4,9 @@ action,GMC,62.10,61.24,61.45
 action,Cross+Self,60.80,61.58,62.64
 action,FactorCL,61.31,60.50,61.87
 action,CoMM,61.05,62.34,59.26
+action,DeCUR,62.14,61.09,61.97
 action,FOCAL-noTemp,58.83,59.30,58.81
+action,InfMasking,63.94,62.48,63.98
 action,SimCLR,61.21,61.91,61.27
 action,frozen inputs,60.13,,
 action,P,59.50,60.02,59.55
@@ -13,7 +15,9 @@ adventure,GMC,53.01,49.07,48.54
 adventure,Cross+Self,49.88,52.48,49.89
 adventure,FactorCL,51.23,51.15,49.49
 adventure,CoMM,50.32,50.73,50.15
+adventure,DeCUR,50.88,50.96,53.30
 adventure,FOCAL-noTemp,49.35,49.24,51.02
+adventure,InfMasking,53.35,53.49,53.72
 adventure,SimCLR,50.58,51.87,52.53
 adventure,frozen inputs,51.09,,
 adventure,P,50.04,48.53,50.15
@@ -22,7 +26,9 @@ animation,GMC,72.34,72.95,72.50
 animation,Cross+Self,69.29,72.46,73.20
 animation,FactorCL,76.98,75.59,74.82
 animation,CoMM,69.92,74.77,72.32
+animation,DeCUR,73.65,76.76,75.85
 animation,FOCAL-noTemp,75.18,74.09,74.39
+animation,InfMasking,73.44,75.27,73.27
 animation,SimCLR,75.18,76.46,74.14
 animation,frozen inputs,78.44,,
 animation,P,73.61,75.64,72.99
@@ -31,7 +37,9 @@ biography,GMC,29.07,29.98,28.32
 biography,Cross+Self,35.27,29.68,32.99
 biography,FactorCL,33.69,32.41,30.17
 biography,CoMM,31.56,29.76,31.88
+biography,DeCUR,36.72,35.37,38.00
 biography,FOCAL-noTemp,34.59,34.47,33.33
+biography,InfMasking,35.28,35.98,35.10
 biography,SimCLR,38.11,40.84,37.04
 biography,frozen inputs,34.95,,
 biography,P,33.51,31.86,34.48
@@ -40,7 +48,9 @@ comedy,GMC,70.02,70.78,70.25
 comedy,Cross+Self,71.32,71.67,70.42
 comedy,FactorCL,70.81,71.78,71.20
 comedy,CoMM,70.04,70.99,70.72
+comedy,DeCUR,71.15,70.61,71.14
 comedy,FOCAL-noTemp,69.60,69.97,69.64
+comedy,InfMasking,71.13,71.32,70.79
 comedy,SimCLR,71.59,70.76,70.22
 comedy,frozen inputs,70.53,,
 comedy,P,70.93,70.31,70.10
@@ -49,7 +59,9 @@ crime,GMC,54.77,54.52,53.57
 crime,Cross+Self,55.71,53.92,55.38
 crime,FactorCL,55.89,55.83,54.30
 crime,CoMM,56.10,56.04,53.79
+crime,DeCUR,55.91,56.16,57.48
 crime,FOCAL-noTemp,54.44,52.79,54.10
+crime,InfMasking,58.02,59.37,58.56
 crime,SimCLR,55.35,55.02,56.81
 crime,frozen inputs,54.63,,
 crime,P,54.82,55.37,54.36
@@ -58,7 +70,9 @@ documentary,GMC,69.31,69.15,70.26
 documentary,Cross+Self,72.30,73.65,75.15
 documentary,FactorCL,69.39,70.46,70.33
 documentary,CoMM,69.29,69.74,69.69
+documentary,DeCUR,73.75,73.34,71.82
 documentary,FOCAL-noTemp,69.32,67.06,67.95
+documentary,InfMasking,75.00,74.64,73.38
 documentary,SimCLR,73.17,72.96,74.18
 documentary,frozen inputs,70.76,,
 documentary,P,69.19,65.66,69.06
@@ -67,7 +81,9 @@ drama,GMC,75.18,74.98,75.12
 drama,Cross+Self,75.99,75.46,75.88
 drama,FactorCL,76.99,76.81,76.98
 drama,CoMM,76.31,76.00,75.31
+drama,DeCUR,75.65,76.34,75.79
 drama,FOCAL-noTemp,74.89,75.72,75.64
+drama,InfMasking,77.29,77.30,77.40
 drama,SimCLR,75.71,75.73,75.90
 drama,frozen inputs,75.53,,
 drama,P,75.26,76.16,75.59
@@ -76,7 +92,9 @@ family,GMC,64.84,64.91,64.93
 family,Cross+Self,62.61,62.93,63.71
 family,FactorCL,65.97,67.29,64.80
 family,CoMM,63.76,62.86,64.97
+family,DeCUR,65.12,63.93,66.67
 family,FOCAL-noTemp,63.27,59.36,60.98
+family,InfMasking,64.33,64.86,65.09
 family,SimCLR,62.99,64.08,64.89
 family,frozen inputs,65.08,,
 family,P,63.30,62.99,61.13
@@ -85,7 +103,9 @@ fantasy,GMC,39.31,38.47,38.74
 fantasy,Cross+Self,44.94,38.50,42.79
 fantasy,FactorCL,40.39,38.53,38.48
 fantasy,CoMM,42.55,41.83,44.47
+fantasy,DeCUR,42.81,40.18,40.88
 fantasy,FOCAL-noTemp,40.00,41.86,42.04
+fantasy,InfMasking,44.09,44.49,43.13
 fantasy,SimCLR,43.76,42.53,43.88
 fantasy,frozen inputs,41.38,,
 fantasy,P,41.51,42.94,38.98
@@ -94,7 +114,9 @@ film-noir,GMC,26.39,30.41,29.33
 film-noir,Cross+Self,17.46,17.91,28.17
 film-noir,FactorCL,32.62,30.88,34.72
 film-noir,CoMM,26.44,25.90,34.44
+film-noir,DeCUR,26.04,23.46,35.15
 film-noir,FOCAL-noTemp,28.57,35.29,28.37
+film-noir,InfMasking,33.12,37.27,31.08
 film-noir,SimCLR,33.72,29.32,30.77
 film-noir,frozen inputs,28.76,,
 film-noir,P,26.42,26.35,31.28
@@ -103,7 +125,9 @@ history,GMC,31.33,32.70,30.07
 history,Cross+Self,32.99,36.63,33.96
 history,FactorCL,27.21,28.26,28.64
 history,CoMM,28.68,31.35,34.28
+history,DeCUR,36.92,33.64,39.29
 history,FOCAL-noTemp,36.54,34.19,35.32
+history,InfMasking,35.18,37.74,35.97
 history,SimCLR,35.88,34.68,33.09
 history,frozen inputs,35.93,,
 history,P,33.47,30.49,29.43
@@ -112,7 +136,9 @@ horror,GMC,69.51,70.47,71.09
 horror,Cross+Self,70.42,69.71,70.12
 horror,FactorCL,72.46,71.22,71.65
 horror,CoMM,69.62,71.00,70.67
+horror,DeCUR,71.88,72.47,73.16
 horror,FOCAL-noTemp,66.27,69.03,69.37
+horror,InfMasking,71.33,72.12,72.29
 horror,SimCLR,71.07,72.03,71.39
 horror,frozen inputs,68.63,,
 horror,P,69.71,70.36,70.71
@@ -121,7 +147,9 @@ music,GMC,52.40,52.17,51.57
 music,Cross+Self,52.04,51.65,51.51
 music,FactorCL,49.78,49.06,46.74
 music,CoMM,47.79,51.57,48.45
+music,DeCUR,55.53,55.06,54.86
 music,FOCAL-noTemp,48.86,53.03,48.79
+music,InfMasking,56.63,52.28,54.62
 music,SimCLR,50.87,53.83,48.72
 music,frozen inputs,49.03,,
 music,P,51.59,49.59,51.01
@@ -130,7 +158,9 @@ musical,GMC,22.82,27.30,23.53
 musical,Cross+Self,24.40,21.76,30.50
 musical,FactorCL,20.51,20.38,24.22
 musical,CoMM,29.41,22.29,30.05
+musical,DeCUR,26.56,30.47,32.70
 musical,FOCAL-noTemp,32.00,28.51,30.38
+musical,InfMasking,29.83,27.51,23.95
 musical,SimCLR,35.73,29.70,27.68
 musical,frozen inputs,26.40,,
 musical,P,31.22,28.49,27.30
@@ -139,7 +169,9 @@ mystery,GMC,23.44,21.77,22.05
 mystery,Cross+Self,27.17,26.13,28.57
 mystery,FactorCL,25.53,26.80,24.97
 mystery,CoMM,30.23,27.73,30.80
+mystery,DeCUR,31.80,32.84,32.28
 mystery,FOCAL-noTemp,31.55,30.61,29.11
+mystery,InfMasking,31.99,31.44,33.60
 mystery,SimCLR,32.84,33.83,32.11
 mystery,frozen inputs,29.16,,
 mystery,P,26.07,28.51,29.31
@@ -148,7 +180,9 @@ romance,GMC,49.11,49.73,48.40
 romance,Cross+Self,49.32,49.44,49.88
 romance,FactorCL,50.02,48.54,49.71
 romance,CoMM,50.57,50.41,50.17
+romance,DeCUR,49.91,50.30,48.48
 romance,FOCAL-noTemp,50.61,47.83,49.19
+romance,InfMasking,49.69,50.77,48.56
 romance,SimCLR,49.36,50.33,48.46
 romance,frozen inputs,49.42,,
 romance,P,48.96,48.15,48.09
@@ -157,7 +191,9 @@ sci-fi,GMC,64.53,64.21,64.62
 sci-fi,Cross+Self,65.69,65.10,65.47
 sci-fi,FactorCL,65.11,66.14,63.73
 sci-fi,CoMM,61.95,64.98,62.42
+sci-fi,DeCUR,68.17,66.67,68.40
 sci-fi,FOCAL-noTemp,62.52,63.28,65.48
+sci-fi,InfMasking,69.30,67.37,68.17
 sci-fi,SimCLR,66.17,65.91,66.54
 sci-fi,frozen inputs,62.21,,
 sci-fi,P,66.86,65.76,65.00
@@ -166,7 +202,9 @@ short,GMC,27.47,29.47,32.71
 short,Cross+Self,21.74,16.85,3.82
 short,FactorCL,27.78,29.35,29.55
 short,CoMM,32.31,29.83,31.93
+short,DeCUR,38.39,42.86,34.15
 short,FOCAL-noTemp,34.06,30.85,34.45
+short,InfMasking,40.40,38.65,38.28
 short,SimCLR,36.18,36.68,42.45
 short,frozen inputs,42.11,,
 short,P,32.35,35.82,33.49
@@ -175,7 +213,9 @@ sport,GMC,60.23,62.79,62.97
 sport,Cross+Self,63.56,67.46,62.09
 sport,FactorCL,60.26,62.77,59.42
 sport,CoMM,58.76,60.00,58.47
+sport,DeCUR,66.07,63.34,67.07
 sport,FOCAL-noTemp,62.76,57.14,61.76
+sport,InfMasking,61.40,63.25,61.99
 sport,SimCLR,66.29,65.88,63.61
 sport,frozen inputs,59.60,,
 sport,P,65.89,63.64,60.64
@@ -184,7 +224,9 @@ thriller,GMC,56.13,56.59,54.71
 thriller,Cross+Self,54.06,57.10,55.79
 thriller,FactorCL,56.92,57.91,55.75
 thriller,CoMM,56.53,55.42,57.64
+thriller,DeCUR,56.89,55.93,56.15
 thriller,FOCAL-noTemp,56.01,56.67,55.07
+thriller,InfMasking,57.37,58.52,57.97
 thriller,SimCLR,57.95,57.52,58.72
 thriller,frozen inputs,56.70,,
 thriller,P,56.71,55.38,55.08
@@ -193,7 +235,9 @@ war,GMC,60.60,59.85,60.30
 war,Cross+Self,62.92,61.67,61.31
 war,FactorCL,61.34,57.50,60.51
 war,CoMM,59.36,61.87,60.54
+war,DeCUR,62.17,62.64,62.50
 war,FOCAL-noTemp,61.90,58.33,60.11
+war,InfMasking,62.92,63.76,62.45
 war,SimCLR,60.58,61.71,62.95
 war,frozen inputs,57.38,,
 war,P,59.29,59.85,59.92
@@ -202,7 +246,9 @@ western,GMC,76.14,76.76,76.29
 western,Cross+Self,71.93,79.49,75.07
 western,FactorCL,71.78,73.02,76.37
 western,CoMM,74.09,77.38,71.23
+western,DeCUR,78.15,75.77,77.49
 western,FOCAL-noTemp,74.49,72.63,77.37
+western,InfMasking,77.16,77.84,79.27
 western,SimCLR,75.77,75.53,74.35
 western,frozen inputs,73.82,,
 western,P,73.06,74.87,74.21
@@ -211,7 +257,9 @@ macro,GMC,52.61,53.06,52.67
 macro,Cross+Self,52.69,52.75,52.97
 macro,FactorCL,53.22,53.14,52.97
 macro,CoMM,52.90,53.25,53.64
+macro,DeCUR,55.49,55.23,56.28
 macro,FOCAL-noTemp,53.72,53.10,53.59
+macro,InfMasking,56.18,56.42,55.77
 macro,SimCLR,55.65,55.61,55.29
 macro,frozen inputs,53.99,,
 macro,P,53.62,53.34,53.12
@@ -220,7 +268,9 @@ weighted,GMC,60.27,60.30,59.90
 weighted,Cross+Self,60.80,60.82,61.01
 weighted,FactorCL,61.16,61.11,60.76
 weighted,CoMM,60.74,60.96,60.81
+weighted,DeCUR,61.94,61.80,62.17
 weighted,FOCAL-noTemp,60.37,60.15,60.39
+weighted,InfMasking,62.72,62.95,62.59
 weighted,SimCLR,61.89,61.98,61.81
 weighted,frozen inputs,60.80,,
 weighted,P,60.65,60.48,60.22
