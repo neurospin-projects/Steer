@@ -25,10 +25,12 @@ def probe(X):
 def feats(m, s):
     if m in ("CoMM", "InfMasking", "InfMaskingBest"):
         f = os.path.join(B, "exp62", "runs", ds, f"{'comm' if m == 'CoMM' else 'infmasking'}_s{s}", "features_best.npz" if m[-4:] == "Best" else "features.npz"); q = np.load(f); return {"C": {k: {"cat": torch.as_tensor(q[f"{k}_cat"], device=dev)} for k in P.D.SPLITS}}
+    if m == "FactorCL":      # released code and its own loading of the data; same rows, checked on the labels
+        q = np.load(os.path.join(B, "exp62", "runs", ds, f"factorcl_ssl_s{s}", "features.npz")); assert all(((q[f"{k}_y_raw"].reshape(len(y[k]), -1)[:, 0] > 0) == (y[k].cpu().numpy() > 0)).all() for k in P.D.SPLITS); return {"C": {k: {"cat": torch.as_tensor(np.concatenate([q[f"{k}_z1"], q[f"{k}_z2"]], 1), device=dev), "h1": torch.as_tensor(q[f"{k}_h1"], device=dev), "h2": torch.as_tensor(q[f"{k}_h2"], device=dev)} for k in P.D.SPLITS}}
     with torch.no_grad(): return E8.representations({"raw": "raw", "untrained": "untrained"}.get(m, f"exp58/{m}@{s}"), d, dev)[0]      # noqa: E701
 
 
-for m in ("54E", "A1", "P", "SimCLR", "shared", "CrossSelf", "GMC", "DeCUR", "FOCALnoTemp", "CoMM", "InfMasking", "InfMaskingBest", "raw", "untrained"):
+for m in ("54E", "A1", "P", "SimCLR", "shared", "CrossSelf", "GMC", "FactorCL", "DeCUR", "FOCALnoTemp", "CoMM", "InfMasking", "InfMaskingBest", "raw", "untrained"):
     for s in (42, 43, 44) if m not in ("raw", "untrained") else (0,):
         R = feats(m, s); pr = list(R)
         for rep, bl in dict(heads=("r1", "u1", "r2", "u2"), r=("r1", "r2"), u=("u1", "u2"), cat=("cat",), enc=("h1", "h2"), m2=("m2",)).items():
