@@ -4,7 +4,7 @@ import os
 import sys
 
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, "..", "exp79_clip_gmc")]; a_ = sys.argv[:]; import patch79 as Q      # noqa: E402,E702
-NEW = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp")
+NEW = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp", "CrossSelf")
 SEQ = '''def sequences(data):
     """runs of 4 consecutive segments of one video, in time order, as the sequences of FOCAL. The identifiers of MOSEI hold video, start, end; same rule of kept samples as the loaders"""
     import pickle
@@ -27,7 +27,7 @@ Q.PATCH["base58"] += [
     ("class GMCNet(nn.Module):", SEQ + "class GMCNet(nn.Module):"),
     ('    if method == "GMC":\n        return GMCNet', f'    if method in {NEW!r}:\n        return L94.Net(method, encs, N.D, {RAW}).to(dev)\n    if method == "GMC":\n        return GMCNet'),
     ('if method == "GMC" and hasattr(data, "fam"):', f'if method in {("GMC",) + NEW!r} and hasattr(data, "fam"):'),
-    ('        elif method == "GMC":\n            q = ', f'        elif method in {NEW!r}:\n            q = net.represent(x); q = {{"h1": q["h1"], "h2": q["h2"], "cat": L94.small(q) if "avmnist" in D.TASKS and method[:5] == "DeCUR" else q["cat"]}}\n        elif method == "GMC":\n            q = '),
+    ('        elif method == "GMC":\n            q = ', f'        elif method in {NEW!r}:\n            q = net.represent(x); q = {{"h1": q["h1"], "h2": q["h2"], "cat": L94.small(q) if ("avmnist" in D.TASKS or getattr(data, "ds", "") == "mosei_multitask") and method[:5] == "DeCUR" else q["cat"]}}\n        elif method == "GMC":\n            q = '),
     ('if a.method in ("SimCLR", "GMC") else []', f'if a.method in {("SimCLR", "GMC") + NEW!r} else []'),
     ('for k in Z["train"]}', 'for k in Z["train"] if not (k == "cat" and a.method[:5] == "DeCUR")}'),      # monitoring only: 16,384 columns do not fit on AV-MNIST
     ('D.batches(data, a.sampling, a.seed, ep)[:', '(sequence_batches(data, a.seed, ep) if a.method == "FOCAL" else D.batches(data, a.sampling, a.seed, ep))[:'),

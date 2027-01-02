@@ -12,6 +12,7 @@ A: trained and scored with the common evaluation. B: trained, evaluation missing
 | FactorCL-SSL | A | A | A (own, official) | A | A (own, official) | C, queued | A (official) | official on FactorCL's data, adapted elsewhere |
 | CoMM | A | A (official) | A (own, official) | A | A (own, official) | C, queued | A (official) | official on CoMM's data, adapted elsewhere |
 | SimCLR, per modality | A | A | A | A | A | C, queued | A | ours |
+| Cross+Self (added later, section 6) | D | D | D | D | D | D | D | adapted, loss equal to the released code |
 | DeCUR | D | D | D | D | D | D | D | adapted, loss equal to the released code |
 | FOCAL, complete | E | E | D | E | E | E | E | adapted, loss equal to the released code |
 | FOCAL-noTemp | D | D | D | D | D | D | D | variant of the paper, adapted |
@@ -36,7 +37,7 @@ The CLIP-style and GMC results on MOSEI and UR-FUNNY were complete since Exp79 (
 On our own MOSEI pipeline the other methods use batches of equal length, which removes a length shortcut; complete FOCAL cannot, because its batches are made of videos.
 
 ## 3. Evaluation
-Unchanged functions of Exp55, 58, 63, 64, 67, 69, 72, 75, 78 and eval93. Blocks scored for each method: encoders, trained projections, both joined. Official representation: encoders for DeCUR and FOCAL. On AV-MNIST the projections of DeCUR (16,384 columns) do not fit in the probe: each one passes through a fixed random orthogonal map to 1,024 columns, without labels. Labels: 100 % (main), 25, 10, 5 %. A method may choose its representation by its selection score, never on test data. STEER is fixed to [r1, u1, r2, u2]. TriFeature: 3,000 held-out images and the 200-image test set; common and unique parts of DeCUR and FOCAL scored separately for the three factors.
+Unchanged functions of Exp55, 58, 63, 64, 67, 69, 72, 75, 78 and eval93. Blocks scored for each method: encoders, trained projections, both joined. Official representation: encoders for DeCUR and FOCAL. On AV-MNIST and MOSEI the projections of DeCUR (16,384 columns) do not fit in the probe: each one passes through a fixed random orthogonal map to 1,024 columns, without labels. Labels: 100 % (main), 25, 10, 5 %. A method may choose its representation by its selection score, never on test data. STEER is fixed to [r1, u1, r2, u2]. TriFeature: 3,000 held-out images and the 200-image test set; common and unique parts of DeCUR and FOCAL scored separately for the three factors.
 **Version of STEER in the main tables:** the existing 54E runs with 15 preferences per update on the general datasets (the main paper results since Exp69, unchanged), and 5 preferences on neuroimaging, as requested for that dataset. The Exp85 runs with 5 preferences on the general datasets are in the supplement. Fixed here, before any score of the new methods.
 
 ## 4. Statistics
@@ -54,3 +55,12 @@ Exp69/Exp78: paired bootstrap over images, films (genres for the mean), videos, 
 | Total | 112 | about 95 |
 
 Estimates from the measured times of Exp30, Exp79 and Exp93. No valid run is stopped or left out because of its score.
+
+## 6. Addition of Cross+Self (2027-01-02, requested by the user, before any score of this method)
+The usual baseline of the FactorCL and CoMM papers, absent from our earlier experiments. Objective as released with CoMM (commit f1fc87f, `losses/cross_self_loss.py`): NT-Xent between the two modalities + 1/2 (NT-Xent between the two views of modality 1 + the same for modality 2), temperature 0.1, scale 1, one head per modality (two hidden layers of 1024, output 256) shared by both terms. Loss and gradient equal to the released class (`check94.py`). Official representation: both encoders.
+Changed: encoders, data, batch, budget and optimiser of each pipeline, as for DeCUR and FOCAL; the cross-modal term takes the first augmented view, as the other methods of our pipelines, where the released code takes the original sample.
+Not the same as our control P: P has separate shared and unique heads, equal weights of 1/3, no within-modality negatives in its cross-modal term, and conditional negatives in its unique terms.
+Runs: 13 dataset-pipelines x 3 seeds and neuroimaging x 5 seeds = 44, about 25 GPU hours from the measured times of FOCAL-noTemp and CLIP. Same evaluation, statistics and Holm family as the other external methods.
+
+## 7. Incidents
+DeCUR, MOSEI, seed 42: training complete, scoring out of memory with 16,384 columns. All three seeds are scored with the fixed orthogonal map of section 3; the partial seed 42 scores on the full projection are kept aside and not used. Runs of other methods cancelled by the scheduler because of this failure were resubmitted unchanged.

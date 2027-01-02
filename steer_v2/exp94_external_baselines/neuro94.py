@@ -9,7 +9,7 @@ import torch.nn as nn
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, "..", "exp93_neuro_full54E")]; import base93 as B      # noqa: E402,E702
 import loss94 as L                                                   # noqa: E402
 
-NEW = ("DeCUR", "FOCALnoTemp")
+NEW = ("DeCUR", "FOCALnoTemp", "CrossSelf")
 
 
 class Base(nn.Module):

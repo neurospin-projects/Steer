@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exp94: DeCUR and FOCALnoTemp on neuroimaging (neuro94.py); otherwise exp93b.slurm. Exp93: external methods under the STEER protocol (base93.py). METHOD=CLIP|SimCLR|GMC|CoMM|FactorCL, array = seeds. TEST=1: compressed run of all five with a restart. Resubmitting continues after the last complete epoch.
+# Exp94: DeCUR, FOCALnoTemp and CrossSelf on neuroimaging (neuro94.py); otherwise exp93b.slurm. Exp93: external methods under the STEER protocol (base93.py). METHOD=CLIP|SimCLR|GMC|CoMM|FactorCL, array = seeds. TEST=1: compressed run of all five with a restart. Resubmitting continues after the last complete epoch.
 #SBATCH -C h100
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
@@ -14,5 +14,5 @@ export STEER_NEURO_SIDE=left STEER_NEURO_COHORT=ukb STEER_NEURO_CHAMPO_CKPT="$D/
 export STEER_NEURO_CODE="$W/steer_neuro" STEER_NEURO_TRACTO_DIR="$W/steer_neuro_tracto" STEER_V1_ROOT="$W/v1_snapshot" STEER_V2_OUT="$W/icml_outputs" PYTHONPATH="$W/exp87_libs:$W/exp62_libs:$W/v1_snapshot" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 PYTHONWARNINGS=ignore PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 cd "$W/steer_v2/exp93_neuro_full54E"
 x="--epochs 40 --seed $s --split $W/icml_outputs/exp93/split_ukb.json"; r=0
-if [ -n "$TEST" ]; then for m in DeCUR FOCALnoTemp; do O="$W/icml_outputs/exp94_smoke_neuro/$SLURM_JOB_ID/$m"; y="--method $m --epochs 4 --seed $s --split $W/icml_outputs/exp93/split_ukb.json --test-batches 12 --test-subjects 2000 --monitor 512"; python ../exp94_external_baselines/neuro94.py --out "$O" $y --stop-after 2 && python ../exp94_external_baselines/neuro94.py --out "$O" $y || r=1; done; else python ../exp94_external_baselines/neuro94.py --method $METHOD --out "$W/icml_outputs/exp93/runs/${METHOD}_s$s" $x; r=$?; fi
+if [ -n "$TEST" ]; then for m in ${TESTM:-DeCUR FOCALnoTemp}; do O="$W/icml_outputs/exp94_smoke_neuro/$SLURM_JOB_ID/$m"; y="--method $m --epochs 4 --seed $s --split $W/icml_outputs/exp93/split_ukb.json --test-batches 12 --test-subjects 2000 --monitor 512"; python ../exp94_external_baselines/neuro94.py --out "$O" $y --stop-after 2 && python ../exp94_external_baselines/neuro94.py --out "$O" $y || r=1; done; else python ../exp94_external_baselines/neuro94.py --method $METHOD --out "$W/icml_outputs/exp93/runs/${METHOD}_s$s" $x; r=$?; fi
 echo "FINISHED $METHOD seed $s exit $r $(date)"; exit $r
