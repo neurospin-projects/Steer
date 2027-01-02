@@ -43,6 +43,13 @@ def supcon(z, y, t=.1):
     n = len(z); me = torch.eye(n, dtype=torch.bool, device=z.device); s = (z @ z.T / t).masked_fill(me, float("-inf")); lp = (s - s.logsumexp(1, keepdim=True)).masked_fill(me, 0.); p = (y[:, None] == y[None]) & ~me; return -((lp * p).sum(1) / p.sum(1)).mean()
 
 
+def small(q, k=1024):
+    """AV-MNIST only (55,000 images x 16,384 columns do not fit in the probe): each projection of DeCUR through one fixed random orthogonal map to 1,024 columns. No fit, no label. The input of the projector has 40 columns there"""
+    z = [torch.cat([q[f"c{j}"], q[f"x{j}"]], 1) for j in (1, 2)]
+    if "Q" not in small.__dict__: g = torch.Generator().manual_seed(94); small.Q = torch.linalg.qr(torch.randn(z[0].shape[1], k, generator=g))[0]      # noqa: E701,E702
+    return torch.cat([F.normalize(v, dim=1) @ small.Q.to(v) for v in z], 1)
+
+
 NAMES = ("DeCUR", "DeCURsep", "DeCUR50", "DeCUR90", "FOCAL", "FOCALnoTemp")
 
 

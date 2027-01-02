@@ -27,8 +27,9 @@ Q.PATCH["base58"] += [
     ("class GMCNet(nn.Module):", SEQ + "class GMCNet(nn.Module):"),
     ('    if method == "GMC":\n        return GMCNet', f'    if method in {NEW!r}:\n        return L94.Net(method, encs, N.D, {RAW}).to(dev)\n    if method == "GMC":\n        return GMCNet'),
     ('if method == "GMC" and hasattr(data, "fam"):', f'if method in {("GMC",) + NEW!r} and hasattr(data, "fam"):'),
-    ('        elif method == "GMC":\n            q = ', f'        elif method in {NEW!r}:\n            q = {{k: v for k, v in net.represent(x).items() if k in ("h1", "h2", "cat")}}\n        elif method == "GMC":\n            q = '),
+    ('        elif method == "GMC":\n            q = ', f'        elif method in {NEW!r}:\n            q = net.represent(x); q = {{"h1": q["h1"], "h2": q["h2"], "cat": L94.small(q) if "avmnist" in D.TASKS and method[:5] == "DeCUR" else q["cat"]}}\n        elif method == "GMC":\n            q = '),
     ('if a.method in ("SimCLR", "GMC") else []', f'if a.method in {("SimCLR", "GMC") + NEW!r} else []'),
+    ('for k in Z["train"]}', 'for k in Z["train"] if not (k == "cat" and a.method[:5] == "DeCUR")}'),      # monitoring only: 16,384 columns do not fit on AV-MNIST
     ('D.batches(data, a.sampling, a.seed, ep)[:', '(sequence_batches(data, a.seed, ep) if a.method == "FOCAL" else D.batches(data, a.sampling, a.seed, ep))[:'),
     ('            elif a.method == "GMC":\n', f'            elif a.method in {NEW!r}:\n                l_ = net.loss([x[1], x[2]])\n            elif a.method == "GMC":\n')]      # no clipping for DeCUR and FOCAL: the optimiser of the pipeline otherwise
 Q.PATCH["train72"] = [(a, b.replace('"GMC")', '"GMC") + %r' % (NEW,))) for a, b in Q.PATCH["train72"]]
