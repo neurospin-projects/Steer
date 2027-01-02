@@ -16,7 +16,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, "..", "..")); sys.path.insert(0, os.environ.get("STEER_NEURO_CODE") or os.path.join(ROOT, "steer_neuro"))
 import probe_external_tasks as V                                    # noqa: E402
 
-REPS = dict(heads4=("r1", "u1", "r2", "u2"), h12=("h1", "h2"), h1=("h1",), h2=("h2",), r1=("r1",), r2=("r2",), u1=("u1",), u2=("u2",), r12=("r1", "r2"), u12=("u1", "u2"), m1=("r1", "u1"), m2=("r2", "u2")); ALPHA = torch.logspace(-1, 6, 22, dtype=torch.float64); dev = "cuda" if torch.cuda.is_available() else "cpu"
+REPS = dict(heads4=("r1", "u1", "r2", "u2"), h12=("h1", "h2"), h1=("h1",), h2=("h2",), r1=("r1",), r2=("r2",), u1=("u1",), u2=("u2",), r12=("r1", "r2"), u12=("u1", "u2"), m1=("r1", "u1"), m2=("r2", "u2"), cat=("cat",)); ALPHA = torch.logspace(-1, 6, 22, dtype=torch.float64); dev = "cuda" if torch.cuda.is_available() else "cpu"
 UKB = "/neurospin/dico/data/deep_folding/current/datasets/UkBioBank/participants_sex_age_site_502356-subjects.csv"
 
 

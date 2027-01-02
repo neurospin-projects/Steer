@@ -40,3 +40,8 @@ Isomap coordinates were computed from the folding of all subjects together, test
 ## Hypotheses on the preferences, fixed now
 Isomap: score at U1 above U2, and selected preference with more folding than tractography. Cognition: the reverse. Age and sex: both encoders are informative, tractography more (earlier frozen scores), so no vertex is expected to win and the selected preference should not exclude tractography. Prematurity: no prediction. A failure is reported as such; nothing is changed to obtain the expected preference.
 To separate specialisation from preservation: CKA with the pretrained encoder, rho, and the scores of h1, h2 and each head at every preference, on these models and on Exp87.
+
+
+## External methods (added 2027-01-02, before any result of Exp93)
+`base93.py`: CLIP, SimCLR, GMC, CoMM, FactorCL, seeds 42-46, 40 epochs. Same starting encoders (all weights trained), training subjects, augmentations, batch of 64, optimiser (AdamW 3e-4, decay 1e-4, cosine, no clipping) and evaluation as STEER. No setting is tuned for any method, STEER included. Differences from the released code: one token per modality in CoMM; two augmented views instead of clean + augmented in FactorCL; optimiser of STEER for all. If the duration rule extends STEER to 80 epochs, the external methods are extended as well.
+Main representation of each method: the one it is published with (CLIP and SimCLR: their two heads; GMC and CoMM: joint; FactorCL: its ten projections). Encoder outputs [h1, h2] are reported beside it for every method.
